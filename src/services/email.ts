@@ -17,7 +17,7 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
       return false
     }
     await client.emails.send({
-      from: "All Property Link <noreply@allpropertylink.com>",
+      from: "All Property Link <onboarding@resend.dev>",
       to,
       subject,
       html,
