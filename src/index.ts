@@ -8,9 +8,11 @@ async function main() {
   console.log("Connected to PostgreSQL")
 
   try {
-    const redis = getRedis()
-    await redis.ping()
-    console.log("Connected to Redis")
+    if (process.env.REDIS_URL) {
+      const redis = getRedis()
+      await redis.ping()
+      console.log("Connected to Redis")
+    }
   } catch {
     console.warn("Redis not available — rate limiting and caching will be disabled")
   }

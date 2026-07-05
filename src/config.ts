@@ -14,7 +14,7 @@ export const config = {
     url: env("DATABASE_URL"),
   },
   redis: {
-    url: env("REDIS_URL", "redis://localhost:6379"),
+    url: process.env.REDIS_URL || "",
   },
   jwt: {
     accessSecret: env("JWT_ACCESS_SECRET"),

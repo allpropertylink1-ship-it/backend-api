@@ -2,18 +2,25 @@ import Redis from "ioredis"
 import { config } from "../config"
 
 let redis: Redis | null = null
+let redisAttempted = false
 
 export function getRedis(): Redis {
-  if (!redis) {
+  if (!redis && !redisAttempted) {
+    redisAttempted = true
+    if (!process.env.REDIS_URL) {
+      throw new Error("REDIS_URL not set")
+    }
     redis = new Redis(config.redis.url, {
       maxRetriesPerRequest: null,
       enableReadyCheck: false,
       retryStrategy(times) {
-        if (times > 10) return null
+        if (times > 3) return null
         return Math.min(times * 100, 3000)
       },
+      lazyConnect: true,
     })
   }
+  if (!redis) throw new Error("Redis not available")
   return redis
 }
 
