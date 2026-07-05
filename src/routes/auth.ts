@@ -9,6 +9,16 @@ import { sendEmail } from "../services/email"
 
 const router = Router()
 
+const OTP_LENGTH = 6
+const OTP_EXPIRY_MS = 10 * 60 * 1000
+const OTP_COOLDOWN_MS = 60 * 1000
+
+function generateOtp(): string {
+  return Array.from({ length: OTP_LENGTH }, () => Math.floor(Math.random() * 10)).join("")
+}
+
+const FRONTEND_URL = process.env.FRONTEND_URL || "https://allpropertylink-amber.vercel.app"
+
 function setTokenCookies(res: Response, accessToken: string, refreshToken: string): void {
   const cookieOptions = {
     httpOnly: true,
@@ -32,6 +42,243 @@ function clearTokenCookies(res: Response): void {
   res.clearCookie("refresh_token", { path: "/api/auth" })
 }
 
+function baseEmailHtml(content: string) {
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"/></head>
+<body style="margin:0;padding:0;background-color:#F6F4EF;font-family:DM Sans,Inter,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td align="center" style="padding:40px 16px">
+<table role="presentation" width="480" cellpadding="0" cellspacing="0" style="background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08)">
+<tr><td style="padding:32px 32px 0">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td style="text-align:center">
+<h1 style="margin:0;font-family:Sora,Inter,sans-serif;font-size:22px;font-weight:700;color:#1C4A40">All Property Link</h1>
+</td></tr></table>
+<hr style="border:none;border-top:1px solid #E2DDD3;margin:24px 0"/>
+${content}
+</td></tr>
+<tr><td style="padding:0 32px 32px;text-align:center;color:#75716B;font-size:12px">
+<p style="margin:0">All Property Link &mdash; Kenya&rsquo;s Marketplace</p>
+<p style="margin:8px 0 0">You received this email because you have an account with us.</p>
+</td></tr></table>
+</td></tr></table>
+</body></html>`
+}
+
+router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "send-otp" }), async (req: Request, res: Response) => {
+  try {
+    const { identifier, type } = req.body
+    if (!identifier || !type) {
+      res.status(400).json({ error: "Missing identifier or type" })
+      return
+    }
+    if (type !== "EMAIL_VERIFICATION" && type !== "PHONE_VERIFICATION") {
+      res.status(400).json({ error: "Invalid OTP type" })
+      return
+    }
+
+    const lastOtp = await prisma.otpToken.findFirst({
+      where: { identifier, type, usedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+    })
+    if (lastOtp) {
+      const elapsed = Date.now() - lastOtp.createdAt.getTime()
+      if (elapsed < OTP_COOLDOWN_MS) {
+        const remaining = Math.ceil((OTP_COOLDOWN_MS - elapsed) / 1000)
+        res.status(429).json({ error: `Please wait ${remaining} seconds before requesting a new code`, retryAfter: remaining })
+        return
+      }
+    }
+
+    const code = generateOtp()
+    const expiresAt = new Date(Date.now() + OTP_EXPIRY_MS)
+
+    await prisma.otpToken.create({
+      data: { identifier, token: code, type, expiresAt },
+    })
+
+    if (type === "EMAIL_VERIFICATION") {
+      await sendEmail(identifier, "Verify your email - All Property Link", baseEmailHtml(`
+        <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Verify your email</h2>
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Your verification code for All Property Link.</p>
+        <div style="background:#F6F4EF;border-radius:8px;padding:20px;text-align:center;margin:0 0 20px">
+          <span style="font-family:monospace;font-size:32px;font-weight:700;color:#286255;letter-spacing:8px">${code}</span>
+        </div>
+        <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in 10 minutes.</p>
+        <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
+      `))
+    }
+
+    res.json({ success: true, expiresIn: OTP_EXPIRY_MS / 1000, retryAfter: OTP_COOLDOWN_MS / 1000 })
+  } catch (error) {
+    console.error("Send OTP error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/verify-otp", async (req: Request, res: Response) => {
+  try {
+    const { identifier, token, type } = req.body
+    if (!identifier || !token || !type) {
+      res.status(400).json({ error: "Missing identifier, token, or type" })
+      return
+    }
+
+    const otpRecord = await prisma.otpToken.findFirst({
+      where: { identifier, token, type, usedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+    })
+    if (!otpRecord) {
+      res.status(400).json({ error: "Invalid or expired verification code" })
+      return
+    }
+
+    await prisma.otpToken.update({
+      where: { id: otpRecord.id },
+      data: { usedAt: new Date() },
+    })
+
+    if (type === "EMAIL_VERIFICATION") {
+      await prisma.user.updateMany({
+        where: { email: identifier },
+        data: { emailVerified: new Date() },
+      })
+    } else if (type === "PHONE_VERIFICATION") {
+      await prisma.user.updateMany({
+        where: { phone: identifier },
+        data: { phoneVerified: true },
+      })
+    }
+
+    const user = await prisma.user.findFirst({
+      where: type === "EMAIL_VERIFICATION" ? { email: identifier } : { phone: identifier },
+    })
+    if (user) {
+      const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role })
+      const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role })
+      await prisma.refreshToken.create({
+        data: {
+          token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
+          userId: user.id,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        },
+      })
+      setTokenCookies(res, accessToken, refreshToken)
+      res.json({
+        user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role },
+      })
+      return
+    }
+
+    res.json({ success: true })
+  } catch (error) {
+    console.error("Verify OTP error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/magic-link", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "magic-link" }), async (req: Request, res: Response) => {
+  try {
+    const { email } = req.body
+    if (!email) {
+      res.status(400).json({ error: "Email required" })
+      return
+    }
+
+    const user = await prisma.user.findUnique({ where: { email } })
+    if (!user) {
+      res.json({ success: true })
+      return
+    }
+
+    const token = crypto.randomBytes(32).toString("hex")
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000)
+
+    await prisma.magicLinkToken.create({
+      data: { email, token, expiresAt },
+    })
+
+    await sendEmail(email, "Sign in to All Property Link", baseEmailHtml(`
+      <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Sign in to All Property Link</h2>
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to sign in instantly. This link expires in 15 minutes.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
+        <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
+          <a href="${FRONTEND_URL}/auth/verify-magic-link?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Sign in to All Property Link</a>
+        </td></tr>
+      </table>
+      <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
+    `))
+
+    res.json({ success: true })
+  } catch (error) {
+    console.error("Magic link error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.get("/verify-magic-link", async (req: Request, res: Response) => {
+  const token = req.query.token as string
+  if (!token) {
+    res.status(400).json({ error: "Token required" })
+    return
+  }
+  await verifyMagicLink(token, res)
+})
+
+router.post("/verify-magic-link", async (req: Request, res: Response) => {
+  const { token } = req.body
+  if (!token) {
+    res.status(400).json({ error: "Token required" })
+    return
+  }
+  await verifyMagicLink(token, res)
+})
+
+async function verifyMagicLink(token: string, res: Response): Promise<void> {
+  try {
+
+    const record = await prisma.magicLinkToken.findUnique({ where: { token } })
+    if (!record || record.usedAt || record.expiresAt < new Date()) {
+      res.status(400).json({ error: "Invalid or expired magic link" })
+      return
+    }
+
+    await prisma.magicLinkToken.update({
+      where: { id: record.id },
+      data: { usedAt: new Date() },
+    })
+
+    const user = await prisma.user.findUnique({ where: { email: record.email } })
+    if (!user) {
+      res.status(401).json({ error: "User not found" })
+      return
+    }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { failedLoginAttempts: 0, lockedUntil: null, lastLogin: new Date() },
+    })
+
+    const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role })
+    const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role })
+
+    await prisma.refreshToken.create({
+      data: {
+        token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
+        userId: user.id,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    })
+
+    setTokenCookies(res, accessToken, refreshToken)
+    res.json({
+      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar },
+    })
+  } catch (error) {
+    console.error("Verify magic link error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+}
+
 router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "register" }), async (req: Request, res: Response) => {
   try {
     const { email, password, firstName, lastName, phone } = req.body
@@ -48,23 +295,45 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
 
     const passwordHash = await bcrypt.hash(password, 12)
     const user = await prisma.user.create({
-      data: { email, passwordHash, firstName, lastName, phone, accountStatus: "PENDING_APPROVAL" },
+      data: { email, passwordHash, firstName, lastName, phone, accountStatus: "ACTIVE" },
     })
 
-    const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role })
-    const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role })
+    await sendEmail(email, "Welcome to All Property Link!", baseEmailHtml(`
+      <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Welcome to All Property Link, ${firstName}!</h2>
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">We&rsquo;re excited to have you join Kenya&rsquo;s most reliable marketplace.</p>
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Browse properties across Kenya, save your favourites, and contact agents directly.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
+        <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
+          <a href="${FRONTEND_URL}/properties" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Browse Properties</a>
+        </td></tr>
+      </table>
+      <p style="margin:0;font-size:13px;color:#75716B">If you didn't create this account, please ignore this email.</p>
+    `))
 
-    await prisma.refreshToken.create({
-      data: {
-        token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
-        userId: user.id,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      },
+    const code = generateOtp()
+    const expiresAt = new Date(Date.now() + OTP_EXPIRY_MS)
+
+    await prisma.otpToken.create({
+      data: { identifier: email, token: code, type: "EMAIL_VERIFICATION", expiresAt },
     })
 
-    setTokenCookies(res, accessToken, refreshToken)
+    await sendEmail(email, "Verify your email - All Property Link", baseEmailHtml(`
+      <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Verify your email</h2>
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Use the code below to verify your email address on All Property Link.</p>
+      <div style="background:#F6F4EF;border-radius:8px;padding:20px;text-align:center;margin:0 0 20px">
+        <span style="font-family:monospace;font-size:32px;font-weight:700;color:#286255;letter-spacing:8px">${code}</span>
+      </div>
+      <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in 10 minutes.</p>
+      <p style="margin:0;font-size:13px;color:#75716B">If you didn't create an account, please ignore this email.</p>
+    `))
+
     res.status(201).json({
-      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role },
+      otpSent: true,
+      otpDestination: email,
+      identifier: email,
+      type: "EMAIL_VERIFICATION",
+      expiresIn: OTP_EXPIRY_MS / 1000,
+      retryAfter: OTP_COOLDOWN_MS / 1000,
     })
   } catch (error) {
     console.error("Register error:", error)
@@ -226,13 +495,16 @@ router.post("/forgot-password", rateLimitMiddleware({ max: 3, windowMs: 300000, 
       data: { email, token, expiresAt },
     })
 
-    const resetUrl = `${process.env.FRONTEND_URL || "https://allpropertylink.com"}/auth/reset-password?token=${token}`
-
-    await sendEmail(
-      email,
-      "Reset your password",
-      `<p>Click <a href="${resetUrl}">here</a> to reset your password. This link expires in 1 hour.</p>`
-    )
+    await sendEmail(email, "Reset your password - All Property Link", baseEmailHtml(`
+      <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Reset Your Password</h2>
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to set a new password. This link expires in 1 hour.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
+        <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
+          <a href="${FRONTEND_URL}/auth/reset-password?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Reset Password</a>
+        </td></tr>
+      </table>
+      <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
+    `))
 
     res.json({ success: true })
   } catch (error) {
