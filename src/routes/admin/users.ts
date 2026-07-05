@@ -1,0 +1,103 @@
+import { Router, Request, Response } from "express"
+import { prisma } from "../../lib/prisma"
+import { authenticate, requireRole } from "../../middleware/auth"
+
+const router = Router()
+
+router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+  try {
+    const search = (req.query.search as string) || ""
+    const role = (req.query.role as string) || ""
+    const status = (req.query.status as string) || ""
+    const page = Math.max(1, parseInt(req.query.page as string) || 1)
+    const pageSize = Math.min(100, Math.max(1, parseInt(req.query.pageSize as string) || 20))
+
+    const where: Record<string, unknown> = { deletedAt: null }
+    if (search) where.OR = [{ firstName: { contains: search, mode: "insensitive" } }, { lastName: { contains: search, mode: "insensitive" } }, { email: { contains: search, mode: "insensitive" } }, { companyName: { contains: search, mode: "insensitive" } }]
+    if (role) where.role = role
+    if (status) where.accountStatus = status
+
+    const [users, total] = await Promise.all([
+      prisma.user.findMany({
+        where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize,
+        select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, accountStatus: true, kycStatus: true, isAgent: true, companyName: true, category: true, location: true, city: true, avatar: true, createdAt: true, approvedAt: true, lastLogin: true, kycDocuments: { select: { id: true, documentType: true, status: true } }, _count: { select: { properties: true, inquiries: true } } },
+      }),
+      prisma.user.count({ where: where as any }),
+    ])
+
+    res.json({ users, total, page, pageSize, totalPages: Math.ceil(total / pageSize) })
+  } catch (error) {
+    console.error("Admin users list error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.get("/pending", authenticate, requireRole("ADMIN"), async (_req: Request, res: Response) => {
+  try {
+    const users = await prisma.user.findMany({
+      where: { accountStatus: "PENDING_APPROVAL", deletedAt: null },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, accountStatus: true, kycStatus: true, companyName: true, contactPerson: true, category: true, specialties: true, location: true, estateSubLocation: true, website: true, refereeName: true, refereePhone: true, refereeLocation: true, aplRepName: true, aplRepPhone: true, avatar: true, createdAt: true, kycDocuments: { orderBy: { createdAt: "desc" }, select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, rejectionReason: true, createdAt: true } } },
+    })
+    res.json({ users })
+  } catch (error) {
+    console.error("Pending users error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: String(req.params.id) },
+      select: { id: true, email: true, emailVerified: true, firstName: true, lastName: true, role: true, phone: true, phoneVerified: true, avatar: true, failedLoginAttempts: true, lockedUntil: true, lastLogin: true, lastActivity: true, twoFactorEnabled: true, location: true, propertyInterest: true, isAgent: true, agentLicense: true, agencyName: true, notificationPrefs: true, onboardingComplete: true, kycStatus: true, accountStatus: true, approvedAt: true, approvedBy: true, companyName: true, contactPerson: true, category: true, specialties: true, website: true, estateSubLocation: true, aplRepName: true, aplRepPhone: true, refereeName: true, refereePhone: true, refereeLocation: true, dateOfBirth: true, gender: true, nationality: true, address: true, city: true, postalCode: true, createdAt: true, updatedAt: true, deletedAt: true, kycDocuments: { orderBy: { createdAt: "desc" }, select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, rejectionReason: true, verifiedAt: true, createdAt: true } }, _count: { select: { properties: true, inquiries: true } } },
+    })
+    if (!user) { res.status(404).json({ error: "User not found" }); return }
+    res.json({ user })
+  } catch (error) {
+    console.error("User detail error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+  try {
+    const data: Record<string, unknown> = {}
+    if (req.body.role) data.role = req.body.role
+    if (req.body.accountStatus) {
+      data.accountStatus = req.body.accountStatus
+      if (req.body.accountStatus === "ACTIVE") { data.approvedAt = new Date() }
+      if (req.body.accountStatus === "SUSPENDED") { data.lockedUntil = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) }
+    }
+    await prisma.user.update({ where: { id: String(req.params.id) }, data })
+    res.json({ success: true })
+  } catch (error) {
+    console.error("User update error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/:id/approve", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+  try {
+    const reject = req.body?.reject === true
+    const reason = req.body?.reason || ""
+    const user = await prisma.user.findUnique({ where: { id: String(req.params.id) } })
+    if (!user) { res.status(404).json({ error: "User not found" }); return }
+
+    await prisma.user.update({
+      where: { id: String(req.params.id) },
+      data: { accountStatus: reject ? "REJECTED" : "ACTIVE", approvedAt: new Date(), approvedBy: req.user!.userId },
+    })
+
+    await prisma.notification.create({
+      data: { userId: String(req.params.id), title: reject ? "Account Rejected" : "Account Approved", message: reject ? `Your account registration has been rejected.${reason ? ` Reason: ${reason}` : ""}` : "Your account has been approved.", type: reject ? "LISTING_REJECTED" : "LISTING_APPROVED" },
+    })
+
+    res.json({ success: true })
+  } catch (error) {
+    console.error("Approve user error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+export default router
