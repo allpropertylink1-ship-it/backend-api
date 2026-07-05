@@ -37,5 +37,8 @@ export const config = {
     apiKey: process.env.AT_API_KEY || "",
     username: process.env.AT_USERNAME || "",
   },
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID || "",
+  },
   isProduction: process.env.NODE_ENV === "production",
 }

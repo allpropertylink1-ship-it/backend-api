@@ -1,11 +1,13 @@
 import { Router, Request, Response } from "express"
 import bcrypt from "bcryptjs"
 import crypto from "crypto"
+import { OAuth2Client } from "google-auth-library"
 import { prisma } from "../lib/prisma"
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from "../lib/jwt"
 import { authenticate } from "../middleware/auth"
 import { rateLimitMiddleware } from "../middleware/rate-limit"
 import { sendEmail } from "../services/email"
+import { config } from "../config"
 
 const router = Router()
 
@@ -278,6 +280,116 @@ async function verifyMagicLink(token: string, res: Response): Promise<void> {
     res.status(500).json({ error: "Internal server error" })
   }
 }
+
+let googleClient: OAuth2Client | null = null
+function getGoogleClient(): OAuth2Client | null {
+  if (!config.google.clientId) return null
+  if (!googleClient) googleClient = new OAuth2Client(config.google.clientId)
+  return googleClient
+}
+
+router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "oauth-google" }), async (req: Request, res: Response) => {
+  try {
+    const { credential } = req.body
+    if (!credential) {
+      res.status(400).json({ error: "Missing credential" })
+      return
+    }
+
+    const client = getGoogleClient()
+    if (!client) {
+      res.status(503).json({ error: "Google OAuth not configured" })
+      return
+    }
+
+    const ticket = await client.verifyIdToken({
+      idToken: credential,
+      audience: config.google.clientId,
+    })
+    const payload = ticket.getPayload()
+    if (!payload || !payload.email) {
+      res.status(400).json({ error: "Invalid Google credential" })
+      return
+    }
+
+    const googleId = payload.sub
+    const email = payload.email
+    const firstName = payload.given_name || email.split("@")[0]
+    const lastName = payload.family_name || ""
+    const avatar = payload.picture || null
+
+    let user = await prisma.user.findFirst({
+      where: { accounts: { some: { provider: "google", providerAccountId: googleId } } },
+    })
+
+    if (!user) {
+      const existingUser = await prisma.user.findUnique({ where: { email } })
+      if (existingUser) {
+        await prisma.account.create({
+          data: {
+            userId: existingUser.id,
+            type: "oauth",
+            provider: "google",
+            providerAccountId: googleId,
+          },
+        })
+        user = existingUser
+      } else {
+        user = await prisma.user.create({
+          data: {
+            email,
+            emailVerified: new Date(),
+            firstName,
+            lastName,
+            avatar,
+            accountStatus: "ACTIVE",
+          },
+        })
+        await prisma.account.create({
+          data: {
+            userId: user.id,
+            type: "oauth",
+            provider: "google",
+            providerAccountId: googleId,
+          },
+        })
+        await sendEmail(email, "Welcome to All Property Link!", baseEmailHtml(`
+          <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Welcome to All Property Link, ${firstName}!</h2>
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">You signed up with Google. Browse properties across Kenya, save your favourites, and contact agents directly.</p>
+          <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
+            <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
+              <a href="${FRONTEND_URL}/properties" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Browse Properties</a>
+            </td></tr>
+          </table>
+        `))
+      }
+    }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { failedLoginAttempts: 0, lockedUntil: null, lastLogin: new Date() },
+    })
+
+    const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role })
+    const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role })
+
+    await prisma.refreshToken.create({
+      data: {
+        token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
+        userId: user.id,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    })
+
+    setTokenCookies(res, accessToken, refreshToken)
+    res.json({
+      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar },
+    })
+  } catch (error) {
+    console.error("Google OAuth error:", error)
+    res.status(500).json({ error: "Google authentication failed" })
+  }
+})
 
 router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "register" }), async (req: Request, res: Response) => {
   try {
