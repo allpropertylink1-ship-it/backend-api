@@ -13,7 +13,7 @@ function setTokenCookies(res: Response, accessToken: string, refreshToken: strin
   const cookieOptions = {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
-    sameSite: "lax" as const,
+    sameSite: "none" as const,
     path: "/",
   }
   res.cookie("access_token", accessToken, {
