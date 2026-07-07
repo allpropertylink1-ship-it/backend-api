@@ -137,6 +137,75 @@ router.post("/kyc", authenticate, async (req: Request, res: Response) => {
   }
 })
 
+router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params
+    const existing = await prisma.kycDocument.findFirst({
+      where: { id: String(id), userId: req.user!.userId },
+    })
+    if (!existing) {
+      res.status(404).json({ error: "KYC document not found" })
+      return
+    }
+    const { frontImage, documentNumber } = req.body
+    if (!frontImage && documentNumber === undefined) {
+      res.status(400).json({ error: "Nothing to update — provide frontImage or documentNumber" })
+      return
+    }
+    const data: Record<string, unknown> = { status: "PENDING", rejectionReason: null, verifiedAt: null, verifiedBy: null }
+    if (frontImage) data.frontImage = frontImage
+    if (documentNumber !== undefined) data.documentNumber = documentNumber
+    const document = await prisma.kycDocument.update({
+      where: { id: String(id) },
+      data,
+    })
+    await prisma.user.update({
+      where: { id: req.user!.userId },
+      data: { kycStatus: "PENDING" },
+    })
+    res.json({ document })
+  } catch (error) {
+    console.error("KYC update error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.delete("/kyc/:id", authenticate, async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params
+    const existing = await prisma.kycDocument.findFirst({
+      where: { id: String(id), userId: req.user!.userId },
+    })
+    if (!existing) {
+      res.status(404).json({ error: "KYC document not found" })
+      return
+    }
+    if (existing.status !== "REJECTED") {
+      res.status(400).json({ error: "Only rejected documents can be deleted" })
+      return
+    }
+    await prisma.kycDocument.delete({ where: { id: String(id) } })
+    const remainingRejected = await prisma.kycDocument.count({
+      where: { userId: req.user!.userId, status: "REJECTED" },
+    })
+    if (remainingRejected === 0) {
+      const hasPending = await prisma.kycDocument.count({
+        where: { userId: req.user!.userId, status: "PENDING" },
+      })
+      if (!hasPending) {
+        await prisma.user.update({
+          where: { id: req.user!.userId },
+          data: { kycStatus: "NONE" },
+        })
+      }
+    }
+    res.json({ success: true })
+  } catch (error) {
+    console.error("KYC delete error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 router.post("/onboarding", authenticate, async (req: Request, res: Response) => {
   try {
     const data: Record<string, unknown> = {}
