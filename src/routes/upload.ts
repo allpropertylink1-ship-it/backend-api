@@ -15,7 +15,7 @@ if (config.cloudinary.cloudName) {
   })
 }
 
-router.get("/proxy", authenticate, async (req: Request, res: Response) => {
+router.get("/proxy", async (req: Request, res: Response) => {
   try {
     const fileUrl = req.query.url as string
     if (!fileUrl) {
