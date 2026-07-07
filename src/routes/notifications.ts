@@ -21,6 +21,19 @@ router.get("/", authenticate, async (req: Request, res: Response) => {
   }
 })
 
+router.patch("/", authenticate, async (req: Request, res: Response) => {
+  try {
+    await prisma.notification.updateMany({
+      where: { userId: req.user!.userId, read: false },
+      data: { read: true },
+    })
+    res.json({ success: true })
+  } catch (error) {
+    console.error("Notifications mark all read error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 router.patch("/:id", authenticate, async (req: Request, res: Response) => {
   try {
     const notification = await prisma.notification.updateMany({

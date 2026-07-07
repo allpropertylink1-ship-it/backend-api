@@ -7,14 +7,19 @@ const router = Router()
 router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
   try {
     const search = (req.query.search as string) || ""
+    const page = Math.max(1, parseInt(req.query.page as string) || 1)
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50))
     const where: Record<string, unknown> = { OR: [{ isAgent: true }, { role: "AGENT" }], deletedAt: null }
     if (search) where.AND = [{ OR: [{ firstName: { contains: search, mode: "insensitive" } }, { lastName: { contains: search, mode: "insensitive" } }, { email: { contains: search, mode: "insensitive" } }, { companyName: { contains: search, mode: "insensitive" } }, { agencyName: { contains: search, mode: "insensitive" } }] }]
 
-    const agents = await prisma.user.findMany({
-      where: where as any, orderBy: { createdAt: "desc" },
-      select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, accountStatus: true, kycStatus: true, isAgent: true, companyName: true, agencyName: true, agentLicense: true, category: true, specialties: true, location: true, city: true, avatar: true, createdAt: true, approvedAt: true, lastLogin: true, _count: { select: { properties: true } } },
-    })
-    res.json({ agents })
+    const [agents, total] = await Promise.all([
+      prisma.user.findMany({
+        where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
+        select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, accountStatus: true, kycStatus: true, isAgent: true, companyName: true, agencyName: true, agentLicense: true, category: true, specialties: true, location: true, city: true, avatar: true, createdAt: true, approvedAt: true, lastLogin: true, _count: { select: { properties: true } } },
+      }),
+      prisma.user.count({ where: where as any }),
+    ])
+    res.json({ agents, total, page, totalPages: Math.ceil(total / limit) })
   } catch (error) {
     console.error("Agents list error:", error)
     res.status(500).json({ error: "Internal server error" })

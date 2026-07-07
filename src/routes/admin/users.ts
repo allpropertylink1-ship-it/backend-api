@@ -77,6 +77,22 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
   }
 })
 
+router.delete("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: String(req.params.id) } })
+    if (!user) { res.status(404).json({ error: "User not found" }); return }
+    await prisma.user.update({
+      where: { id: String(req.params.id) },
+      data: { deletedAt: new Date(), email: `deleted-${user.id}@${user.email?.split("@")[1] || "deleted.com"}` },
+    })
+    await prisma.auditLog.create({ data: { action: "DELETE", entityType: "USER", entityId: String(req.params.id), userId: req.user!.userId, newData: { deletedBy: req.user!.userId } } })
+    res.json({ success: true })
+  } catch (error) {
+    console.error("User delete error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 router.post("/:id/approve", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
   try {
     const reject = req.body?.reject === true

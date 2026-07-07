@@ -8,14 +8,19 @@ const router = Router()
 router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
   try {
     const status = (req.query.status as string) || "all"
+    const page = Math.max(1, parseInt(req.query.page as string) || 1)
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50))
     const where: Record<string, unknown> = {}
     if (status && status !== "all") where.status = status.toUpperCase()
 
-    const documents = await prisma.kycDocument.findMany({
-      where: where as any, orderBy: { createdAt: "desc" },
-      select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, bioData: true, rejectionReason: true, adminNotes: true, verifiedAt: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true } } },
-    })
-    res.json({ documents })
+    const [documents, total] = await Promise.all([
+      prisma.kycDocument.findMany({
+        where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
+        select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, bioData: true, rejectionReason: true, adminNotes: true, verifiedAt: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true } } },
+      }),
+      prisma.kycDocument.count({ where: where as any }),
+    ])
+    res.json({ documents, total, page, totalPages: Math.ceil(total / limit) })
   } catch (error) {
     console.error("KYC list error:", error)
     res.status(500).json({ error: "Internal server error" })
