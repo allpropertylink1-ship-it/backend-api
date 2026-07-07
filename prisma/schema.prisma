@@ -136,11 +136,13 @@ model KycDocument {
   id              String    @id @default(uuid())
   userId          String
   documentType    String
-  documentNumber  String?
+  documentNumber  String
   status          String    @default("PENDING")
-  frontImage      String?
+  frontImage      String
   backImage       String?
+  bioData         Json?
   rejectionReason String?
+  adminNotes      String?
   verifiedAt      DateTime?
   verifiedBy      String?
   createdAt       DateTime  @default(now())

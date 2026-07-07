@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { authenticate, requireRole } from "../../middleware/auth"
+import { createNotification } from "../../services/notification"
 
 const router = Router()
 
@@ -12,11 +13,95 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
 
     const documents = await prisma.kycDocument.findMany({
       where: where as any, orderBy: { createdAt: "desc" },
-      select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, rejectionReason: true, verifiedAt: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true } } },
+      select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, bioData: true, rejectionReason: true, adminNotes: true, verifiedAt: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true } } },
     })
     res.json({ documents })
   } catch (error) {
     console.error("KYC list error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id)
+    const document = await prisma.kycDocument.findUnique({
+      where: { id },
+      include: { user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, kycStatus: true } } },
+    })
+    if (!document) {
+      res.status(404).json({ error: "KYC document not found" })
+      return
+    }
+    res.json({ document })
+  } catch (error) {
+    console.error("KYC detail error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id)
+    const { status, rejectionReason, adminNotes } = req.body
+    if (!status || !["VERIFIED", "REJECTED"].includes(status)) {
+      res.status(400).json({ error: "Invalid status. Must be VERIFIED or REJECTED" })
+      return
+    }
+
+    const existing = await prisma.kycDocument.findUnique({
+      where: { id },
+      include: { user: true },
+    })
+    if (!existing) {
+      res.status(404).json({ error: "KYC document not found" })
+      return
+    }
+    if (existing.status !== "PENDING") {
+      res.status(400).json({ error: `KYC document already ${existing.status.toLowerCase()}` })
+      return
+    }
+
+    const document = await prisma.kycDocument.update({
+      where: { id },
+      data: {
+        status,
+        rejectionReason: status === "REJECTED" ? (rejectionReason || null) : null,
+        adminNotes: adminNotes || null,
+        verifiedAt: status === "VERIFIED" ? new Date() : null,
+        verifiedBy: req.user!.userId,
+      },
+    })
+
+    const newKycStatus = status === "VERIFIED" ? "VERIFIED" : "REJECTED"
+    await prisma.user.update({
+      where: { id: existing.userId },
+      data: { kycStatus: newKycStatus },
+    })
+
+    if (status === "VERIFIED") {
+      await createNotification({
+        userId: existing.userId,
+        type: "KYC_VERIFIED",
+        title: "KYC Verified",
+        message: "Your identity documents have been verified. You can now post listings.",
+        link: "/dashboard/kyc",
+      })
+    } else {
+      await createNotification({
+        userId: existing.userId,
+        type: "KYC_REJECTED",
+        title: "KYC Rejected",
+        message: rejectionReason
+          ? `Your KYC submission was rejected: ${rejectionReason}`
+          : "Your KYC submission was rejected. Please resubmit with valid documents.",
+        link: "/dashboard/kyc",
+      })
+    }
+
+    res.json({ document })
+  } catch (error) {
+    console.error("KYC update error:", error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
