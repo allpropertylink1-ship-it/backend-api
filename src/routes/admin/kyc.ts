@@ -27,6 +27,21 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
   }
 })
 
+router.get("/user/:userId", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+  try {
+    const userId = String(req.params.userId)
+    const documents = await prisma.kycDocument.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      include: { user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, kycStatus: true } } },
+    })
+    res.json({ documents, total: documents.length })
+  } catch (error) {
+    console.error("KYC user docs error:", error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id)
