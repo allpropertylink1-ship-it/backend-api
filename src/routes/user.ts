@@ -105,11 +105,17 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
 
 router.get("/kyc", authenticate, async (req: Request, res: Response) => {
   try {
-    const documents = await prisma.kycDocument.findMany({
-      where: { userId: req.user!.userId },
-      orderBy: { createdAt: "desc" },
-    })
-    res.json({ documents })
+    const [documents, user] = await Promise.all([
+      prisma.kycDocument.findMany({
+        where: { userId: req.user!.userId },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.user.findUnique({
+        where: { id: req.user!.userId },
+        select: { kycStatus: true },
+      }),
+    ])
+    res.json({ documents, kycStatus: user?.kycStatus || "NONE" })
   } catch (error) {
     console.error("KYC list error:", error)
     res.status(500).json({ error: "Internal server error" })
