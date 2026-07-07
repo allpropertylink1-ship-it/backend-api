@@ -23,11 +23,12 @@ router.post("/", authenticate, upload.single("file"), async (req: Request, res: 
     }
 
     if (config.cloudinary.cloudName) {
+      const isPdf = req.file.mimetype === "application/pdf"
       const b64 = Buffer.from(req.file.buffer).toString("base64")
       const dataUri = `data:${req.file.mimetype};base64,${b64}`
       const result = await cloudinary.uploader.upload(dataUri, {
         folder: "allpropertylink",
-        resource_type: "auto",
+        resource_type: isPdf ? "raw" : "image",
       })
       res.json({ url: result.secure_url, publicId: result.public_id })
     } else {
