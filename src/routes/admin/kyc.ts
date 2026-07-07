@@ -78,30 +78,50 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
       },
     })
 
-    const newKycStatus = status === "VERIFIED" ? "VERIFIED" : "REJECTED"
-    await prisma.user.update({
-      where: { id: existing.userId },
-      data: { kycStatus: newKycStatus },
-    })
+    const coreDocTypes = ["NATIONAL_ID", "DRIVERS_LICENSE", "PASSPORT"]
+    const isCoreDoc = coreDocTypes.includes(existing.documentType)
+
+    if (isCoreDoc) {
+      const newKycStatus = status === "VERIFIED" ? "VERIFIED" : "REJECTED"
+      await prisma.user.update({
+        where: { id: existing.userId },
+        data: { kycStatus: newKycStatus },
+      })
+    }
 
     if (status === "VERIFIED") {
+      const msg = isCoreDoc
+        ? "Your identity documents have been verified. You can now post listings."
+        : `Your ${existing.documentType.replace(/_/g, " ").toLowerCase()} has been verified.`
       await createNotification({
         userId: existing.userId,
         type: "KYC_VERIFIED",
-        title: "KYC Verified",
-        message: "Your identity documents have been verified. You can now post listings.",
+        title: isCoreDoc ? "KYC Verified" : `${existing.documentType.replace(/_/g, " ")} Verified`,
+        message: msg,
         link: "/dashboard/kyc",
       })
     } else {
-      await createNotification({
-        userId: existing.userId,
-        type: "KYC_REJECTED",
-        title: "KYC Rejected",
-        message: rejectionReason
-          ? `Your KYC submission was rejected: ${rejectionReason}`
-          : "Your KYC submission was rejected. Please resubmit with valid documents.",
-        link: "/dashboard/kyc",
-      })
+      if (isCoreDoc) {
+        await createNotification({
+          userId: existing.userId,
+          type: "KYC_REJECTED",
+          title: "KYC Rejected",
+          message: rejectionReason
+            ? `Your KYC submission was rejected: ${rejectionReason}`
+            : "Your KYC submission was rejected. Please resubmit with valid documents.",
+          link: "/dashboard/kyc",
+        })
+      } else {
+        await createNotification({
+          userId: existing.userId,
+          type: "KYC_REJECTED",
+          title: `${existing.documentType.replace(/_/g, " ")} Rejected`,
+          message: rejectionReason
+            ? `Your ${existing.documentType.replace(/_/g, " ").toLowerCase()} was rejected: ${rejectionReason}`
+            : `Your ${existing.documentType.replace(/_/g, " ").toLowerCase()} was rejected. Please resubmit.`,
+          link: "/dashboard/kyc",
+        })
+      }
     }
 
     res.json({ document })
