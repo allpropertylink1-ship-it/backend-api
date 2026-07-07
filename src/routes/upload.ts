@@ -15,6 +15,31 @@ if (config.cloudinary.cloudName) {
   })
 }
 
+router.get("/proxy", authenticate, async (req: Request, res: Response) => {
+  try {
+    const fileUrl = req.query.url as string
+    if (!fileUrl) {
+      res.status(400).json({ error: "url query parameter required" })
+      return
+    }
+    const response = await fetch(fileUrl)
+    if (!response.ok) {
+      res.status(502).json({ error: "Failed to fetch remote file" })
+      return
+    }
+    const buffer = Buffer.from(await response.arrayBuffer())
+    const contentType = response.headers.get("content-type") || "application/octet-stream"
+    res.setHeader("Content-Type", contentType)
+    res.setHeader("Content-Disposition", "inline")
+    res.setHeader("Content-Length", buffer.length)
+    res.setHeader("Cache-Control", "public, max-age=86400")
+    res.end(buffer)
+  } catch (error) {
+    console.error("Proxy error:", error)
+    res.status(500).json({ error: "Proxy fetch failed" })
+  }
+})
+
 router.post("/", authenticate, upload.single("file"), async (req: Request, res: Response) => {
   try {
     if (!req.file) {
