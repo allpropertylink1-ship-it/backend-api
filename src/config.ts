@@ -40,5 +40,8 @@ export const config = {
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID || "",
   },
+  uploadthing: {
+    token: process.env.UPLOADTHING_TOKEN || "",
+  },
   isProduction: process.env.NODE_ENV === "production",
 }

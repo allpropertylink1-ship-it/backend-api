@@ -4,6 +4,7 @@ import helmet from "helmet"
 import cookieParser from "cookie-parser"
 import { config } from "./config"
 import { errorHandler } from "./middleware/error-handler"
+import { authenticate } from "./middleware/auth"
 
 import authRoutes from "./routes/auth"
 import propertiesRoutes from "./routes/properties"
@@ -12,6 +13,7 @@ import favoritesRoutes from "./routes/favorites"
 import savedSearchesRoutes from "./routes/saved-searches"
 import notificationsRoutes from "./routes/notifications"
 import uploadRoutes from "./routes/upload"
+import { uploadthingHandler } from "./routes/uploadthing"
 import contactRoutes from "./routes/contact"
 import userRoutes from "./routes/user"
 import adminDashboardRoutes from "./routes/admin/dashboard"
@@ -46,6 +48,7 @@ app.use("/api/favorites", favoritesRoutes)
 app.use("/api/saved-searches", savedSearchesRoutes)
 app.use("/api/notifications", notificationsRoutes)
 app.use("/api/upload", uploadRoutes)
+app.use("/api/uploadthing", authenticate, uploadthingHandler)
 app.use("/api/contact", contactRoutes)
 app.use("/api/user", userRoutes)
 app.use("/api/admin/dashboard", adminDashboardRoutes)
