@@ -616,8 +616,8 @@ router.get("/me", async (req: Request, res: Response) => {
       where: { id: userId },
       select: {
         id: true, email: true, firstName: true, lastName: true, role: true, avatar: true,
-        phone: true, kycStatus: true, accountStatus: true, isAgent: true, companyName: true,
-        createdAt: true,
+        phone: true, kycStatus: true, accountStatus: true, isAgent: true, aplAgentId: true,
+        companyName: true, category: true, createdAt: true,
       },
     })
 

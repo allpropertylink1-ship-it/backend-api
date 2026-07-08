@@ -226,6 +226,10 @@ router.post("/kyc", authenticate, async (req: Request, res: Response) => {
       res.status(400).json({ error: "backImage must be a valid URL" })
       return
     }
+    if (req.body.aplAgentId) {
+      const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.body.aplAgentId) } })
+      if (!agent) { res.status(400).json({ error: "Invalid APL Agent code" }); return }
+    }
     const document = await prisma.kycDocument.create({
       data: { userId: req.user!.userId, documentType, documentNumber, frontImage, backImage, bioData: bioData || undefined },
     })
@@ -258,6 +262,10 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
     if (frontImage && (typeof frontImage !== "string" || !frontImage.startsWith("https://"))) {
       res.status(400).json({ error: "frontImage must be a valid URL" })
       return
+    }
+    if (req.body.aplAgentId) {
+      const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.body.aplAgentId) } })
+      if (!agent) { res.status(400).json({ error: "Invalid APL Agent code" }); return }
     }
     const data: Record<string, unknown> = { status: "PENDING", rejectionReason: null, verifiedAt: null, verifiedBy: null }
     if (frontImage) data.frontImage = frontImage
@@ -320,6 +328,10 @@ router.post("/onboarding", authenticate, async (req: Request, res: Response) => 
     const allowed = ["companyName", "contactPerson", "category", "specialties", "website", "estateSubLocation", "aplRepName", "aplRepPhone", "refereeName", "refereePhone", "refereeLocation", "aplAgentId"]
     for (const key of allowed) {
       if (req.body[key] !== undefined) data[key] = req.body[key]
+    }
+    if (req.body.aplAgentId) {
+      const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.body.aplAgentId) } })
+      if (!agent) { res.status(400).json({ error: "Invalid APL Agent code" }); return }
     }
     data.onboardingComplete = true
 
