@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs"
 import crypto from "crypto"
 import { OAuth2Client } from "google-auth-library"
 import { prisma } from "../lib/prisma"
-import { signAccessToken, signRefreshToken, verifyRefreshToken } from "../lib/jwt"
+import { signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToken } from "../lib/jwt"
 import { authenticate } from "../middleware/auth"
 import { rateLimitMiddleware } from "../middleware/rate-limit"
 import { sendEmail } from "../services/email"
@@ -572,21 +572,56 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
   }
 })
 
-router.get("/me", authenticate, async (req: Request, res: Response) => {
+router.get("/me", async (req: Request, res: Response) => {
   try {
+    let userId: string | null = null
+
+    const accessToken = req.cookies?.access_token
+    if (accessToken) {
+      try {
+        const payload = verifyAccessToken(accessToken)
+        userId = payload.userId
+      } catch {
+        const refreshTokenValue = req.cookies?.refresh_token
+        if (refreshTokenValue) {
+          try {
+            const hashed = crypto.createHash("sha256").update(refreshTokenValue).digest("hex")
+            const stored = await prisma.refreshToken.findUnique({ where: { token: hashed } })
+            if (stored && stored.expiresAt > new Date()) {
+              const payload = verifyRefreshToken(refreshTokenValue)
+              userId = payload.userId
+              const newAccess = signAccessToken({ userId: payload.userId, email: payload.email, role: payload.role })
+              const newRefresh = signRefreshToken({ userId: payload.userId, email: payload.email, role: payload.role })
+              await prisma.refreshToken.delete({ where: { id: stored.id } })
+              await prisma.refreshToken.create({
+                data: {
+                  token: crypto.createHash("sha256").update(newRefresh).digest("hex"),
+                  userId: payload.userId,
+                  expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+                },
+              })
+              setTokenCookies(res, newAccess, newRefresh)
+            }
+          } catch {}
+        }
+      }
+    }
+
+    if (!userId) {
+      res.json({ user: null })
+      return
+    }
+
     const user = await prisma.user.findUnique({
-      where: { id: req.user!.userId },
+      where: { id: userId },
       select: {
         id: true, email: true, firstName: true, lastName: true, role: true, avatar: true,
         phone: true, kycStatus: true, accountStatus: true, isAgent: true, companyName: true,
         createdAt: true,
       },
     })
-    if (!user) {
-      res.status(404).json({ error: "User not found" })
-      return
-    }
-    res.json({ user })
+
+    res.json({ user: user || null })
   } catch (error) {
     console.error("[AUTH]", "Me error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
