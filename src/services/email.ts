@@ -24,7 +24,7 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
     })
     return true
   } catch (error) {
-    console.error("Failed to send email:", error)
+    console.error("[EMAIL]", "Failed to send email:", error instanceof Error ? error.message : error)
     return false
   }
 }

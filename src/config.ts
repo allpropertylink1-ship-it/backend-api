@@ -43,5 +43,6 @@ export const config = {
   uploadthing: {
     token: process.env.UPLOADTHING_TOKEN || "",
   },
+  frontendUrl: process.env.FRONTEND_URL || "https://allpropertylink-amber.vercel.app",
   isProduction: process.env.NODE_ENV === "production",
 }

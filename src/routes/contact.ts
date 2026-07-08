@@ -18,11 +18,13 @@ router.post("/", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "contact"
       select: { email: true },
     })
 
-    await sendEmail(
-      admins.map((a) => a.email!).join(","),
-      `Contact Form: ${subject || "New Message"}`,
-      `<p><strong>From:</strong> ${name} (${email})</p><p><strong>Subject:</strong> ${subject || "N/A"}</p><p><strong>Message:</strong></p><p>${message}</p>`
-    )
+    if (admins.length > 0) {
+      await sendEmail(
+        admins.map((a) => a.email!).join(","),
+        `Contact Form: ${subject || "New Message"}`,
+        `<p><strong>From:</strong> ${name} (${email})</p><p><strong>Subject:</strong> ${subject || "N/A"}</p><p><strong>Message:</strong></p><p>${message}</p>`
+      )
+    }
 
     res.json({ success: true })
   } catch (error) {

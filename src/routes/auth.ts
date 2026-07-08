@@ -19,7 +19,7 @@ function generateOtp(): string {
   return String(crypto.randomInt(0, 999999)).padStart(6, "0")
 }
 
-const FRONTEND_URL = process.env.FRONTEND_URL || "https://allpropertylink-amber.vercel.app"
+const FRONTEND_URL = config.frontendUrl
 
 function setTokenCookies(res: Response, accessToken: string, refreshToken: string): void {
   const isProduction = process.env.NODE_ENV === "production"
