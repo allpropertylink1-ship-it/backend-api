@@ -27,7 +27,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
 
     res.json({ users, total, page, pageSize, totalPages: Math.ceil(total / pageSize) })
   } catch (error) {
-    console.error("Admin users list error:", error)
+    console.error("[ADMIN/USERS]", "Admin users list error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -41,7 +41,7 @@ router.get("/pending", authenticate, requireRole("ADMIN"), async (_req: Request,
     })
     res.json({ users })
   } catch (error) {
-    console.error("Pending users error:", error)
+    console.error("[ADMIN/USERS]", "Pending users error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -55,7 +55,7 @@ router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res:
     if (!user) { res.status(404).json({ error: "User not found" }); return }
     res.json({ user })
   } catch (error) {
-    console.error("User detail error:", error)
+    console.error("[ADMIN/USERS]", "User detail error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -72,7 +72,7 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
     await prisma.user.update({ where: { id: String(req.params.id) }, data })
     res.json({ success: true })
   } catch (error) {
-    console.error("User update error:", error)
+    console.error("[ADMIN/USERS]", "User update error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -88,7 +88,7 @@ router.delete("/:id", authenticate, requireRole("ADMIN"), async (req: Request, r
     await prisma.auditLog.create({ data: { action: "DELETE", entityType: "USER", entityId: String(req.params.id), userId: req.user!.userId, newData: { deletedBy: req.user!.userId } } })
     res.json({ success: true })
   } catch (error) {
-    console.error("User delete error:", error)
+    console.error("[ADMIN/USERS]", "User delete error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -111,7 +111,7 @@ router.post("/:id/approve", authenticate, requireRole("ADMIN"), async (req: Requ
 
     res.json({ success: true })
   } catch (error) {
-    console.error("Approve user error:", error)
+    console.error("[ADMIN/USERS]", "Approve user error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

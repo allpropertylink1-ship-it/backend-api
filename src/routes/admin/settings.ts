@@ -11,7 +11,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (_req: Request, res: R
     const auditLog = await prisma.auditLog.findFirst({ where: { action: "UPDATE_SETTINGS" }, orderBy: { createdAt: "desc" }, select: { newData: true } })
     res.json({ settings: (auditLog?.newData as Record<string, string>) || DEFAULT_SETTINGS })
   } catch (error) {
-    console.error("Settings get error:", error)
+    console.error("[ADMIN/SETTINGS]", "Settings get error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -21,7 +21,7 @@ router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: R
     await prisma.auditLog.create({ data: { action: "UPDATE_SETTINGS", entityType: "SETTINGS", newData: req.body, userId: req.user!.userId } })
     res.json({ success: true })
   } catch (error) {
-    console.error("Settings save error:", error)
+    console.error("[ADMIN/SETTINGS]", "Settings save error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

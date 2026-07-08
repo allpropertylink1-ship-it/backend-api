@@ -8,14 +8,14 @@ const router = Router()
 
 router.post("/", rateLimitMiddleware({ max: 5, windowMs: 300000, name: "inquiry-create" }), async (req: Request, res: Response) => {
   try {
-    const { propertyId, name, email, phone, message, userId } = req.body
+    const { propertyId, name, email, phone, message } = req.body
     if (!name || !email || !message) {
       res.status(400).json({ error: "name, email, and message are required" })
       return
     }
 
     const inquiry = await prisma.inquiry.create({
-      data: { propertyId, userId, name, email, phone, message },
+      data: { propertyId, name, email, phone, message },
     })
 
     if (propertyId) {
@@ -41,7 +41,7 @@ router.post("/", rateLimitMiddleware({ max: 5, windowMs: 300000, name: "inquiry-
 
     res.status(201).json({ inquiry })
   } catch (error) {
-    console.error("Inquiry create error:", error)
+    console.error("[INQUIRIES]", "Inquiry create error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

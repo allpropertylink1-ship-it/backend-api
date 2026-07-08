@@ -31,7 +31,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
 
     res.json({ properties, cities: cities.map((c) => c.city).filter(Boolean), pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } })
   } catch (error) {
-    console.error("Admin properties list error:", error)
+    console.error("[ADMIN/PROPERTIES]", "Admin properties list error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -63,7 +63,7 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
 
     res.json({ success: true })
   } catch (error) {
-    console.error("Admin property update error:", error)
+    console.error("[ADMIN/PROPERTIES]", "Admin property update error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

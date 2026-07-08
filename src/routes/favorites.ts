@@ -21,7 +21,7 @@ router.get("/", authenticate, async (req: Request, res: Response) => {
     })
     res.json({ favorites })
   } catch (error) {
-    console.error("Favorites list error:", error)
+    console.error("[FAVORITES]", "Favorites list error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -47,7 +47,7 @@ router.post("/", authenticate, async (req: Request, res: Response) => {
     })
     res.status(201).json({ favorite })
   } catch (error) {
-    console.error("Favorite add error:", error)
+    console.error("[FAVORITES]", "Favorite add error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -59,7 +59,7 @@ router.delete("/:propertyId", authenticate, async (req: Request, res: Response) 
     })
     res.json({ success: true })
   } catch (error) {
-    console.error("Favorite remove error:", error)
+    console.error("[FAVORITES]", "Favorite remove error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

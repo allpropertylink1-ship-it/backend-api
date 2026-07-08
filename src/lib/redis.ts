@@ -19,6 +19,9 @@ export function getRedis(): Redis {
       },
       lazyConnect: true,
     })
+    redis.connect().catch((e) => {
+      console.warn("Redis connection failed, rate limiter will use in-memory fallback:", e.message)
+    })
   }
   if (!redis) throw new Error("Redis not available")
   return redis

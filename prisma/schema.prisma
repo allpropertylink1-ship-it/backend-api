@@ -126,7 +126,6 @@ model User {
   notifications    Notification[]
   favorites        Favorite[]
   refreshTokens    RefreshToken[]
-  magicLinkTokens  MagicLinkToken[]
   kycDocuments     KycDocument[]
 
   @@map("users")
@@ -233,8 +232,10 @@ model Property {
   publishedAt   DateTime?
   deletedAt     DateTime?
 
-  agent     User?   @relation(fields: [agentId], references: [id])
+  agent     User?   @relation(fields: [agentId], references: [id], onDelete: SetNull)
   agentId   String?
+
+  @@index([agentId])
   inquiries Inquiry[]
   favorites Favorite[]
 
@@ -264,7 +265,7 @@ model Inquiry {
   createdAt DateTime @default(now())
 
   property Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  user     User?    @relation(fields: [userId], references: [id])
+  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([propertyId])
   @@index([userId])
@@ -337,7 +338,7 @@ model AuditLog {
   ipAddress  String?
   createdAt  DateTime @default(now())
 
-  user   User?   @relation(fields: [userId], references: [id])
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
   userId String?
 
   @@map("audit_logs")
@@ -351,6 +352,7 @@ model PasswordResetToken {
   usedAt    DateTime?
   createdAt DateTime @default(now())
 
+  @@index([email])
   @@map("password_reset_tokens")
 }
 
@@ -379,8 +381,6 @@ model MagicLinkToken {
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())
-
-  user User @relation(fields: [email], references: [email])
 
   @@index([email])
   @@index([token])

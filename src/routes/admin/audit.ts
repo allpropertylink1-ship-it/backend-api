@@ -27,7 +27,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
 
     res.json({ logs, pagination: { total, page, totalPages: Math.ceil(total / limit) }, actions: uniqueActions.map((a) => a.action) })
   } catch (error) {
-    console.error("Audit log error:", error)
+    console.error("[ADMIN/AUDIT]", "Audit log error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

@@ -16,16 +16,17 @@ const OTP_EXPIRY_MS = 10 * 60 * 1000
 const OTP_COOLDOWN_MS = 60 * 1000
 
 function generateOtp(): string {
-  return Array.from({ length: OTP_LENGTH }, () => Math.floor(Math.random() * 10)).join("")
+  return String(crypto.randomInt(0, 999999)).padStart(6, "0")
 }
 
 const FRONTEND_URL = process.env.FRONTEND_URL || "https://allpropertylink-amber.vercel.app"
 
 function setTokenCookies(res: Response, accessToken: string, refreshToken: string): void {
+  const isProduction = process.env.NODE_ENV === "production"
   const cookieOptions = {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "none" as const,
+    secure: true,
+    sameSite: isProduction ? "none" as const : "lax" as const,
     path: "/",
   }
   res.cookie("access_token", accessToken, {
@@ -94,8 +95,9 @@ router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "s
     const code = generateOtp()
     const expiresAt = new Date(Date.now() + OTP_EXPIRY_MS)
 
+    const hashedCode = crypto.createHash("sha256").update(code).digest("hex")
     await prisma.otpToken.create({
-      data: { identifier, token: code, type, expiresAt },
+      data: { identifier, token: hashedCode, type, expiresAt },
     })
 
     if (type === "EMAIL_VERIFICATION") {
@@ -112,12 +114,12 @@ router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "s
 
     res.json({ success: true, expiresIn: OTP_EXPIRY_MS / 1000, retryAfter: OTP_COOLDOWN_MS / 1000 })
   } catch (error) {
-    console.error("Send OTP error:", error)
+    console.error("[AUTH]", "Send OTP error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
 
-router.post("/verify-otp", async (req: Request, res: Response) => {
+router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "verify-otp" }), async (req: Request, res: Response) => {
   try {
     const { identifier, token, type } = req.body
     if (!identifier || !token || !type) {
@@ -125,8 +127,9 @@ router.post("/verify-otp", async (req: Request, res: Response) => {
       return
     }
 
+    const hashedInput = crypto.createHash("sha256").update(token).digest("hex")
     const otpRecord = await prisma.otpToken.findFirst({
-      where: { identifier, token, type, usedAt: null, expiresAt: { gt: new Date() } },
+      where: { identifier, token: hashedInput, type, usedAt: null, expiresAt: { gt: new Date() } },
       orderBy: { createdAt: "desc" },
     })
     if (!otpRecord) {
@@ -173,7 +176,7 @@ router.post("/verify-otp", async (req: Request, res: Response) => {
 
     res.json({ success: true })
   } catch (error) {
-    console.error("Verify OTP error:", error)
+    console.error("[AUTH]", "Verify OTP error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -195,8 +198,9 @@ router.post("/magic-link", rateLimitMiddleware({ max: 3, windowMs: 60000, name: 
     const token = crypto.randomBytes(32).toString("hex")
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000)
 
+    const hashedToken = crypto.createHash("sha256").update(token).digest("hex")
     await prisma.magicLinkToken.create({
-      data: { email, token, expiresAt },
+      data: { email, token: hashedToken, expiresAt },
     })
 
     await sendEmail(email, "Sign in to All Property Link", baseEmailHtml(`
@@ -212,12 +216,12 @@ router.post("/magic-link", rateLimitMiddleware({ max: 3, windowMs: 60000, name: 
 
     res.json({ success: true })
   } catch (error) {
-    console.error("Magic link error:", error)
+    console.error("[AUTH]", "Magic link error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
 
-router.get("/verify-magic-link", async (req: Request, res: Response) => {
+router.get("/verify-magic-link", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "verify-magic-link" }), async (req: Request, res: Response) => {
   const token = req.query.token as string
   if (!token) {
     res.status(400).json({ error: "Token required" })
@@ -226,7 +230,7 @@ router.get("/verify-magic-link", async (req: Request, res: Response) => {
   await verifyMagicLink(token, res)
 })
 
-router.post("/verify-magic-link", async (req: Request, res: Response) => {
+router.post("/verify-magic-link", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "verify-magic-link" }), async (req: Request, res: Response) => {
   const { token } = req.body
   if (!token) {
     res.status(400).json({ error: "Token required" })
@@ -238,7 +242,8 @@ router.post("/verify-magic-link", async (req: Request, res: Response) => {
 async function verifyMagicLink(token: string, res: Response): Promise<void> {
   try {
 
-    const record = await prisma.magicLinkToken.findUnique({ where: { token } })
+    const hashed = crypto.createHash("sha256").update(token).digest("hex")
+    const record = await prisma.magicLinkToken.findUnique({ where: { token: hashed } })
     if (!record || record.usedAt || record.expiresAt < new Date()) {
       res.status(400).json({ error: "Invalid or expired magic link" })
       return
@@ -276,7 +281,7 @@ async function verifyMagicLink(token: string, res: Response): Promise<void> {
       user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar },
     })
   } catch (error) {
-    console.error("Verify magic link error:", error)
+    console.error("[AUTH]", "Verify magic link error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 }
@@ -386,7 +391,7 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
       user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar },
     })
   } catch (error) {
-    console.error("Google OAuth error:", error)
+    console.error("[AUTH]", "Google OAuth error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Google authentication failed" })
   }
 })
@@ -398,6 +403,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
       res.status(400).json({ error: "Missing required fields: email, password, firstName, lastName" })
       return
     }
+    if (password.length < 8) { res.status(400).json({ error: "Password must be at least 8 characters" }); return }
 
     const existing = await prisma.user.findUnique({ where: { email } })
     if (existing) {
@@ -424,9 +430,10 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
 
     const code = generateOtp()
     const expiresAt = new Date(Date.now() + OTP_EXPIRY_MS)
+    const hashedCode = crypto.createHash("sha256").update(code).digest("hex")
 
     await prisma.otpToken.create({
-      data: { identifier: email, token: code, type: "EMAIL_VERIFICATION", expiresAt },
+      data: { identifier: email, token: hashedCode, type: "EMAIL_VERIFICATION", expiresAt },
     })
 
     await sendEmail(email, "Verify your email - All Property Link", baseEmailHtml(`
@@ -448,12 +455,12 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
       retryAfter: OTP_COOLDOWN_MS / 1000,
     })
   } catch (error) {
-    console.error("Register error:", error)
+    console.error("[AUTH]", "Register error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
 
-router.post("/login", rateLimitMiddleware({ max: 20, windowMs: 60000, name: "login" }), async (req: Request, res: Response) => {
+router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "login" }), async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body
     if (!email || !password) {
@@ -508,7 +515,7 @@ router.post("/login", rateLimitMiddleware({ max: 20, windowMs: 60000, name: "log
       user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar },
     })
   } catch (error) {
-    console.error("Login error:", error)
+    console.error("[AUTH]", "Login error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -518,7 +525,7 @@ router.post("/logout", (_req: Request, res: Response) => {
   res.json({ success: true })
 })
 
-router.post("/refresh", async (req: Request, res: Response) => {
+router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "refresh" }), async (req: Request, res: Response) => {
   try {
     const token = req.cookies?.refresh_token
     if (!token) {
@@ -559,7 +566,7 @@ router.post("/refresh", async (req: Request, res: Response) => {
     setTokenCookies(res, accessToken, refreshToken)
     res.json({ success: true })
   } catch (error) {
-    console.error("Refresh error:", error)
+    console.error("[AUTH]", "Refresh error:", error instanceof Error ? error.message : error)
     clearTokenCookies(res)
     res.status(401).json({ error: "Invalid refresh token" })
   }
@@ -581,7 +588,7 @@ router.get("/me", authenticate, async (req: Request, res: Response) => {
     }
     res.json({ user })
   } catch (error) {
-    console.error("Me error:", error)
+    console.error("[AUTH]", "Me error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -603,8 +610,9 @@ router.post("/forgot-password", rateLimitMiddleware({ max: 3, windowMs: 300000, 
     const token = crypto.randomBytes(32).toString("hex")
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000)
 
+    const hashedToken = crypto.createHash("sha256").update(token).digest("hex")
     await prisma.passwordResetToken.create({
-      data: { email, token, expiresAt },
+      data: { email, token: hashedToken, expiresAt },
     })
 
     await sendEmail(email, "Reset your password - All Property Link", baseEmailHtml(`
@@ -620,12 +628,12 @@ router.post("/forgot-password", rateLimitMiddleware({ max: 3, windowMs: 300000, 
 
     res.json({ success: true })
   } catch (error) {
-    console.error("Forgot password error:", error)
+    console.error("[AUTH]", "Forgot password error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
 
-router.post("/reset-password", async (req: Request, res: Response) => {
+router.post("/reset-password", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "reset-password" }), async (req: Request, res: Response) => {
   try {
     const { token, password } = req.body
     if (!token || !password) {
@@ -633,7 +641,8 @@ router.post("/reset-password", async (req: Request, res: Response) => {
       return
     }
 
-    const resetToken = await prisma.passwordResetToken.findUnique({ where: { token } })
+    const hashed = crypto.createHash("sha256").update(token).digest("hex")
+    const resetToken = await prisma.passwordResetToken.findUnique({ where: { token: hashed } })
     if (!resetToken || resetToken.usedAt || resetToken.expiresAt < new Date()) {
       res.status(400).json({ error: "Invalid or expired reset token" })
       return
@@ -652,7 +661,7 @@ router.post("/reset-password", async (req: Request, res: Response) => {
 
     res.json({ success: true })
   } catch (error) {
-    console.error("Reset password error:", error)
+    console.error("[AUTH]", "Reset password error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

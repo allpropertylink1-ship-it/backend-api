@@ -15,11 +15,16 @@ if (config.cloudinary.cloudName) {
   })
 }
 
-router.get("/proxy", async (req: Request, res: Response) => {
+router.get("/proxy", authenticate, async (req: Request, res: Response) => {
   try {
     const fileUrl = req.query.url as string
     if (!fileUrl) {
       res.status(400).json({ error: "url query parameter required" })
+      return
+    }
+    // Only allow Cloudinary URLs
+    if (!fileUrl.startsWith("https://res.cloudinary.com/")) {
+      res.status(403).json({ error: "Only Cloudinary URLs are allowed" })
       return
     }
     const response = await fetch(fileUrl)
@@ -32,10 +37,10 @@ router.get("/proxy", async (req: Request, res: Response) => {
     res.setHeader("Content-Type", contentType)
     res.setHeader("Content-Disposition", "inline")
     res.setHeader("Content-Length", buffer.length)
-    res.setHeader("Cache-Control", "public, max-age=86400")
+    res.setHeader("Cache-Control", "private, max-age=86400")
     res.end(buffer)
   } catch (error) {
-    console.error("Proxy error:", error)
+    console.error("[UPLOAD]", "Proxy error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Proxy fetch failed" })
   }
 })
@@ -60,7 +65,7 @@ router.post("/", authenticate, upload.single("file"), async (req: Request, res: 
       res.json({ url: `data:${req.file.mimetype};base64,${req.file.buffer.toString("base64")}` })
     }
   } catch (error) {
-    console.error("Upload error:", error)
+    console.error("[UPLOAD]", "Upload error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Upload failed" })
   }
 })

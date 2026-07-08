@@ -16,7 +16,7 @@ router.get("/", authenticate, async (req: Request, res: Response) => {
     })
     res.json({ notifications, unreadCount })
   } catch (error) {
-    console.error("Notifications list error:", error)
+    console.error("[NOTIFICATIONS]", "Notifications list error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -29,7 +29,7 @@ router.patch("/", authenticate, async (req: Request, res: Response) => {
     })
     res.json({ success: true })
   } catch (error) {
-    console.error("Notifications mark all read error:", error)
+    console.error("[NOTIFICATIONS]", "Notifications mark all read error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -42,7 +42,7 @@ router.patch("/:id", authenticate, async (req: Request, res: Response) => {
     })
     res.json({ notification })
   } catch (error) {
-    console.error("Notification update error:", error)
+    console.error("[NOTIFICATIONS]", "Notification update error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

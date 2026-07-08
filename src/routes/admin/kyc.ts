@@ -22,7 +22,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
     ])
     res.json({ documents, total, page, totalPages: Math.ceil(total / limit) })
   } catch (error) {
-    console.error("KYC list error:", error)
+    console.error("[ADMIN/KYC]", "KYC list error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -37,7 +37,7 @@ router.get("/user/:userId", authenticate, requireRole("ADMIN"), async (req: Requ
     })
     res.json({ documents, total: documents.length })
   } catch (error) {
-    console.error("KYC user docs error:", error)
+    console.error("[ADMIN/KYC]", "KYC user docs error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -55,7 +55,7 @@ router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res:
     }
     res.json({ document })
   } catch (error) {
-    console.error("KYC detail error:", error)
+    console.error("[ADMIN/KYC]", "KYC detail error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -141,7 +141,7 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
 
     res.json({ document })
   } catch (error) {
-    console.error("KYC update error:", error)
+    console.error("[ADMIN/KYC]", "KYC update error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

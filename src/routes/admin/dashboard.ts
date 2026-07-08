@@ -40,7 +40,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (_req: Request, res: R
       registrationsByDay,
     })
   } catch (error) {
-    console.error("Dashboard API error:", error)
+    console.error("[ADMIN/DASHBOARD]", "Dashboard API error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

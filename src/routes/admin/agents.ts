@@ -21,7 +21,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
     ])
     res.json({ agents, total, page, totalPages: Math.ceil(total / limit) })
   } catch (error) {
-    console.error("Agents list error:", error)
+    console.error("[ADMIN/AGENTS]", "Agents list error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -38,7 +38,7 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
     })
     res.json({ success: true })
   } catch (error) {
-    console.error("Agent update error:", error)
+    console.error("[ADMIN/AGENTS]", "Agent update error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

@@ -26,7 +26,7 @@ router.post("/", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "contact"
 
     res.json({ success: true })
   } catch (error) {
-    console.error("Contact error:", error)
+    console.error("[CONTACT]", "Contact error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

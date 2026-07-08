@@ -23,7 +23,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
 
     res.json({ inquiries, pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } })
   } catch (error) {
-    console.error("Admin inquiries list error:", error)
+    console.error("[ADMIN/INQUIRIES]", "Admin inquiries list error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -36,7 +36,7 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
     await prisma.inquiry.update({ where: { id: String(req.params.id) }, data })
     res.json({ success: true })
   } catch (error) {
-    console.error("Admin inquiry update error:", error)
+    console.error("[ADMIN/INQUIRIES]", "Admin inquiry update error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

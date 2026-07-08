@@ -12,7 +12,7 @@ router.get("/", authenticate, async (req: Request, res: Response) => {
     })
     res.json({ searches })
   } catch (error) {
-    console.error("Saved searches list error:", error)
+    console.error("[SAVED_SEARCHES]", "Saved searches list error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -29,7 +29,7 @@ router.post("/", authenticate, async (req: Request, res: Response) => {
     })
     res.status(201).json({ search })
   } catch (error) {
-    console.error("Saved search create error:", error)
+    console.error("[SAVED_SEARCHES]", "Saved search create error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -41,7 +41,7 @@ router.delete("/:id", authenticate, async (req: Request, res: Response) => {
     })
     res.json({ success: true })
   } catch (error) {
-    console.error("Saved search delete error:", error)
+    console.error("[SAVED_SEARCHES]", "Saved search delete error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

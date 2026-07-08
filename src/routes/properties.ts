@@ -70,7 +70,7 @@ router.get("/", async (req: Request, res: Response) => {
       cities: cities.map((c) => ({ city: c.city, count: c._count.city })),
     })
   } catch (error) {
-    console.error("Properties list error:", error)
+    console.error("[PROPERTIES]", "Properties list error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -96,7 +96,7 @@ router.get("/:slug", async (req: Request, res: Response) => {
 
     res.json({ property })
   } catch (error) {
-    console.error("Property detail error:", error)
+    console.error("[PROPERTIES]", "Property detail error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

@@ -9,13 +9,13 @@ export interface JwtPayload {
 
 export function signAccessToken(payload: JwtPayload): string {
   return jwt.sign(payload, config.jwt.accessSecret, {
-    expiresIn: config.jwt.accessExpiry as any,
+    expiresIn: config.jwt.accessExpiry as jwt.SignOptions["expiresIn"],
   })
 }
 
 export function signRefreshToken(payload: JwtPayload): string {
   return jwt.sign(payload, config.jwt.refreshSecret, {
-    expiresIn: config.jwt.refreshExpiry as any,
+    expiresIn: config.jwt.refreshExpiry as jwt.SignOptions["expiresIn"],
   })
 }
 

@@ -20,7 +20,7 @@ router.get("/profile", authenticate, async (req: Request, res: Response) => {
     if (!user) { res.status(404).json({ error: "User not found" }); return }
     res.json({ user })
   } catch (error) {
-    console.error("Profile error:", error)
+    console.error("[USER]", "Profile error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -39,7 +39,7 @@ router.patch("/profile", authenticate, async (req: Request, res: Response) => {
     })
     res.json({ user })
   } catch (error) {
-    console.error("Profile update error:", error)
+    console.error("[USER]", "Profile update error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -68,7 +68,7 @@ router.patch("/password", authenticate, async (req: Request, res: Response) => {
     })
     res.json({ success: true })
   } catch (error) {
-    console.error("Password change error:", error)
+    console.error("[USER]", "Password change error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -98,7 +98,7 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
     res.clearCookie("refresh_token")
     res.json({ success: true })
   } catch (error) {
-    console.error("Account delete error:", error)
+    console.error("[USER]", "Account delete error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -117,7 +117,7 @@ router.get("/kyc", authenticate, async (req: Request, res: Response) => {
     ])
     res.json({ documents, kycStatus: user?.kycStatus || "NONE" })
   } catch (error) {
-    console.error("KYC list error:", error)
+    console.error("[USER]", "KYC list error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -129,6 +129,14 @@ router.post("/kyc", authenticate, async (req: Request, res: Response) => {
       res.status(400).json({ error: "documentType and frontImage required" })
       return
     }
+    if (typeof frontImage !== "string" || !frontImage.startsWith("https://")) {
+      res.status(400).json({ error: "frontImage must be a valid URL" })
+      return
+    }
+    if (backImage && (typeof backImage !== "string" || !backImage.startsWith("https://"))) {
+      res.status(400).json({ error: "backImage must be a valid URL" })
+      return
+    }
     const document = await prisma.kycDocument.create({
       data: { userId: req.user!.userId, documentType, documentNumber, frontImage, backImage },
     })
@@ -138,7 +146,7 @@ router.post("/kyc", authenticate, async (req: Request, res: Response) => {
     })
     res.status(201).json({ document })
   } catch (error) {
-    console.error("KYC create error:", error)
+    console.error("[USER]", "KYC create error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -158,6 +166,10 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
       res.status(400).json({ error: "Nothing to update — provide frontImage or documentNumber" })
       return
     }
+    if (frontImage && (typeof frontImage !== "string" || !frontImage.startsWith("https://"))) {
+      res.status(400).json({ error: "frontImage must be a valid URL" })
+      return
+    }
     const data: Record<string, unknown> = { status: "PENDING", rejectionReason: null, verifiedAt: null, verifiedBy: null }
     if (frontImage) data.frontImage = frontImage
     if (documentNumber !== undefined) data.documentNumber = documentNumber
@@ -171,7 +183,7 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
     })
     res.json({ document })
   } catch (error) {
-    console.error("KYC update error:", error)
+    console.error("[USER]", "KYC update error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -207,7 +219,7 @@ router.delete("/kyc/:id", authenticate, async (req: Request, res: Response) => {
     }
     res.json({ success: true })
   } catch (error) {
-    console.error("KYC delete error:", error)
+    console.error("[USER]", "KYC delete error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -232,7 +244,7 @@ router.post("/onboarding", authenticate, async (req: Request, res: Response) => 
     })
     res.json({ user })
   } catch (error) {
-    console.error("Onboarding error:", error)
+    console.error("[USER]", "Onboarding error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

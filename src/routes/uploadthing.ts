@@ -10,7 +10,7 @@ const fileRouter = {
     .middleware(async ({ req }) => {
       const user = (req as any).user
       if (!user) throw new Error("Unauthorized")
-      return { userId: user.id }
+      return { userId: user.userId }
     })
     .onUploadComplete(async ({ file }) => {
       console.log("KYC doc uploaded:", file.url)
