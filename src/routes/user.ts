@@ -1,7 +1,30 @@
 import { Router, Request, Response } from "express"
 import bcrypt from "bcryptjs"
+import { v2 as cloudinary } from "cloudinary"
 import { prisma } from "../lib/prisma"
 import { authenticate } from "../middleware/auth"
+import { sendEmail } from "../services/email"
+import { config } from "../config"
+
+if (config.cloudinary.cloudName) {
+  cloudinary.config({
+    cloud_name: config.cloudinary.cloudName,
+    api_key: config.cloudinary.apiKey,
+    api_secret: config.cloudinary.apiSecret,
+  })
+}
+
+function extractPublicId(url: string): string | null {
+  if (!url) return null
+  try {
+    const parts = new URL(url).pathname.split("/")
+    const uploadIndex = parts.indexOf("upload")
+    if (uploadIndex === -1) return null
+    return parts.slice(uploadIndex + 2).join("/").replace(/\.[^.]+$/, "")
+  } catch {
+    return null
+  }
+}
 
 const router = Router()
 
@@ -75,25 +98,91 @@ router.patch("/password", authenticate, async (req: Request, res: Response) => {
 
 router.delete("/account", authenticate, async (req: Request, res: Response) => {
   try {
-    const { password } = req.body
-    if (!password) {
-      res.status(400).json({ error: "Password required" })
+    const { confirmText } = req.body
+    if (!confirmText) {
+      res.status(400).json({ error: "Type 'delete-account' to confirm" })
       return
     }
-    const user = await prisma.user.findUnique({ where: { id: req.user!.userId } })
-    if (!user || !user.passwordHash) {
-      res.status(400).json({ error: "Cannot delete account" })
+    if (confirmText !== "delete-account") {
+      res.status(400).json({ error: "Please type 'delete-account' exactly to confirm" })
       return
     }
-    const valid = await bcrypt.compare(password, user.passwordHash)
-    if (!valid) {
-      res.status(400).json({ error: "Password is incorrect" })
-      return
-    }
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { deletedAt: new Date(), email: `deleted-${user.id}@${user.email?.split("@")[1] || "deleted.com"}` },
+
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.userId },
+      include: {
+        kycDocuments: { select: { frontImage: true, backImage: true } },
+        properties: { select: { id: true, images: true } },
+      },
     })
+    if (!user) {
+      res.status(400).json({ error: "Account not found" })
+      return
+    }
+
+    const userName = `${user.firstName} ${user.lastName}`
+    const userEmail = user.email
+
+    // Clean up Cloudinary images (best-effort)
+    const cloudinaryDeletions: Promise<unknown>[] = []
+
+    if (user.avatar) {
+      const pid = extractPublicId(user.avatar)
+      if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+    }
+
+    for (const doc of user.kycDocuments) {
+      if (doc.frontImage) {
+        const pid = extractPublicId(doc.frontImage)
+        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+      }
+      if (doc.backImage) {
+        const pid = extractPublicId(doc.backImage)
+        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+      }
+    }
+
+    for (const prop of user.properties) {
+      const images: string[] = typeof prop.images === "string" ? JSON.parse(prop.images) : prop.images || []
+      for (const img of images) {
+        const pid = extractPublicId(img)
+        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+      }
+    }
+
+    await Promise.allSettled(cloudinaryDeletions)
+
+    // Hard delete properties (onDelete: SetNull on Property, so we delete explicitly)
+    if (user.properties.length > 0) {
+      await prisma.property.deleteMany({ where: { agentId: user.id } })
+    }
+
+    // Hard delete the user — cascades to accounts, sessions, savedSearches,
+    // favorites, notifications, refreshTokens, kycDocuments
+    await prisma.user.delete({ where: { id: user.id } })
+
+    // Notify admins
+    const admins = await prisma.user.findMany({
+      where: { role: "ADMIN" },
+      select: { email: true },
+    })
+    const adminEmails = admins.map(a => a.email).filter(Boolean) as string[]
+    if (adminEmails.length > 0) {
+      sendEmail(
+        adminEmails.join(","),
+        "Account Deleted - All Property Link",
+        `<div style="font-family:sans-serif;max-width:480px;margin:0 auto">
+          <h2 style="color:#991b1b">Account Deleted</h2>
+          <p>A user has permanently deleted their account:</p>
+          <table style="width:100%;border-collapse:collapse;margin:16px 0">
+            <tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Name</td><td style="padding:8px;border:1px solid #ddd;font-size:13px">${userName}</td></tr>
+            <tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Email</td><td style="padding:8px;border:1px solid #ddd;font-size:13px">${userEmail}</td></tr>
+            <tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Role</td><td style="padding:8px;border:1px solid #ddd;font-size:13px">${user.role}</td></tr>
+          </table>
+        </div>`
+      ).catch(() => {})
+    }
+
     res.clearCookie("access_token")
     res.clearCookie("refresh_token")
     res.json({ success: true })
