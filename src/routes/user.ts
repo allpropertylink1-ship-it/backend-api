@@ -213,7 +213,7 @@ router.get("/kyc", authenticate, async (req: Request, res: Response) => {
 
 router.post("/kyc", authenticate, async (req: Request, res: Response) => {
   try {
-    const { documentType, documentNumber, frontImage, backImage } = req.body
+    const { documentType, documentNumber, frontImage, backImage, bioData } = req.body
     if (!documentType || !frontImage) {
       res.status(400).json({ error: "documentType and frontImage required" })
       return
@@ -227,7 +227,7 @@ router.post("/kyc", authenticate, async (req: Request, res: Response) => {
       return
     }
     const document = await prisma.kycDocument.create({
-      data: { userId: req.user!.userId, documentType, documentNumber, frontImage, backImage },
+      data: { userId: req.user!.userId, documentType, documentNumber, frontImage, backImage, bioData: bioData || undefined },
     })
     await prisma.user.update({
       where: { id: req.user!.userId },
@@ -250,9 +250,9 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
       res.status(404).json({ error: "KYC document not found" })
       return
     }
-    const { frontImage, documentNumber } = req.body
-    if (!frontImage && documentNumber === undefined) {
-      res.status(400).json({ error: "Nothing to update — provide frontImage or documentNumber" })
+    const { frontImage, documentNumber, bioData } = req.body
+    if (!frontImage && documentNumber === undefined && bioData === undefined) {
+      res.status(400).json({ error: "Nothing to update — provide frontImage, documentNumber, or bioData" })
       return
     }
     if (frontImage && (typeof frontImage !== "string" || !frontImage.startsWith("https://"))) {
@@ -262,6 +262,7 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
     const data: Record<string, unknown> = { status: "PENDING", rejectionReason: null, verifiedAt: null, verifiedBy: null }
     if (frontImage) data.frontImage = frontImage
     if (documentNumber !== undefined) data.documentNumber = documentNumber
+    if (bioData !== undefined) data.bioData = bioData
     const document = await prisma.kycDocument.update({
       where: { id: String(id) },
       data,
