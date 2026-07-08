@@ -5,7 +5,7 @@ const f = createUploadthing()
 const fileRouter = {
   kycDocument: f({
     image: { maxFileSize: "8MB", maxFileCount: 5 },
-    pdf: { maxFileSize: "8MB", maxFileCount: 2 },
+    pdf: { maxFileSize: "8MB", maxFileCount: 5 },
   })
     .middleware(async ({ req }) => {
       const user = (req as any).user
