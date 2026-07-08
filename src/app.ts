@@ -27,16 +27,19 @@ import adminSettingsRoutes from "./routes/admin/settings"
 
 const app = express()
 
-app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }))
+app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" }, crossOriginOpenerPolicy: false }))
 app.use(cors({
   origin: config.cors.origins,
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization", "x-uploadthing-package", "x-uploadthing-version"],
 }))
+app.use(cookieParser())
+
+app.use("/api/uploadthing", authenticate, uploadthingHandler)
+
 app.use(express.json({ limit: "1mb" }))
 app.use(express.urlencoded({ limit: "1mb", extended: true }))
-app.use(cookieParser())
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() })
@@ -49,7 +52,6 @@ app.use("/api/favorites", favoritesRoutes)
 app.use("/api/saved-searches", savedSearchesRoutes)
 app.use("/api/notifications", notificationsRoutes)
 app.use("/api/upload", uploadRoutes)
-app.use("/api/uploadthing", authenticate, uploadthingHandler)
 app.use("/api/contact", contactRoutes)
 app.use("/api/user", userRoutes)
 app.use("/api/admin/dashboard", adminDashboardRoutes)
