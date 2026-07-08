@@ -189,7 +189,7 @@ router.post("/magic-link", rateLimitMiddleware({ max: 3, windowMs: 60000, name: 
       return
     }
 
-    const user = await prisma.user.findUnique({ where: { email } })
+    const user = await prisma.user.findFirst({ where: { email, deletedAt: null } })
     if (!user) {
       res.json({ success: true })
       return
@@ -328,7 +328,7 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
     })
 
     if (!user) {
-      const existingUser = await prisma.user.findUnique({ where: { email } })
+      const existingUser = await prisma.user.findFirst({ where: { email, deletedAt: null } })
       if (existingUser) {
         await prisma.account.create({
           data: {
@@ -636,7 +636,7 @@ router.post("/forgot-password", rateLimitMiddleware({ max: 3, windowMs: 300000, 
       return
     }
 
-    const user = await prisma.user.findUnique({ where: { email } })
+    const user = await prisma.user.findFirst({ where: { email, deletedAt: null } })
     if (!user) {
       res.json({ success: true })
       return
