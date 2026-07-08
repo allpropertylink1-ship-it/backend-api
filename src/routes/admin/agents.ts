@@ -54,6 +54,7 @@ router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: R
     const agentCode = generateAgentCode(fullName, count)
     const agent = await prisma.aplAgent.create({
       data: { fullName, email, phone, agentCode },
+      include: { _count: { select: { users: true } } },
     })
     res.status(201).json({ agent })
   } catch (error) {
@@ -95,6 +96,7 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
     const agent = await prisma.aplAgent.update({
       where: { id: String(req.params.id) },
       data,
+      include: { _count: { select: { users: true } } },
     })
     res.json({ agent })
   } catch (error) {
