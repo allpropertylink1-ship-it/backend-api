@@ -16,6 +16,7 @@ import uploadRoutes from "./routes/upload"
 import { uploadthingHandler } from "./routes/uploadthing"
 import contactRoutes from "./routes/contact"
 import userRoutes from "./routes/user"
+import aplAgentRoutes from "./routes/apl-agents"
 import adminDashboardRoutes from "./routes/admin/dashboard"
 import adminUsersRoutes from "./routes/admin/users"
 import adminPropertiesRoutes from "./routes/admin/properties"
@@ -54,6 +55,7 @@ app.use("/api/notifications", notificationsRoutes)
 app.use("/api/upload", uploadRoutes)
 app.use("/api/contact", contactRoutes)
 app.use("/api/user", userRoutes)
+app.use("/api/apl-agents", aplAgentRoutes)
 app.use("/api/admin/dashboard", adminDashboardRoutes)
 app.use("/api/admin/users", adminUsersRoutes)
 app.use("/api/admin/properties", adminPropertiesRoutes)

@@ -17,7 +17,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (_req: Request, res: R
       prisma.inquiry.count(),
       prisma.inquiry.count({ where: { status: "PENDING" } }),
       prisma.kycDocument.count({ where: { status: "PENDING" } }),
-      prisma.user.count({ where: { OR: [{ isAgent: true }, { role: "AGENT" }], deletedAt: null } }),
+      prisma.aplAgent.count(),
       prisma.user.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, firstName: true, lastName: true, email: true, role: true, accountStatus: true, createdAt: true, avatar: true } }),
       prisma.inquiry.findMany({ orderBy: { createdAt: "desc" }, take: 5, select: { id: true, name: true, email: true, message: true, status: true, createdAt: true } }),
       prisma.user.findMany({ where: { deletedAt: null, createdAt: { gte: thirtyDaysAgo } }, select: { createdAt: true } }),

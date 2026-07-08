@@ -231,7 +231,7 @@ router.post("/kyc", authenticate, async (req: Request, res: Response) => {
     })
     await prisma.user.update({
       where: { id: req.user!.userId },
-      data: { kycStatus: "PENDING" },
+      data: { kycStatus: "PENDING", ...(req.body.aplAgentId ? { aplAgentId: String(req.body.aplAgentId) } : {}) },
     })
     res.status(201).json({ document })
   } catch (error) {
@@ -269,7 +269,7 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
     })
     await prisma.user.update({
       where: { id: req.user!.userId },
-      data: { kycStatus: "PENDING" },
+      data: { kycStatus: "PENDING", ...(req.body.aplAgentId ? { aplAgentId: String(req.body.aplAgentId) } : {}) },
     })
     res.json({ document })
   } catch (error) {
@@ -317,7 +317,7 @@ router.delete("/kyc/:id", authenticate, async (req: Request, res: Response) => {
 router.post("/onboarding", authenticate, async (req: Request, res: Response) => {
   try {
     const data: Record<string, unknown> = {}
-    const allowed = ["companyName", "contactPerson", "category", "specialties", "website", "estateSubLocation", "aplRepName", "aplRepPhone", "refereeName", "refereePhone", "refereeLocation"]
+    const allowed = ["companyName", "contactPerson", "category", "specialties", "website", "estateSubLocation", "aplRepName", "aplRepPhone", "refereeName", "refereePhone", "refereeLocation", "aplAgentId"]
     for (const key of allowed) {
       if (req.body[key] !== undefined) data[key] = req.body[key]
     }

@@ -4,41 +4,111 @@ import { authenticate, requireRole } from "../../middleware/auth"
 
 const router = Router()
 
+function generateAgentCode(fullName: string, count: number): string {
+  const first3 = fullName.split(" ")[0].substring(0, 3).toUpperCase()
+  const seq = String(count + 1).padStart(3, "0")
+  const now = new Date()
+  const mm = String(now.getMonth() + 1).padStart(2, "0")
+  const yy = String(now.getFullYear()).slice(2)
+  return `APL-${first3}-${seq}-${mm}/${yy}`
+}
+
 router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
   try {
     const search = (req.query.search as string) || ""
     const page = Math.max(1, parseInt(req.query.page as string) || 1)
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50))
-    const where: Record<string, unknown> = { OR: [{ isAgent: true }, { role: "AGENT" }], deletedAt: null }
-    if (search) where.AND = [{ OR: [{ firstName: { contains: search, mode: "insensitive" } }, { lastName: { contains: search, mode: "insensitive" } }, { email: { contains: search, mode: "insensitive" } }, { companyName: { contains: search, mode: "insensitive" } }, { agencyName: { contains: search, mode: "insensitive" } }] }]
-
+    const where: Record<string, unknown> = {}
+    if (search) {
+      where.OR = [
+        { fullName: { contains: search, mode: "insensitive" } },
+        { email: { contains: search, mode: "insensitive" } },
+        { agentCode: { contains: search, mode: "insensitive" } },
+      ]
+    }
     const [agents, total] = await Promise.all([
-      prisma.user.findMany({
+      prisma.aplAgent.findMany({
         where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
-        select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, accountStatus: true, kycStatus: true, isAgent: true, companyName: true, agencyName: true, agentLicense: true, category: true, specialties: true, location: true, city: true, avatar: true, createdAt: true, approvedAt: true, lastLogin: true, _count: { select: { properties: true } } },
+        include: { _count: { select: { users: true } } },
       }),
-      prisma.user.count({ where: where as any }),
+      prisma.aplAgent.count({ where: where as any }),
     ])
     res.json({ agents, total, page, totalPages: Math.ceil(total / limit) })
   } catch (error) {
-    console.error("[ADMIN/AGENTS]", "Agents list error:", error instanceof Error ? error.message : error)
+    console.error("[ADMIN/APL-AGENTS]", "List error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+  try {
+    const { fullName, email, phone } = req.body
+    if (!fullName || !email || !phone) {
+      res.status(400).json({ error: "fullName, email, and phone are required" }); return
+    }
+    const existing = await prisma.aplAgent.findUnique({ where: { email } })
+    if (existing) {
+      res.status(409).json({ error: "An APL Agent with this email already exists" }); return
+    }
+    const count = await prisma.aplAgent.count()
+    const agentCode = generateAgentCode(fullName, count)
+    const agent = await prisma.aplAgent.create({
+      data: { fullName, email, phone, agentCode },
+    })
+    res.status(201).json({ agent })
+  } catch (error) {
+    console.error("[ADMIN/APL-AGENTS]", "Create error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+  try {
+    const agent = await prisma.aplAgent.findUnique({
+      where: { id: String(req.params.id) },
+      include: {
+        _count: { select: { users: true } },
+        users: {
+          select: { id: true, firstName: true, lastName: true, email: true, phone: true, category: true, accountStatus: true, kycStatus: true, createdAt: true, _count: { select: { properties: true } } },
+          orderBy: { createdAt: "desc" },
+        },
+      },
+    })
+    if (!agent) { res.status(404).json({ error: "APL Agent not found" }); return }
+    res.json({ agent })
+  } catch (error) {
+    console.error("[ADMIN/APL-AGENTS]", "Get error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
 
 router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
   try {
-    const validStatuses = ["ACTIVE", "SUSPENDED", "PENDING_APPROVAL", "REJECTED"]
-    if (!req.body.accountStatus || !validStatuses.includes(req.body.accountStatus)) {
-      res.status(400).json({ error: "Invalid status" }); return
+    const { fullName, email, phone } = req.body
+    if (!fullName && !email && !phone) {
+      res.status(400).json({ error: "At least one field (fullName, email, phone) must be provided" }); return
     }
-    await prisma.user.update({
+    const data: Record<string, string> = {}
+    if (fullName) data.fullName = fullName
+    if (email) data.email = email
+    if (phone) data.phone = phone
+    const agent = await prisma.aplAgent.update({
       where: { id: String(req.params.id) },
-      data: { accountStatus: req.body.accountStatus, lockedUntil: req.body.accountStatus === "SUSPENDED" ? new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) : null },
+      data,
     })
+    res.json({ agent })
+  } catch (error) {
+    console.error("[ADMIN/APL-AGENTS]", "Update error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.delete("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+  try {
+    await prisma.aplAgent.delete({ where: { id: String(req.params.id) } })
     res.json({ success: true })
   } catch (error) {
-    console.error("[ADMIN/AGENTS]", "Agent update error:", error instanceof Error ? error.message : error)
+    console.error("[ADMIN/APL-AGENTS]", "Delete error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
