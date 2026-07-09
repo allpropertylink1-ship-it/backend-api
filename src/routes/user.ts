@@ -238,8 +238,8 @@ router.post("/kyc", authenticate, async (req: Request, res: Response) => {
       res.status(400).json({ error: "passportPhoto must be a valid URL" })
       return
     }
-    if (businessPermit && (typeof businessPermit !== "string" || !businessPermit.startsWith("https://"))) {
-      res.status(400).json({ error: "businessPermit must be a valid URL" })
+    if (businessPermit && typeof businessPermit !== "string") {
+      res.status(400).json({ error: "businessPermit must be a string" })
       return
     }
     if (req.body.aplAgentId) {
