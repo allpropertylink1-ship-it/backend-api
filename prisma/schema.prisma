@@ -99,8 +99,9 @@ model User {
   contactPerson    String?
   category         String?
   specialties      String[]
-  businessLogo     String?
-  website          String?
+  businessLogo          String?
+  businessProfilePhoto  String?
+  website               String?
   estateSubLocation String?
 
   address          String?

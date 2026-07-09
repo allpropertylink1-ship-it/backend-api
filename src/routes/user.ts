@@ -36,7 +36,7 @@ router.get("/profile", authenticate, async (req: Request, res: Response) => {
         id: true, email: true, firstName: true, lastName: true, phone: true,
         avatar: true, passportPhoto: true, role: true, isAgent: true, companyName: true,
         contactPerson: true, category: true, specialties: true, location: true, city: true,
-        address: true, postalCode: true, website: true, businessLogo: true, estateSubLocation: true,
+        address: true, postalCode: true, website: true, businessLogo: true, businessProfilePhoto: true, estateSubLocation: true,
         kycStatus: true,
         accountStatus: true, onboardingComplete: true, createdAt: true,
       },
@@ -51,7 +51,7 @@ router.get("/profile", authenticate, async (req: Request, res: Response) => {
 
 router.patch("/profile", authenticate, async (req: Request, res: Response) => {
   try {
-    const allowed = ["firstName", "lastName", "phone", "location", "city", "address", "postalCode", "website", "companyName", "contactPerson", "category", "specialties", "estateSubLocation", "passportPhoto", "avatar", "businessLogo"]
+    const allowed = ["firstName", "lastName", "phone", "location", "city", "address", "postalCode", "website", "companyName", "contactPerson", "category", "specialties", "estateSubLocation", "passportPhoto", "avatar", "businessLogo", "businessProfilePhoto"]
     const data: Record<string, unknown> = {}
     for (const key of allowed) {
       if (req.body[key] !== undefined) data[key] = req.body[key]
@@ -59,7 +59,7 @@ router.patch("/profile", authenticate, async (req: Request, res: Response) => {
     const user = await prisma.user.update({
       where: { id: req.user!.userId },
       data,
-      select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true, companyName: true, contactPerson: true, category: true, specialties: true, website: true, businessLogo: true, estateSubLocation: true, location: true, onboardingComplete: true },
+      select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true, companyName: true, contactPerson: true, category: true, specialties: true, website: true, businessLogo: true, businessProfilePhoto: true, estateSubLocation: true, location: true, onboardingComplete: true },
     })
     res.json({ user })
   } catch (error) {
