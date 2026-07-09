@@ -64,8 +64,8 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
   try {
     const id = String(req.params.id)
     const { status, rejectionReason, adminNotes } = req.body
-    if (!status || !["VERIFIED", "REJECTED"].includes(status)) {
-      res.status(400).json({ error: "Invalid status. Must be VERIFIED or REJECTED" })
+    if (!status || !["VERIFIED", "REJECTED", "PENDING"].includes(status)) {
+      res.status(400).json({ error: "Invalid status. Must be VERIFIED, REJECTED, or PENDING" })
       return
     }
 
@@ -77,6 +77,51 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
       res.status(404).json({ error: "KYC document not found" })
       return
     }
+
+    if (status === "PENDING") {
+      const document = await prisma.kycDocument.update({
+        where: { id },
+        data: {
+          status: "PENDING",
+          rejectionReason: null,
+          adminNotes: adminNotes || null,
+          verifiedAt: null,
+          verifiedBy: null,
+        },
+      })
+
+      const remainingDocs = await prisma.kycDocument.findMany({
+        where: { userId: existing.userId },
+      })
+      const hasVerified = remainingDocs.some((d) => d.status === "VERIFIED")
+      const hasPending = remainingDocs.some((d) => d.status === "PENDING")
+      const hasRejected = remainingDocs.some((d) => d.status === "REJECTED")
+
+      let newKycStatus: string
+      if (hasVerified) newKycStatus = "VERIFIED"
+      else if (hasPending) newKycStatus = "PENDING"
+      else if (hasRejected) newKycStatus = "REJECTED"
+      else newKycStatus = "NONE"
+
+      await prisma.user.update({
+        where: { id: existing.userId },
+        data: { kycStatus: newKycStatus },
+      })
+
+      await createNotification({
+        userId: existing.userId,
+        type: "SYSTEM",
+        title: "KYC Review Status Changed",
+        message: rejectionReason
+          ? `Your KYC document status has been reset to pending: ${rejectionReason}`
+          : "Your KYC document has been returned to pending review.",
+        link: "/dashboard/kyc",
+      })
+
+      res.json({ document })
+      return
+    }
+
     if (existing.status !== "PENDING") {
       res.status(400).json({ error: `KYC document already ${existing.status.toLowerCase()}` })
       return
