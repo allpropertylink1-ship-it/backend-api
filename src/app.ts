@@ -4,8 +4,6 @@ import helmet from "helmet"
 import cookieParser from "cookie-parser"
 import { config } from "./config"
 import { errorHandler } from "./middleware/error-handler"
-import { authenticate } from "./middleware/auth"
-
 import authRoutes from "./routes/auth"
 import propertiesRoutes from "./routes/properties"
 import inquiriesRoutes from "./routes/inquiries"
@@ -43,7 +41,7 @@ app.use(cookieParser())
 app.use(express.json({ limit: "1mb" }))
 app.use(express.urlencoded({ limit: "1mb", extended: true }))
 
-app.use("/api/uploadthing", authenticate, uploadthingHandler)
+app.use("/api/uploadthing", uploadthingHandler)
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() })
