@@ -59,9 +59,7 @@ router.post("/", authenticate, upload.single("file"), async (req: Request, res: 
         folder: "allpropertylink",
         resource_type: "image",
       })
-      let url = result.secure_url
-      if (req.file.mimetype === "application/pdf" && !/\.pdf$/i.test(url)) url += ".pdf"
-      res.json({ url, publicId: result.public_id })
+      res.json({ url: result.secure_url, publicId: result.public_id })
     } else {
       res.json({ url: `data:${req.file.mimetype};base64,${req.file.buffer.toString("base64")}` })
     }
