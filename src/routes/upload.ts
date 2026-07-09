@@ -1,8 +1,10 @@
 import { Router, Request, Response } from "express"
 import multer from "multer"
+import crypto from "crypto"
 import { v2 as cloudinary } from "cloudinary"
 import { config } from "../config"
 import { authenticate } from "../middleware/auth"
+import { rateLimitMiddleware } from "../middleware/rate-limit"
 import { PrismaClient } from "@prisma/client"
 
 const prisma = new PrismaClient()
@@ -108,42 +110,64 @@ router.post("/pdf", authenticate, upload.single("file"), async (req: Request, re
       return
     }
 
+    const userId = req.user!.userId
+    const data = Buffer.from(req.file.buffer)
+
     const pdfFile = await prisma.pdfFile.create({
       data: {
-        userId: (req as any).user.userId,
+        userId,
         filename: req.file.originalname,
-        data: Buffer.from(req.file.buffer),
+        data,
         mimeType: req.file.mimetype,
       },
     })
 
+    console.log(`[UPLOAD] PDF uploaded: id=${pdfFile.id} user=${userId} size=${data.length}`)
+
     res.json({ id: pdfFile.id, url: `/api/upload/pdf/${pdfFile.id}` })
   } catch (error) {
-    console.error("[UPLOAD]", "PDF upload error:", error instanceof Error ? error.message : error)
+    console.error("[UPLOAD] PDF upload error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "PDF upload failed" })
   }
 })
 
-router.get("/pdf/:id", authenticate, async (req: Request, res: Response) => {
+router.get("/pdf/:id", authenticate, rateLimitMiddleware({ max: 60, windowMs: 60000, name: "pdf-download" }), async (req: Request, res: Response) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id
     if (!id) { res.status(400).json({ error: "Missing PDF ID" }); return }
+
     const pdfFile = await prisma.pdfFile.findUnique({
       where: { id },
+      select: { id: true, userId: true, filename: true, data: true, mimeType: true, createdAt: true },
     })
     if (!pdfFile) {
       res.status(404).json({ error: "PDF not found" })
       return
     }
 
+    const userId = req.user!.userId
+    const role = req.user!.role
+    if (pdfFile.userId !== userId && role !== "ADMIN") {
+      res.status(403).json({ error: "Access denied" })
+      return
+    }
+
+    const etag = crypto.createHash("md5").update(pdfFile.data).digest("hex")
+    if (req.headers["if-none-match"] === etag) {
+      res.status(304).end()
+      return
+    }
+
     res.setHeader("Content-Type", pdfFile.mimeType)
     res.setHeader("Content-Disposition", `inline; filename="${pdfFile.filename}"`)
     res.setHeader("Content-Length", pdfFile.data.length)
+    res.setHeader("ETag", etag)
     res.setHeader("Cache-Control", "private, max-age=86400")
+    res.setHeader("X-Content-Type-Options", "nosniff")
     res.setHeader("X-Frame-Options", "SAMEORIGIN")
     res.end(pdfFile.data)
   } catch (error) {
-    console.error("[UPLOAD]", "PDF serve error:", error instanceof Error ? error.message : error)
+    console.error("[UPLOAD] PDF serve error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Failed to serve PDF" })
   }
 })

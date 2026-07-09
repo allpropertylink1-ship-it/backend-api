@@ -130,6 +130,7 @@ model User {
   favorites        Favorite[]
   refreshTokens    RefreshToken[]
   kycDocuments     KycDocument[]
+  pdfFiles         PdfFile[]
   commissions      Commission[]
 
   @@map("users")
@@ -382,6 +383,9 @@ model PdfFile {
   mimeType  String   @default("application/pdf")
   createdAt DateTime @default(now())
 
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
   @@map("pdf_files")
 }
 
