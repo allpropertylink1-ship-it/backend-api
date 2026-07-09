@@ -48,7 +48,7 @@ router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: R
     }
     const existing = await prisma.aplAgent.findUnique({ where: { email } })
     if (existing) {
-      res.status(409).json({ error: "An APL Agent with this email already exists" }); return
+      res.status(409).json({ error: "An APL Representative with this email already exists" }); return
     }
     const count = await prisma.aplAgent.count()
     const agentCode = generateAgentCode(fullName, count)
@@ -75,7 +75,7 @@ router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res:
         },
       },
     })
-    if (!agent) { res.status(404).json({ error: "APL Agent not found" }); return }
+    if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
 
     const [commissionCounts, commissionAgg] = await Promise.all([
       prisma.commission.groupBy({
