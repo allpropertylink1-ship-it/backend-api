@@ -1,0 +1,42 @@
+{
+  "version": "5.22.0",
+  "steps": [
+    {
+      "tag": "CreateTable",
+      "table": "payout_properties",
+      "columns": [
+        {
+          "name": "payoutId",
+          "type": "TEXT",
+          "isRequired": true,
+          "kind": "required"
+        },
+        {
+          "name": "propertyId",
+          "type": "TEXT",
+          "isRequired": true,
+          "kind": "required"
+        }
+      ],
+      "foreignKeys": [
+        {
+          "name": "payout_properties_payoutId_fkey",
+          "columns": ["payoutId"],
+          "referencedTable": "payouts",
+          "referencedColumns": ["id"],
+          "onDelete": "CASCADE"
+        },
+        {
+          "name": "payout_properties_propertyId_fkey",
+          "columns": ["propertyId"],
+          "referencedTable": "properties",
+          "referencedColumns": ["id"],
+          "onDelete": "CASCADE"
+        }
+      ],
+      "primaryKey": {
+        "columns": ["payoutId", "propertyId"]
+      }
+    }
+  ]
+}

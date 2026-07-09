@@ -27,12 +27,22 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
         take: limit,
         include: {
           aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
+          properties: {
+            include: {
+              property: { select: { id: true, title: true, slug: true, price: true, city: true } },
+            },
+          },
         },
       }),
       prisma.payout.count({ where: where as any }),
     ])
 
-    res.json({ payouts, total, page, totalPages: Math.ceil(total / limit) })
+    const mapped = payouts.map((p) => ({
+      ...p,
+      properties: p.properties.map((pp) => pp.property),
+    }))
+
+    res.json({ payouts: mapped, total, page, totalPages: Math.ceil(total / limit) })
   } catch (error) {
     console.error("[ADMIN/PAYOUTS]", "List error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -54,9 +64,33 @@ router.get("/stats", authenticate, requireRole("ADMIN"), async (req: Request, re
   }
 })
 
+router.get("/available-properties/:agentId", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+  try {
+    const referedUserIds = await prisma.user.findMany({
+      where: { aplAgentId: req.params.agentId as string, deletedAt: null },
+      select: { id: true },
+    })
+    const userIds = referedUserIds.map((u) => u.id)
+    if (userIds.length === 0) { res.json({ properties: [] }); return }
+
+    const properties = await prisma.property.findMany({
+      where: {
+        agentId: { in: userIds },
+        deletedAt: null,
+      },
+      select: { id: true, title: true, slug: true, price: true, city: true, propertyType: true },
+      orderBy: { createdAt: "desc" },
+    })
+    res.json({ properties })
+  } catch (error) {
+    console.error("[ADMIN/PAYOUTS]", "Available properties error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
   try {
-    const { aplAgentId, amount, currency, method, reference, notes } = req.body
+    const { aplAgentId, amount, currency, method, reference, notes, propertyIds } = req.body
     if (!aplAgentId || amount === undefined) {
       res.status(400).json({ error: "aplAgentId and amount are required" }); return
     }
@@ -72,12 +106,20 @@ router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: R
         reference: reference || null,
         notes: notes || null,
         status: "PENDING",
+        properties: (propertyIds as string[] || []).length > 0
+          ? { create: (propertyIds as string[]).map((propertyId: string) => ({ propertyId })) }
+          : undefined,
       },
       include: {
         aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
+        properties: {
+          include: {
+            property: { select: { id: true, title: true, slug: true, price: true, city: true } },
+          },
+        },
       },
     })
-    res.status(201).json({ payout })
+    res.status(201).json({ payout: { ...payout, properties: payout.properties.map((pp) => pp.property) } })
   } catch (error) {
     console.error("[ADMIN/PAYOUTS]", "Create error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -91,7 +133,7 @@ router.post("/batch", authenticate, requireRole("ADMIN"), async (req: Request, r
       res.status(400).json({ error: "payouts array is required" }); return
     }
     const created = await prisma.$transaction(
-      payouts.map((p: { aplAgentId: string; amount: number; currency?: string; method?: string; reference?: string; notes?: string }) =>
+      payouts.map((p: { aplAgentId: string; amount: number; currency?: string; method?: string; reference?: string; notes?: string; propertyIds?: string[] }) =>
         prisma.payout.create({
           data: {
             aplAgentId: p.aplAgentId,
@@ -101,14 +143,22 @@ router.post("/batch", authenticate, requireRole("ADMIN"), async (req: Request, r
             reference: p.reference || null,
             notes: p.notes || null,
             status: "PENDING",
+            properties: (p.propertyIds || []).length > 0
+              ? { create: p.propertyIds!.map((propertyId: string) => ({ propertyId })) }
+              : undefined,
           },
           include: {
             aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
+            properties: {
+              include: {
+                property: { select: { id: true, title: true, slug: true, price: true, city: true } },
+              },
+            },
           },
         })
       )
     )
-    res.status(201).json({ payouts: created })
+    res.status(201).json({ payouts: created.map((p) => ({ ...p, properties: p.properties.map((pp) => pp.property) })) })
   } catch (error) {
     console.error("[ADMIN/PAYOUTS]", "Batch create error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -128,9 +178,14 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
       data,
       include: {
         aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
+        properties: {
+          include: {
+            property: { select: { id: true, title: true, slug: true, price: true, city: true } },
+          },
+        },
       },
     })
-    res.json({ payout })
+    res.json({ payout: { ...payout, properties: payout.properties.map((pp) => pp.property) } })
   } catch (error) {
     console.error("[ADMIN/PAYOUTS]", "Update error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -144,9 +199,14 @@ router.post("/:id/mark-paid", authenticate, requireRole("ADMIN"), async (req: Re
       data: { status: "PAID", paidAt: new Date() },
       include: {
         aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
+        properties: {
+          include: {
+            property: { select: { id: true, title: true, slug: true, price: true, city: true } },
+          },
+        },
       },
     })
-    res.json({ payout })
+    res.json({ payout: { ...payout, properties: payout.properties.map((pp) => pp.property) } })
   } catch (error) {
     console.error("[ADMIN/PAYOUTS]", "Mark paid error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -164,9 +224,14 @@ router.post("/:id/cancel", authenticate, requireRole("ADMIN"), async (req: Reque
       data: { status: "CANCELLED" },
       include: {
         aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
+        properties: {
+          include: {
+            property: { select: { id: true, title: true, slug: true, price: true, city: true } },
+          },
+        },
       },
     })
-    res.json({ payout })
+    res.json({ payout: { ...payout, properties: payout.properties.map((pp) => pp.property) } })
   } catch (error) {
     console.error("[ADMIN/PAYOUTS]", "Cancel error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
