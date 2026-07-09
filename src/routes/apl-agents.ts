@@ -11,10 +11,13 @@ router.post("/lookup", async (req: Request, res: Response) => {
     }
     const agent = await prisma.aplAgent.findUnique({
       where: { agentCode: agentCode.trim().toUpperCase() },
-      select: { id: true, fullName: true, phone: true },
+      select: { id: true, fullName: true, phone: true, status: true },
     })
     if (!agent) {
       res.status(404).json({ error: "Invalid agent code. Please check and try again." }); return
+    }
+    if (agent.status !== "ACTIVE") {
+      res.status(403).json({ error: "This representative is currently inactive" }); return
     }
     res.json({ agent })
   } catch (error) {

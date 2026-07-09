@@ -26,6 +26,8 @@ import adminAgentsRoutes from "./routes/admin/agents"
 import adminAuditRoutes from "./routes/admin/audit"
 import adminSettingsRoutes from "./routes/admin/settings"
 import adminCommissionsRoutes from "./routes/admin/commissions"
+import agentDashboardRoutes from "./routes/agent/dashboard"
+import adminPayoutsRoutes from "./routes/admin/payouts"
 
 const app = express()
 
@@ -66,6 +68,8 @@ app.use("/api/admin/agents", adminAgentsRoutes)
 app.use("/api/admin/audit", adminAuditRoutes)
 app.use("/api/admin/settings", adminSettingsRoutes)
 app.use("/api/admin/commissions", adminCommissionsRoutes)
+app.use("/api/admin/payouts", adminPayoutsRoutes)
+app.use("/api/agent", agentDashboardRoutes)
 
 app.use(errorHandler)
 

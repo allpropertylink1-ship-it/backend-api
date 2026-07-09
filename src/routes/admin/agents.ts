@@ -16,6 +16,7 @@ function generateAgentCode(fullName: string, count: number): string {
 router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
   try {
     const search = (req.query.search as string) || ""
+    const status = (req.query.status as string) || ""
     const page = Math.max(1, parseInt(req.query.page as string) || 1)
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50))
     const where: Record<string, unknown> = {}
@@ -25,6 +26,9 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
         { email: { contains: search, mode: "insensitive" } },
         { agentCode: { contains: search, mode: "insensitive" } },
       ]
+    }
+    if (status) {
+      where.status = status
     }
     const [agents, total] = await Promise.all([
       prisma.aplAgent.findMany({
@@ -42,7 +46,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
 
 router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
   try {
-    const { fullName, email, phone } = req.body
+    const { fullName, email, phone, commissionRate, commissionType, commissionCap } = req.body
     if (!fullName || !email || !phone) {
       res.status(400).json({ error: "fullName, email, and phone are required" }); return
     }
@@ -53,7 +57,12 @@ router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: R
     const count = await prisma.aplAgent.count()
     const agentCode = generateAgentCode(fullName, count)
     const agent = await prisma.aplAgent.create({
-      data: { fullName, email, phone, agentCode },
+      data: {
+        fullName, email, phone, agentCode,
+        commissionRate: commissionRate !== undefined ? commissionRate : 0,
+        commissionType: commissionType || "PERCENTAGE",
+        commissionCap: commissionCap !== undefined ? commissionCap : null,
+      },
       include: { _count: { select: { users: true } } },
     })
     res.status(201).json({ agent })
@@ -77,7 +86,7 @@ router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res:
     })
     if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
 
-    const [commissionCounts, commissionAgg] = await Promise.all([
+    const [commissionCounts, commissionAgg, payoutsData] = await Promise.all([
       prisma.commission.groupBy({
         by: ["status"],
         where: { aplAgentId: agent.id },
@@ -88,6 +97,10 @@ router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res:
         where: { aplAgentId: agent.id, status: "PAID" },
         _sum: { amount: true },
       }),
+      prisma.payout.findMany({
+        where: { aplAgentId: agent.id },
+        select: { amount: true, status: true },
+      }),
     ])
 
     const totalCommissions = commissionCounts.reduce((s, c) => s + c._count, 0)
@@ -95,9 +108,14 @@ router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res:
     const paidCommissions = commissionCounts.find(c => c.status === "PAID")?._count || 0
     const totalPaidAmount = commissionAgg._sum.amount || 0
 
+    const payoutPendingCount = payoutsData.filter(p => p.status === "PENDING").length
+    const payoutPaidCount = payoutsData.filter(p => p.status === "PAID").length
+    const totalPayoutPaidAmount = payoutsData.filter(p => p.status === "PAID").reduce((s, p) => s + Number(p.amount), 0)
+
     res.json({ agent: {
       ...agent,
       _commissionCounts: { total: totalCommissions, pending: pendingCommissions, paid: paidCommissions, totalPaid: totalPaidAmount },
+      _payoutCounts: { pending: payoutPendingCount, paid: payoutPaidCount, totalPaidAmount: totalPayoutPaidAmount },
     } })
   } catch (error) {
     console.error("[ADMIN/APL-AGENTS]", "Get error:", error instanceof Error ? error.message : error)
@@ -107,14 +125,17 @@ router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res:
 
 router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
   try {
-    const { fullName, email, phone } = req.body
-    if (!fullName && !email && !phone) {
-      res.status(400).json({ error: "At least one field (fullName, email, phone) must be provided" }); return
+    const { fullName, email, phone, commissionRate, commissionType, commissionCap } = req.body
+    if (!fullName && !email && !phone && commissionRate === undefined && commissionType === undefined && commissionCap === undefined) {
+      res.status(400).json({ error: "At least one field must be provided" }); return
     }
-    const data: Record<string, string> = {}
+    const data: Record<string, unknown> = {}
     if (fullName) data.fullName = fullName
     if (email) data.email = email
     if (phone) data.phone = phone
+    if (commissionRate !== undefined) data.commissionRate = commissionRate
+    if (commissionType) data.commissionType = commissionType
+    if (commissionCap !== undefined) data.commissionCap = commissionCap
     const agent = await prisma.aplAgent.update({
       where: { id: String(req.params.id) },
       data,
@@ -133,6 +154,38 @@ router.delete("/:id", authenticate, requireRole("ADMIN"), async (req: Request, r
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/APL-AGENTS]", "Delete error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/:id/suspend", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+  try {
+    const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.params.id) } })
+    if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
+    const updated = await prisma.aplAgent.update({
+      where: { id: agent.id },
+      data: { status: "SUSPENDED", suspendedAt: new Date(), suspendedReason: req.body.suspendedReason || null },
+      include: { _count: { select: { users: true } } },
+    })
+    res.json({ agent: updated })
+  } catch (error) {
+    console.error("[ADMIN/APL-AGENTS]", "Suspend error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/:id/reactivate", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+  try {
+    const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.params.id) } })
+    if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
+    const updated = await prisma.aplAgent.update({
+      where: { id: agent.id },
+      data: { status: "ACTIVE", suspendedAt: null, suspendedReason: null },
+      include: { _count: { select: { users: true } } },
+    })
+    res.json({ agent: updated })
+  } catch (error) {
+    console.error("[ADMIN/APL-AGENTS]", "Reactivate error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

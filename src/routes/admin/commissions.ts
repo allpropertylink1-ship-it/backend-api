@@ -31,7 +31,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
         skip: (page - 1) * limit,
         take: limit,
         include: {
-          aplAgent: { select: { id: true, fullName: true, agentCode: true } },
+          aplAgent: { select: { id: true, fullName: true, agentCode: true, commissionRate: true, commissionType: true, commissionCap: true } },
           property: { select: { id: true, title: true, slug: true, price: true, currency: true } },
           user: { select: { id: true, firstName: true, lastName: true, email: true } },
         },
