@@ -11,6 +11,7 @@ router.get("/", async (req: Request, res: Response) => {
     const city = searchParams.get("city") || ""
     const minPrice = searchParams.get("minPrice") || ""
     const maxPrice = searchParams.get("maxPrice") || ""
+    const bedrooms = searchParams.get("bedrooms") || ""
     const page = Math.max(1, parseInt(searchParams.get("page") || "1"))
     const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "12")))
 
@@ -30,6 +31,7 @@ router.get("/", async (req: Request, res: Response) => {
     }
     if (type) where.propertyType = type
     if (city) where.city = city
+    if (bedrooms) where.bedrooms = { gte: parseInt(bedrooms) }
     if (minPrice || maxPrice) {
       const priceFilter: Record<string, number> = {}
       if (minPrice) priceFilter.gte = parseFloat(minPrice)
