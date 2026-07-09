@@ -182,6 +182,8 @@ model KycDocument {
   status          String    @default("PENDING")
   frontImage      String
   backImage       String?
+  passportPhoto   String?
+  businessPermit  String?
   bioData         Json?
   rejectionReason String?
   adminNotes      String?

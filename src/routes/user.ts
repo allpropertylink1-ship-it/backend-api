@@ -111,7 +111,7 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
     const user = await prisma.user.findUnique({
       where: { id: req.user!.userId },
       include: {
-        kycDocuments: { select: { frontImage: true, backImage: true } },
+        kycDocuments: { select: { frontImage: true, backImage: true, passportPhoto: true, businessPermit: true } },
         properties: { select: { id: true, images: true } },
       },
     })
@@ -138,6 +138,14 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
       }
       if (doc.backImage) {
         const pid = extractPublicId(doc.backImage)
+        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+      }
+      if (doc.passportPhoto) {
+        const pid = extractPublicId(doc.passportPhoto)
+        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+      }
+      if (doc.businessPermit) {
+        const pid = extractPublicId(doc.businessPermit)
         if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
       }
     }
@@ -213,7 +221,7 @@ router.get("/kyc", authenticate, async (req: Request, res: Response) => {
 
 router.post("/kyc", authenticate, async (req: Request, res: Response) => {
   try {
-    const { documentType, documentNumber, frontImage, backImage, bioData } = req.body
+    const { documentType, documentNumber, frontImage, backImage, passportPhoto, businessPermit, bioData } = req.body
     if (!documentType || !frontImage) {
       res.status(400).json({ error: "documentType and frontImage required" })
       return
@@ -226,12 +234,20 @@ router.post("/kyc", authenticate, async (req: Request, res: Response) => {
       res.status(400).json({ error: "backImage must be a valid URL" })
       return
     }
+    if (passportPhoto && (typeof passportPhoto !== "string" || !passportPhoto.startsWith("https://"))) {
+      res.status(400).json({ error: "passportPhoto must be a valid URL" })
+      return
+    }
+    if (businessPermit && (typeof businessPermit !== "string" || !businessPermit.startsWith("https://"))) {
+      res.status(400).json({ error: "businessPermit must be a valid URL" })
+      return
+    }
     if (req.body.aplAgentId) {
       const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.body.aplAgentId) } })
       if (!agent) { res.status(400).json({ error: "Invalid APL Agent code" }); return }
     }
     const document = await prisma.kycDocument.create({
-      data: { userId: req.user!.userId, documentType, documentNumber, frontImage, backImage, bioData: bioData || undefined },
+      data: { userId: req.user!.userId, documentType, documentNumber, frontImage, backImage, passportPhoto, businessPermit, bioData: bioData || undefined },
     })
     await prisma.user.update({
       where: { id: req.user!.userId },
@@ -255,8 +271,8 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
       return
     }
     const { frontImage, documentNumber, bioData } = req.body
-    if (!frontImage && documentNumber === undefined && bioData === undefined) {
-      res.status(400).json({ error: "Nothing to update — provide frontImage, documentNumber, or bioData" })
+    if (!frontImage && documentNumber === undefined && bioData === undefined && !req.body.passportPhoto && !req.body.businessPermit) {
+      res.status(400).json({ error: "Nothing to update — provide frontImage, documentNumber, bioData, passportPhoto, or businessPermit" })
       return
     }
     if (frontImage && (typeof frontImage !== "string" || !frontImage.startsWith("https://"))) {
@@ -271,6 +287,8 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
     if (frontImage) data.frontImage = frontImage
     if (documentNumber !== undefined) data.documentNumber = documentNumber
     if (bioData !== undefined) data.bioData = bioData
+    if (req.body.passportPhoto !== undefined) data.passportPhoto = req.body.passportPhoto
+    if (req.body.businessPermit !== undefined) data.businessPermit = req.body.businessPermit
     const document = await prisma.kycDocument.update({
       where: { id: String(id) },
       data,
