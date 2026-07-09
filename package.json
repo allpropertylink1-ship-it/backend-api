@@ -27,9 +27,7 @@
     "tsx": "^4.19.0",
     "typescript": "^5",
     "uploadthing": "^7.7.4",
-    "zod": "^3.24.0"
-  },
-  "devDependencies": {
+    "zod": "^3.24.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/cookie-parser": "^1.4.7",
     "@types/cors": "^2.8.17",
@@ -37,5 +35,6 @@
     "@types/jsonwebtoken": "^9.0.7",
     "@types/multer": "^1.4.12",
     "@types/node": "^20"
-  }
+  },
+  "devDependencies": {}
 }
