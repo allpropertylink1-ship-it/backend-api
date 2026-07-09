@@ -37,7 +37,7 @@ router.get("/profile", authenticate, async (req: Request, res: Response) => {
         avatar: true, passportPhoto: true, role: true, isAgent: true, companyName: true,
         contactPerson: true, category: true, specialties: true, location: true, city: true,
         address: true, postalCode: true, website: true, estateSubLocation: true,
-        dateOfBirth: true, gender: true, nationality: true, kycStatus: true,
+        kycStatus: true,
         accountStatus: true, onboardingComplete: true, createdAt: true,
       },
     })
@@ -51,7 +51,7 @@ router.get("/profile", authenticate, async (req: Request, res: Response) => {
 
 router.patch("/profile", authenticate, async (req: Request, res: Response) => {
   try {
-    const allowed = ["firstName", "lastName", "phone", "location", "city", "address", "postalCode", "website", "dateOfBirth", "gender", "nationality", "companyName", "contactPerson", "category", "specialties", "estateSubLocation", "passportPhoto", "avatar"]
+    const allowed = ["firstName", "lastName", "phone", "location", "city", "address", "postalCode", "website", "companyName", "contactPerson", "category", "specialties", "estateSubLocation", "passportPhoto", "avatar"]
     const data: Record<string, unknown> = {}
     for (const key of allowed) {
       if (req.body[key] !== undefined) data[key] = req.body[key]
