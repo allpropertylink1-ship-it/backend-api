@@ -104,8 +104,9 @@ router.post("/", authenticate, upload.single("file"), async (req: Request, res: 
     if (config.cloudinary.cloudName) {
       const b64 = Buffer.from(req.file.buffer).toString("base64")
       const dataUri = `data:${req.file.mimetype};base64,${b64}`
+      const folder = req.body?.folder || "allpropertylink"
       const result = await cloudinary.uploader.upload(dataUri, {
-        folder: "allpropertylink",
+        folder,
         resource_type: "auto",
       })
       res.json({ url: result.secure_url, publicId: result.public_id })
