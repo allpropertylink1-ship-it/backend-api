@@ -25,6 +25,7 @@ import adminKycRoutes from "./routes/admin/kyc"
 import adminAgentsRoutes from "./routes/admin/agents"
 import adminAuditRoutes from "./routes/admin/audit"
 import adminSettingsRoutes from "./routes/admin/settings"
+import adminCommissionsRoutes from "./routes/admin/commissions"
 
 const app = express()
 
@@ -64,6 +65,7 @@ app.use("/api/admin/kyc", adminKycRoutes)
 app.use("/api/admin/agents", adminAgentsRoutes)
 app.use("/api/admin/audit", adminAuditRoutes)
 app.use("/api/admin/settings", adminSettingsRoutes)
+app.use("/api/admin/commissions", adminCommissionsRoutes)
 
 app.use(errorHandler)
 

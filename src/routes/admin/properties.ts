@@ -55,6 +55,25 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
     await prisma.property.update({ where: { id: String(req.params.id) }, data })
 
     if (property.agentId && req.body.moderationStatus === "APPROVED") {
+      const owner = await prisma.user.findUnique({
+        where: { id: property.agentId },
+        select: { aplAgentId: true },
+      })
+      if (owner?.aplAgentId) {
+        const existing = await prisma.commission.findFirst({
+          where: { propertyId: property.id, aplAgentId: owner.aplAgentId },
+        })
+        if (!existing) {
+          await prisma.commission.create({
+            data: {
+              aplAgentId: owner.aplAgentId,
+              propertyId: property.id,
+              userId: property.agentId,
+              amount: 0,
+            },
+          })
+        }
+      }
       await createNotification({ userId: property.agentId, title: "Property Approved", message: `Your listing "${property.title}" has been approved and published.`, type: "LISTING_APPROVED", link: "/dashboard/listings" })
     }
     if (property.agentId && req.body.moderationStatus === "REJECTED") {

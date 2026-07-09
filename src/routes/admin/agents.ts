@@ -76,7 +76,29 @@ router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res:
       },
     })
     if (!agent) { res.status(404).json({ error: "APL Agent not found" }); return }
-    res.json({ agent })
+
+    const [commissionCounts, commissionAgg] = await Promise.all([
+      prisma.commission.groupBy({
+        by: ["status"],
+        where: { aplAgentId: agent.id },
+        _count: true,
+        _sum: { amount: true },
+      }),
+      prisma.commission.aggregate({
+        where: { aplAgentId: agent.id, status: "PAID" },
+        _sum: { amount: true },
+      }),
+    ])
+
+    const totalCommissions = commissionCounts.reduce((s, c) => s + c._count, 0)
+    const pendingCommissions = commissionCounts.find(c => c.status === "PENDING")?._count || 0
+    const paidCommissions = commissionCounts.find(c => c.status === "PAID")?._count || 0
+    const totalPaidAmount = commissionAgg._sum.amount || 0
+
+    res.json({ agent: {
+      ...agent,
+      _commissionCounts: { total: totalCommissions, pending: pendingCommissions, paid: paidCommissions, totalPaid: totalPaidAmount },
+    } })
   } catch (error) {
     console.error("[ADMIN/APL-AGENTS]", "Get error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })

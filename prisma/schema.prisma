@@ -130,6 +130,7 @@ model User {
   favorites        Favorite[]
   refreshTokens    RefreshToken[]
   kycDocuments     KycDocument[]
+  commissions      Commission[]
 
   @@map("users")
 }
@@ -144,8 +145,33 @@ model AplAgent {
   updatedAt DateTime @updatedAt
 
   users User[]
+  commissions Commission[]
 
   @@map("apl_agents")
+}
+
+model Commission {
+  id         String    @id @default(uuid())
+  aplAgentId String
+  propertyId String
+  userId     String
+  amount     Decimal   @default(0) @db.Decimal(12, 2)
+  currency   String    @default("KES")
+  status     String    @default("PENDING")
+  paidAt     DateTime?
+  notes      String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  aplAgent AplAgent @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([aplAgentId])
+  @@index([propertyId])
+  @@index([userId])
+  @@index([status])
+  @@map("commissions")
 }
 
 model KycDocument {
@@ -255,6 +281,7 @@ model Property {
   @@index([agentId])
   inquiries Inquiry[]
   favorites Favorite[]
+  commissions Commission[]
 
   @@index([city, propertyType, moderationStatus])
   @@index([isPublished, status, createdAt])
