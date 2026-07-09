@@ -138,13 +138,11 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
       },
     })
 
-    const newKycStatus = status === "VERIFIED" ? "VERIFIED" : "REJECTED"
-    await prisma.user.update({
-      where: { id: existing.userId },
-      data: { kycStatus: newKycStatus },
-    })
-
     if (status === "VERIFIED") {
+      await prisma.user.update({
+        where: { id: existing.userId },
+        data: { kycStatus: "VERIFIED", accountStatus: "ACTIVE", approvedAt: new Date(), approvedBy: req.user!.userId },
+      })
       await createNotification({
         userId: existing.userId,
         type: "KYC_VERIFIED",
@@ -153,6 +151,10 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
         link: "/dashboard",
       })
     } else {
+      await prisma.user.update({
+        where: { id: existing.userId },
+        data: { kycStatus: "REJECTED" },
+      })
       await createNotification({
         userId: existing.userId,
         type: "KYC_REJECTED",
