@@ -17,7 +17,7 @@ if (config.cloudinary.cloudName) {
 
 router.get("/proxy", authenticate, async (req: Request, res: Response) => {
   try {
-    const fileUrl = req.query.url as string
+    let fileUrl = req.query.url as string
     if (!fileUrl) {
       res.status(400).json({ error: "url query parameter required" })
       return
@@ -26,6 +26,10 @@ router.get("/proxy", authenticate, async (req: Request, res: Response) => {
     if (!fileUrl.startsWith("https://res.cloudinary.com/")) {
       res.status(403).json({ error: "Only Cloudinary URLs are allowed" })
       return
+    }
+    // Cloudinary image/upload returns 401 for .pdf extension — strip it server-side
+    if (fileUrl.includes("/image/upload/") && fileUrl.endsWith(".pdf")) {
+      fileUrl = fileUrl.slice(0, -4)
     }
     const response = await fetch(fileUrl)
     if (!response.ok) {
