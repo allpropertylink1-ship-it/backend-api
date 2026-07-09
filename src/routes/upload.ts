@@ -3,6 +3,9 @@ import multer from "multer"
 import { v2 as cloudinary } from "cloudinary"
 import { config } from "../config"
 import { authenticate } from "../middleware/auth"
+import { PrismaClient } from "@prisma/client"
+
+const prisma = new PrismaClient()
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } })
 const router = Router()
@@ -91,6 +94,57 @@ router.get("/proxy", async (req: Request, res: Response) => {
   } catch (error) {
     console.error("[UPLOAD]", "Proxy error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Proxy fetch failed" })
+  }
+})
+
+router.post("/pdf", authenticate, upload.single("file"), async (req: Request, res: Response) => {
+  try {
+    if (!req.file) {
+      res.status(400).json({ error: "No file provided" })
+      return
+    }
+    if (req.file.mimetype !== "application/pdf") {
+      res.status(400).json({ error: "Only PDF files are accepted" })
+      return
+    }
+
+    const pdfFile = await prisma.pdfFile.create({
+      data: {
+        userId: (req as any).user.id,
+        filename: req.file.originalname,
+        data: Buffer.from(req.file.buffer),
+        mimeType: req.file.mimetype,
+      },
+    })
+
+    res.json({ id: pdfFile.id, url: `/api/upload/pdf/${pdfFile.id}` })
+  } catch (error) {
+    console.error("[UPLOAD]", "PDF upload error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "PDF upload failed" })
+  }
+})
+
+router.get("/pdf/:id", authenticate, async (req: Request, res: Response) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id
+    if (!id) { res.status(400).json({ error: "Missing PDF ID" }); return }
+    const pdfFile = await prisma.pdfFile.findUnique({
+      where: { id },
+    })
+    if (!pdfFile) {
+      res.status(404).json({ error: "PDF not found" })
+      return
+    }
+
+    res.setHeader("Content-Type", pdfFile.mimeType)
+    res.setHeader("Content-Disposition", `inline; filename="${pdfFile.filename}"`)
+    res.setHeader("Content-Length", pdfFile.data.length)
+    res.setHeader("Cache-Control", "private, max-age=86400")
+    res.setHeader("X-Frame-Options", "SAMEORIGIN")
+    res.end(pdfFile.data)
+  } catch (error) {
+    console.error("[UPLOAD]", "PDF serve error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Failed to serve PDF" })
   }
 })
 

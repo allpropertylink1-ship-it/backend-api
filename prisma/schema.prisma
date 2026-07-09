@@ -374,6 +374,17 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
+model PdfFile {
+  id        String   @id @default(uuid())
+  userId    String
+  filename  String
+  data      Bytes
+  mimeType  String   @default("application/pdf")
+  createdAt DateTime @default(now())
+
+  @@map("pdf_files")
+}
+
 model AuditLog {
   id         String   @id @default(uuid())
   action     String
