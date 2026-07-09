@@ -15,34 +15,73 @@ if (config.cloudinary.cloudName) {
   })
 }
 
+function extractPublicId(cloudinaryUrl: string): string | null {
+  try {
+    const url = new URL(cloudinaryUrl)
+    const segs = url.pathname.split("/")
+    const uploadIdx = segs.indexOf("upload")
+    if (uploadIdx === -1 || uploadIdx >= segs.length - 1) return null
+    return segs.slice(uploadIdx + 2).join("/").replace(/\.\w+$/, "")
+  } catch { return null }
+}
+
+async function tryFetchUrl(url: string): Promise<{ buffer: Buffer; contentType: string } | null> {
+  try {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 10000)
+    const resp = await fetch(url, { signal: controller.signal })
+    clearTimeout(timeout)
+    if (!resp.ok) return null
+    const buffer = Buffer.from(await resp.arrayBuffer())
+    const contentType = resp.headers.get("content-type") || "application/octet-stream"
+    return { buffer, contentType }
+  } catch { return null }
+}
+
 router.get("/proxy", authenticate, async (req: Request, res: Response) => {
   try {
-    let fileUrl = req.query.url as string
+    const fileUrl = req.query.url as string
     if (!fileUrl) {
       res.status(400).json({ error: "url query parameter required" })
       return
     }
-    // Only allow Cloudinary URLs
     if (!fileUrl.startsWith("https://res.cloudinary.com/")) {
       res.status(403).json({ error: "Only Cloudinary URLs are allowed" })
       return
     }
-    // Cloudinary image/upload returns 401 for .pdf extension — strip it server-side
-    if (fileUrl.includes("/image/upload/") && fileUrl.endsWith(".pdf")) {
-      fileUrl = fileUrl.slice(0, -4)
+
+    // Try 3 strategies in order:
+    // 1. URL as-is (works for raw/upload with .pdf extension)
+    // 2. Strip .pdf from image/upload URLs (fixes broken-period uploads)
+    // 3. Use Cloudinary SDK to generate proper URL (most reliable)
+    let result = await tryFetchUrl(fileUrl)
+
+    if (!result && fileUrl.includes("/image/upload/") && fileUrl.endsWith(".pdf")) {
+      result = await tryFetchUrl(fileUrl.slice(0, -4))
     }
-    const response = await fetch(fileUrl)
-    if (!response.ok) {
+
+    if (!result && config.cloudinary.cloudName) {
+      const publicId = extractPublicId(fileUrl)
+      if (publicId) {
+        const sdkUrl = cloudinary.url(publicId, {
+          resource_type: "image",
+          type: "upload",
+          secure: true,
+        })
+        result = await tryFetchUrl(sdkUrl)
+      }
+    }
+
+    if (!result) {
       res.status(502).json({ error: "Failed to fetch remote file" })
       return
     }
-    const buffer = Buffer.from(await response.arrayBuffer())
-    const contentType = response.headers.get("content-type") || "application/octet-stream"
-    res.setHeader("Content-Type", contentType)
+
+    res.setHeader("Content-Type", result.contentType)
     res.setHeader("Content-Disposition", "inline")
-    res.setHeader("Content-Length", buffer.length)
+    res.setHeader("Content-Length", result.buffer.length)
     res.setHeader("Cache-Control", "private, max-age=86400")
-    res.end(buffer)
+    res.end(result.buffer)
   } catch (error) {
     console.error("[UPLOAD]", "Proxy error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Proxy fetch failed" })
@@ -61,7 +100,7 @@ router.post("/", authenticate, upload.single("file"), async (req: Request, res: 
       const dataUri = `data:${req.file.mimetype};base64,${b64}`
       const result = await cloudinary.uploader.upload(dataUri, {
         folder: "allpropertylink",
-        resource_type: "image",
+        resource_type: "auto",
       })
       res.json({ url: result.secure_url, publicId: result.public_id })
     } else {
