@@ -473,7 +473,7 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
       res.status(401).json({ error: "Invalid email or password" })
       return
     }
-    if (user.accountStatus !== "ACTIVE") {
+    if (user.accountStatus !== "ACTIVE" && user.role !== "ADMIN") {
       res.status(403).json({ error: "Account is not active. Please contact support." })
       return
     }
