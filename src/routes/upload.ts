@@ -15,13 +15,15 @@ if (config.cloudinary.cloudName) {
   })
 }
 
-function extractPublicId(cloudinaryUrl: string): string | null {
+function parseCloudinaryUrl(url: string): { publicId: string; version: string } | null {
   try {
-    const url = new URL(cloudinaryUrl)
-    const segs = url.pathname.split("/")
+    const u = new URL(url)
+    const segs = u.pathname.split("/")
     const uploadIdx = segs.indexOf("upload")
-    if (uploadIdx === -1 || uploadIdx >= segs.length - 1) return null
-    return segs.slice(uploadIdx + 2).join("/").replace(/\.\w+$/, "")
+    if (uploadIdx === -1 || uploadIdx >= segs.length - 2) return null
+    const version = segs[uploadIdx + 1].replace(/^v/, "")
+    const publicId = segs.slice(uploadIdx + 2).join("/").replace(/\.\w+$/, "")
+    return { publicId, version }
   } catch { return null }
 }
 
@@ -50,25 +52,29 @@ router.get("/proxy", authenticate, async (req: Request, res: Response) => {
       return
     }
 
-    // Try 3 strategies in order:
+    // Try strategies in order:
     // 1. URL as-is (works for raw/upload with .pdf extension)
-    // 2. Strip .pdf from image/upload URLs (fixes broken-period uploads)
-    // 3. Use Cloudinary SDK to generate proper URL (most reliable)
     let result = await tryFetchUrl(fileUrl)
 
+    // 2. Strip .pdf from image/upload URLs (fixes broken-period uploads)
     if (!result && fileUrl.includes("/image/upload/") && fileUrl.endsWith(".pdf")) {
       result = await tryFetchUrl(fileUrl.slice(0, -4))
     }
 
+    // 3. Use Cloudinary SDK with correct version + both resource types
     if (!result && config.cloudinary.cloudName) {
-      const publicId = extractPublicId(fileUrl)
-      if (publicId) {
-        const sdkUrl = cloudinary.url(publicId, {
-          resource_type: "image",
-          type: "upload",
-          secure: true,
-        })
-        result = await tryFetchUrl(sdkUrl)
+      const parsed = parseCloudinaryUrl(fileUrl)
+      if (parsed) {
+        for (const resourceType of ["image", "raw"] as const) {
+          const sdkUrl = cloudinary.url(parsed.publicId, {
+            resource_type: resourceType,
+            type: "upload",
+            version: parsed.version,
+            secure: true,
+          })
+          result = await tryFetchUrl(sdkUrl)
+          if (result) break
+        }
       }
     }
 
