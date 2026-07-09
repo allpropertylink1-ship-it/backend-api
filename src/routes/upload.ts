@@ -110,7 +110,7 @@ router.post("/pdf", authenticate, upload.single("file"), async (req: Request, re
 
     const pdfFile = await prisma.pdfFile.create({
       data: {
-        userId: (req as any).user.id,
+        userId: (req as any).user.userId,
         filename: req.file.originalname,
         data: Buffer.from(req.file.buffer),
         mimeType: req.file.mimetype,
