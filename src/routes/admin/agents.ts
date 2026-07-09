@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs"
 import crypto from "crypto"
 import { prisma } from "../../lib/prisma"
 import { authenticate, requireRole } from "../../middleware/auth"
+import { sendEmail } from "../../services/email"
 
 const router = Router()
 
@@ -223,5 +224,64 @@ router.post("/:id/reactivate", authenticate, requireRole("ADMIN"), async (req: R
     res.status(500).json({ error: "Internal server error" })
   }
 })
+
+router.post("/:id/reset-password", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id);
+
+    const agent = await prisma.aplAgent.findUnique({ where: { id } });
+    if (!agent) {
+      res.status(404).json({ error: "Agent not found" });
+      return;
+    }
+
+    const user = await prisma.user.findFirst({ where: { aplAgentId: id } });
+    if (!user || !user.email) {
+      res.status(404).json({ error: "Agent user account not found or has no email" });
+      return;
+    }
+
+    const tempPassword = crypto.randomBytes(4).toString("hex").toUpperCase();
+    const hashed = await bcrypt.hash(tempPassword, 12);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash: hashed },
+    });
+
+    try {
+      await sendEmail(
+        user.email,
+        "APL Representative - Password Reset",
+        `
+          <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
+            <h2>APL Representative Password Reset</h2>
+            <p>Your APL Representative account password has been reset by an administrator.</p>
+            <p>Your temporary password is:</p>
+            <div style="background:#f3f4f6;padding:12px 16px;border-radius:8px;font-size:18px;font-weight:bold;text-align:center;letter-spacing:2px;font-family:monospace">${tempPassword}</div>
+            <p style="margin-top:16px">Please log in and change your password immediately.</p>
+            <p style="color:#6b7280;font-size:12px">All Property Link</p>
+          </div>
+        `,
+      );
+    } catch {
+      // email failure is non-fatal
+    }
+
+    await prisma.auditLog.create({
+      data: {
+        action: "AGENT_PASSWORD_RESET",
+        entityType: "AplAgent",
+        entityId: id,
+        userId: req.user!.userId,
+      },
+    });
+
+    res.json({ success: true, message: "Password reset email sent" });
+  } catch (error) {
+    console.error("[ADMIN] Reset agent password error:", error instanceof Error ? error.message : error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
 
 export default router

@@ -167,6 +167,10 @@ router.post("/batch", authenticate, requireRole("ADMIN"), async (req: Request, r
 
 router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
   try {
+    const existing = await prisma.payout.findUnique({ where: { id: String(req.params.id) } })
+    if (!existing) { res.status(404).json({ error: "Payout not found" }); return }
+    if (existing.status !== "PENDING") { res.status(400).json({ error: "Only pending payouts can be edited" }); return }
+
     const data: Record<string, unknown> = {}
     if (req.body.amount !== undefined) data.amount = req.body.amount
     if (req.body.method) data.method = req.body.method

@@ -469,8 +469,12 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
     }
 
     const user = await prisma.user.findUnique({ where: { email } })
-    if (!user || !user.passwordHash) {
+    if (!user || !user.passwordHash || user.deletedAt) {
       res.status(401).json({ error: "Invalid email or password" })
+      return
+    }
+    if (user.accountStatus !== "ACTIVE") {
+      res.status(403).json({ error: "Account is not active. Please contact support." })
       return
     }
 
@@ -535,35 +539,43 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
 
     const payload = verifyRefreshToken(token)
     const hashed = crypto.createHash("sha256").update(token).digest("hex")
-    const stored = await prisma.refreshToken.findUnique({ where: { token: hashed } })
 
-    if (!stored || stored.revoked || stored.expiresAt < new Date()) {
+    const result = await prisma.$transaction(async (tx) => {
+      const stored = await tx.refreshToken.findUnique({ where: { token: hashed } })
+
+      if (!stored || stored.revoked || stored.expiresAt < new Date()) {
+        return null
+      }
+
+      await tx.refreshToken.update({
+        where: { id: stored.id },
+        data: { revoked: true },
+      })
+
+      const user = await tx.user.findUnique({ where: { id: payload.userId } })
+      if (!user) return null
+
+      const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role })
+      const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role })
+
+      await tx.refreshToken.create({
+        data: {
+          token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
+          userId: user.id,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        },
+      })
+
+      return { accessToken, refreshToken }
+    })
+
+    if (!result) {
       clearTokenCookies(res)
       res.status(401).json({ error: "Invalid refresh token" })
       return
     }
 
-    await prisma.refreshToken.update({ where: { id: stored.id }, data: { revoked: true } })
-
-    const user = await prisma.user.findUnique({ where: { id: payload.userId } })
-    if (!user) {
-      clearTokenCookies(res)
-      res.status(401).json({ error: "User not found" })
-      return
-    }
-
-    const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role })
-    const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role })
-
-    await prisma.refreshToken.create({
-      data: {
-        token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
-        userId: user.id,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      },
-    })
-
-    setTokenCookies(res, accessToken, refreshToken)
+    setTokenCookies(res, result.accessToken, result.refreshToken)
     res.json({ success: true })
   } catch (error) {
     console.error("[AUTH]", "Refresh error:", error instanceof Error ? error.message : error)

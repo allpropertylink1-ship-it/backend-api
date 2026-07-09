@@ -50,7 +50,7 @@ router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res:
   try {
     const user = await prisma.user.findUnique({
       where: { id: String(req.params.id) },
-      select: { id: true, email: true, emailVerified: true, firstName: true, lastName: true, role: true, phone: true, phoneVerified: true, avatar: true, failedLoginAttempts: true, lockedUntil: true, lastLogin: true, lastActivity: true, twoFactorEnabled: true, location: true, propertyInterest: true, isAgent: true, agentLicense: true, agencyName: true, notificationPrefs: true, onboardingComplete: true, kycStatus: true, accountStatus: true, approvedAt: true, approvedBy: true, companyName: true, contactPerson: true, category: true, specialties: true, website: true, estateSubLocation: true, aplRepName: true, aplRepPhone: true, refereeName: true, refereePhone: true, refereeLocation: true, dateOfBirth: true, gender: true, nationality: true, address: true, city: true, postalCode: true, createdAt: true, updatedAt: true, deletedAt: true, aplAgentId: true, aplAgent: { select: { id: true, fullName: true, agentCode: true, phone: true } }, kycDocuments: { orderBy: { createdAt: "desc" }, select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, rejectionReason: true, verifiedAt: true, createdAt: true } }, _count: { select: { properties: true, inquiries: true } } },
+      select: { id: true, email: true, emailVerified: true, firstName: true, lastName: true, role: true, phone: true, phoneVerified: true, avatar: true, failedLoginAttempts: true, lockedUntil: true, lastLogin: true, lastActivity: true, twoFactorEnabled: true, location: true, propertyInterest: true, isAgent: true, agentLicense: true, agencyName: true, notificationPrefs: true, kycStatus: true, accountStatus: true, approvedAt: true, approvedBy: true, companyName: true, contactPerson: true, category: true, specialties: true, website: true, estateSubLocation: true, aplRepName: true, aplRepPhone: true, refereeName: true, refereePhone: true, refereeLocation: true, dateOfBirth: true, gender: true, nationality: true, address: true, city: true, postalCode: true, createdAt: true, updatedAt: true, deletedAt: true, aplAgentId: true, aplAgent: { select: { id: true, fullName: true, agentCode: true, phone: true } }, kycDocuments: { orderBy: { createdAt: "desc" }, select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, rejectionReason: true, verifiedAt: true, createdAt: true } }, _count: { select: { properties: true, inquiries: true } } },
     })
     if (!user) { res.status(404).json({ error: "User not found" }); return }
     res.json({ user })
@@ -106,7 +106,7 @@ router.post("/:id/approve", authenticate, requireRole("ADMIN"), async (req: Requ
     })
 
     await prisma.notification.create({
-      data: { userId: String(req.params.id), title: reject ? "Account Rejected" : "Account Approved", message: reject ? `Your account registration has been rejected.${reason ? ` Reason: ${reason}` : ""}` : "Your account has been approved.", type: reject ? "LISTING_REJECTED" : "LISTING_APPROVED" },
+      data: { userId: String(req.params.id), title: reject ? "Account Rejected" : "Account Approved", message: reject ? `Your account registration has been rejected.${reason ? ` Reason: ${reason}` : ""}` : "Your account has been approved.", type: "SYSTEM" },
     })
 
     res.json({ success: true })

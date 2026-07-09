@@ -5,9 +5,7 @@ import { v2 as cloudinary } from "cloudinary"
 import { config } from "../config"
 import { authenticate } from "../middleware/auth"
 import { rateLimitMiddleware } from "../middleware/rate-limit"
-import { PrismaClient } from "@prisma/client"
-
-const prisma = new PrismaClient()
+import { prisma } from "../lib/prisma"
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } })
 const router = Router()
@@ -99,7 +97,7 @@ router.get("/proxy", async (req: Request, res: Response) => {
   }
 })
 
-router.post("/pdf", authenticate, upload.single("file"), async (req: Request, res: Response) => {
+router.post("/pdf", authenticate, rateLimitMiddleware({ max: 10, windowMs: 60000, name: "pdf-upload" }), upload.single("file"), async (req: Request, res: Response) => {
   try {
     if (!req.file) {
       res.status(400).json({ error: "No file provided" })
@@ -173,7 +171,7 @@ router.get("/pdf/:id", authenticate, rateLimitMiddleware({ max: 60, windowMs: 60
   }
 })
 
-router.post("/", authenticate, upload.single("file"), async (req: Request, res: Response) => {
+router.post("/", authenticate, rateLimitMiddleware({ max: 20, windowMs: 60000, name: "file-upload" }), upload.single("file"), async (req: Request, res: Response) => {
   try {
     if (!req.file) {
       res.status(400).json({ error: "No file provided" })

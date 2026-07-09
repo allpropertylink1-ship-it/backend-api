@@ -84,7 +84,7 @@ router.get("/:slug", async (req: Request, res: Response) => {
       },
     })
 
-    if (!property || property.deletedAt) {
+    if (!property || property.deletedAt || !property.isPublished || property.moderationStatus !== "APPROVED") {
       res.status(404).json({ error: "Property not found" })
       return
     }

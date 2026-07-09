@@ -23,7 +23,7 @@ export const config = {
     refreshExpiry: process.env.JWT_REFRESH_EXPIRY || "7d",
   },
   cors: {
-    origins: (process.env.CORS_ORIGINS || "http://localhost:3000").split(","),
+    origins: (process.env.CORS_ORIGINS || "http://localhost:3000").split(",").map(s => s.trim()),
   },
   resend: {
     apiKey: process.env.RESEND_API_KEY || "",

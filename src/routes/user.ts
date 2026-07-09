@@ -340,33 +340,4 @@ router.delete("/kyc/:id", authenticate, async (req: Request, res: Response) => {
   }
 })
 
-router.post("/onboarding", authenticate, async (req: Request, res: Response) => {
-  try {
-    const data: Record<string, unknown> = {}
-    const allowed = ["companyName", "contactPerson", "category", "specialties", "website", "estateSubLocation", "aplRepName", "aplRepPhone", "refereeName", "refereePhone", "refereeLocation", "aplAgentId"]
-    for (const key of allowed) {
-      if (req.body[key] !== undefined) data[key] = req.body[key]
-    }
-    if (req.body.aplAgentId) {
-      const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.body.aplAgentId) } })
-      if (!agent) { res.status(400).json({ error: "Invalid APL Representative code" }); return }
-    }
-    data.onboardingComplete = true
-
-    if (data.category || req.body.isAgent) {
-      data.isAgent = true
-    }
-
-    const user = await prisma.user.update({
-      where: { id: req.user!.userId },
-      data,
-      select: { id: true, onboardingComplete: true, isAgent: true },
-    })
-    res.json({ user })
-  } catch (error) {
-    console.error("[USER]", "Onboarding error:", error instanceof Error ? error.message : error)
-    res.status(500).json({ error: "Internal server error" })
-  }
-})
-
 export default router
