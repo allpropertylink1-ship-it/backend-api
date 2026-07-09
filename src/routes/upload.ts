@@ -171,6 +171,27 @@ router.get("/pdf/:id", authenticate, rateLimitMiddleware({ max: 60, windowMs: 60
   }
 })
 
+router.post("/base64", async (req: Request, res: Response) => {
+  try {
+    const { base64, mime, folder } = req.body
+    if (!base64) {
+      res.status(400).json({ error: "base64 is required" })
+      return
+    }
+    const dataUri = `data:${mime || "image/jpeg"};base64,${base64}`
+    const dest = folder || "allpropertylink/property-listings"
+    if (config.cloudinary.cloudName) {
+      const result = await cloudinary.uploader.upload(dataUri, { folder: dest, resource_type: "auto" })
+      res.json({ url: result.secure_url, publicId: result.public_id })
+    } else {
+      res.json({ url: dataUri })
+    }
+  } catch (error) {
+    console.error("[UPLOAD]", "Base64 upload error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Upload failed" })
+  }
+})
+
 router.post("/", authenticate, rateLimitMiddleware({ max: 20, windowMs: 60000, name: "file-upload" }), upload.single("file"), async (req: Request, res: Response) => {
   try {
     if (!req.file) {
