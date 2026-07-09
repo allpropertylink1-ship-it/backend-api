@@ -69,6 +69,9 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
       if (req.body.accountStatus === "ACTIVE") { data.approvedAt = new Date() }
       if (req.body.accountStatus === "SUSPENDED") { data.lockedUntil = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) }
     }
+    if (req.body.kycStatus && ["NONE", "PENDING", "VERIFIED", "REJECTED"].includes(req.body.kycStatus)) {
+      data.kycStatus = req.body.kycStatus
+    }
     await prisma.user.update({ where: { id: String(req.params.id) }, data })
     res.json({ success: true })
   } catch (error) {
