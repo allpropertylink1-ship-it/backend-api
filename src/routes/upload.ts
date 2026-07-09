@@ -201,6 +201,31 @@ router.get("/config", async (_req: Request, res: Response) => {
   }
 })
 
+router.post("/public", upload.single("file"), async (req: Request, res: Response) => {
+  try {
+    if (!req.file) {
+      res.status(400).json({ error: "No file provided" })
+      return
+    }
+    if (!["image/jpeg", "image/png", "image/webp"].includes(req.file.mimetype)) {
+      res.status(400).json({ error: "Only JPEG, PNG, WebP allowed" })
+      return
+    }
+    const b64 = Buffer.from(req.file.buffer).toString("base64")
+    const dataUri = `data:${req.file.mimetype};base64,${b64}`
+    const folder = req.body?.folder || "allpropertylink/property-listings"
+    if (config.cloudinary.cloudName) {
+      const result = await cloudinary.uploader.upload(dataUri, { folder, resource_type: "auto" })
+      res.json({ url: result.secure_url })
+    } else {
+      res.json({ url: dataUri })
+    }
+  } catch (error) {
+    console.error("[UPLOAD]", "Public upload error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Upload failed" })
+  }
+})
+
 router.post("/", authenticate, rateLimitMiddleware({ max: 20, windowMs: 60000, name: "file-upload" }), upload.single("file"), async (req: Request, res: Response) => {
   try {
     if (!req.file) {
