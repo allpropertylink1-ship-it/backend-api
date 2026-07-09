@@ -71,6 +71,7 @@ model User {
   phone             String?
   phoneVerified     Boolean   @default(false)
   avatar            String?
+  passportPhoto     String?
 
   failedLoginAttempts Int      @default(0)
   lockedUntil       DateTime?
@@ -216,7 +217,6 @@ model KycDocument {
   status          String    @default("PENDING")
   frontImage      String
   backImage       String?
-  passportPhoto   String?
   businessPermit  String?
   bioData         Json?
   rejectionReason String?
