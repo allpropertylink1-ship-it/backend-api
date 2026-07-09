@@ -8,6 +8,6 @@
     "healthcheckPath": "/api/health",
     "healthcheckTimeout": 30,
     "restartPolicyType": "ON_FAILURE",
-    "preDeployCommand": "npx prisma db push --skip-generate"
+    "preDeployCommand": "npx prisma db push --accept-data-loss --skip-generate"
   }
 }
