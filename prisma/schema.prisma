@@ -87,6 +87,8 @@ model User {
   agentLicense     String?
   agencyName       String?
   notificationPrefs Json?
+  onboardingComplete Boolean @default(false)
+
   kycStatus        String    @default("NONE")
   accountStatus    String    @default("PENDING_APPROVAL")
   approvedAt       DateTime?
@@ -98,11 +100,6 @@ model User {
   specialties      String[]
   website          String?
   estateSubLocation String?
-  aplRepName       String?
-  aplRepPhone      String?
-  refereeName      String?
-  refereePhone     String?
-  refereeLocation  String?
 
   dateOfBirth      DateTime?
   gender           String?
@@ -131,8 +128,6 @@ model User {
   pdfFiles         PdfFile[]
   commissions Commission[]
 
-  @@index([accountStatus])
-  @@index([role])
   @@map("users")
 }
 
@@ -330,7 +325,6 @@ model Property {
   @@index([city, isPublished, price])
   @@index([moderationStatus])
   @@index([expiresAt])
-  @@index([status])
 
   @@map("properties")
 }
@@ -412,7 +406,6 @@ model RefreshToken {
 
   @@index([token])
   @@index([userId])
-  @@index([expiresAt])
   @@map("refresh_tokens")
 }
 
@@ -443,7 +436,6 @@ model AuditLog {
   user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
   userId String?
 
-  @@index([entityType, entityId])
   @@map("audit_logs")
 }
 
