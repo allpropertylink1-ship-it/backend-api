@@ -1,4 +1,6 @@
 import { Router, Request, Response } from "express"
+import bcrypt from "bcryptjs"
+import crypto from "crypto"
 import { prisma } from "../../lib/prisma"
 import { authenticate, requireRole } from "../../middleware/auth"
 
@@ -54,18 +56,50 @@ router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: R
     if (existing) {
       res.status(409).json({ error: "An APL Representative with this email already exists" }); return
     }
+    const existingUser = await prisma.user.findUnique({ where: { email } })
+    if (existingUser && existingUser.aplAgentId) {
+      res.status(409).json({ error: "This email is already linked to an APL Representative" }); return
+    }
+
     const count = await prisma.aplAgent.count()
     const agentCode = generateAgentCode(fullName, count)
-    const agent = await prisma.aplAgent.create({
-      data: {
-        fullName, email, phone, agentCode,
-        commissionRate: commissionRate !== undefined ? commissionRate : 0,
-        commissionType: commissionType || "PERCENTAGE",
-        commissionCap: commissionCap !== undefined ? commissionCap : null,
-      },
-      include: { _count: { select: { users: true } } },
+    let generatedPassword: string | null = null
+    const nameParts = fullName.trim().split(/\s+/)
+    const firstName = nameParts[0] || fullName
+    const lastName = nameParts.slice(1).join(" ") || "."
+
+    const result = await prisma.$transaction(async (tx) => {
+      const agent = await tx.aplAgent.create({
+        data: {
+          fullName, email, phone, agentCode,
+          commissionRate: commissionRate !== undefined ? commissionRate : 0,
+          commissionType: commissionType || "PERCENTAGE",
+          commissionCap: commissionCap !== undefined ? commissionCap : null,
+        },
+        include: { _count: { select: { users: true } } },
+      })
+
+      if (existingUser) {
+        await tx.user.update({
+          where: { id: existingUser.id },
+          data: { isAgent: true, aplAgentId: agent.id, accountStatus: "ACTIVE" },
+        })
+      } else {
+        generatedPassword = crypto.randomBytes(5).toString("hex")
+        const passwordHash = await bcrypt.hash(generatedPassword, 12)
+        await tx.user.create({
+          data: {
+            email, passwordHash, firstName, lastName,
+            phone, role: "AGENT", isAgent: true, aplAgentId: agent.id,
+            accountStatus: "ACTIVE",
+          },
+        })
+      }
+
+      return agent
     })
-    res.status(201).json({ agent })
+
+    res.status(201).json({ agent: result, credentials: generatedPassword ? { email, password: generatedPassword } : undefined })
   } catch (error) {
     console.error("[ADMIN/APL-AGENTS]", "Create error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })

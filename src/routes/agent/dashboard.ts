@@ -10,15 +10,30 @@ router.get("/dashboard", authenticate, async (req: Request, res: Response) => {
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { aplAgentId: true, isAgent: true },
+      select: { id: true, email: true, aplAgentId: true, isAgent: true },
     })
 
-    if (!user || !user.aplAgentId) {
+    if (!user || !user.isAgent) {
       res.status(403).json({ error: "Agent access required" })
       return
     }
 
-    const agentId = user.aplAgentId
+    let agentId = user.aplAgentId
+    if (!agentId) {
+      const agent = await prisma.aplAgent.findUnique({
+        where: { email: user.email! },
+        select: { id: true },
+      })
+      if (!agent) {
+        res.status(403).json({ error: "Agent access required" })
+        return
+      }
+      agentId = agent.id
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { aplAgentId: agentId },
+      })
+    }
 
     const [agent, totalReferrals, totalProperties, pendingCommissions, paidCommissions, totalEarnedAgg, pendingPayoutsAgg, totalPaidOutAgg, recentReferrals, recentCommissions, recentPayouts] = await Promise.all([
       prisma.aplAgent.findUnique({
