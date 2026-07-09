@@ -149,8 +149,8 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
         userId: existing.userId,
         type: "KYC_VERIFIED",
         title: "KYC Verified",
-        message: "Your identity documents have been verified. You can now post listings.",
-        link: "/dashboard/kyc",
+        message: "Your identity documents have been verified. Please complete your business profile.",
+        link: "/dashboard",
       })
     } else {
       await createNotification({
