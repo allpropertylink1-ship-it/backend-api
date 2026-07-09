@@ -16,8 +16,6 @@ router.get("/", async (req: Request, res: Response) => {
     const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "12")))
 
     const where: Record<string, unknown> = {
-      isPublished: true,
-      moderationStatus: "APPROVED",
       deletedAt: null,
     }
 
@@ -58,7 +56,7 @@ router.get("/", async (req: Request, res: Response) => {
 
     const cities = await prisma.property.groupBy({
       by: ["city"],
-      where: { isPublished: true, moderationStatus: "APPROVED", deletedAt: null },
+      where: { deletedAt: null },
       _count: { city: true },
       orderBy: { _count: { city: "desc" } },
     })
@@ -86,7 +84,7 @@ router.get("/:slug", async (req: Request, res: Response) => {
       },
     })
 
-    if (!property || property.deletedAt || !property.isPublished || property.moderationStatus !== "APPROVED") {
+    if (!property || property.deletedAt) {
       res.status(404).json({ error: "Property not found" })
       return
     }
