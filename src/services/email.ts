@@ -1,18 +1,33 @@
 import nodemailer from "nodemailer"
+import dns from "dns"
 import { config } from "../config"
 
 const TIMEOUT = 10000
 
 let transporter: nodemailer.Transporter | null = null
 
-function getTransporter(): nodemailer.Transporter | null {
+async function resolveHost(): Promise<string> {
+  try {
+    const addresses = await dns.promises.resolve4("smtp.gmail.com")
+    if (addresses.length > 0) {
+      console.log("[EMAIL] Resolved smtp.gmail.com to", addresses[0])
+      return addresses[0]
+    }
+  } catch {
+    // fallback to hostname
+  }
+  return "smtp.gmail.com"
+}
+
+async function getTransporter(): Promise<nodemailer.Transporter | null> {
   if (!config.gmail.user || !config.gmail.appPassword) {
     console.warn("GMAIL_USER and GMAIL_APP_PASSWORD not configured — skipping email")
     return null
   }
   if (!transporter) {
+    const host = await resolveHost()
     transporter = nodemailer.createTransport({
-      host: "smtp.gmail.com",
+      host,
       port: 465,
       secure: true,
       auth: { user: config.gmail.user, pass: config.gmail.appPassword },
@@ -26,7 +41,7 @@ function getTransporter(): nodemailer.Transporter | null {
 
 export async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
   try {
-    const t = getTransporter()
+    const t = await getTransporter()
     if (!t) return false
 
     await t.sendMail({
