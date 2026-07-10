@@ -595,12 +595,16 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
 router.get("/me", async (req: Request, res: Response) => {
   try {
     let userId: string | null = null
+    let authMethod: "user" | "agent" = "user"
+    let tokenAplAgentId: string | null = null
 
     const accessToken = req.cookies?.access_token
     if (accessToken) {
       try {
         const payload = verifyAccessToken(accessToken)
         userId = payload.userId
+        authMethod = payload.authMethod
+        tokenAplAgentId = payload.aplAgentId || null
       } catch {
         const refreshTokenValue = req.cookies?.refresh_token
         if (refreshTokenValue) {
@@ -610,8 +614,10 @@ router.get("/me", async (req: Request, res: Response) => {
             if (stored && stored.expiresAt > new Date()) {
               const payload = verifyRefreshToken(refreshTokenValue)
               userId = payload.userId
-              const newAccess = signAccessToken({ userId: payload.userId, email: payload.email, role: payload.role, authMethod: "user" })
-              const newRefresh = signRefreshToken({ userId: payload.userId, email: payload.email, role: payload.role, authMethod: "user" })
+              authMethod = payload.authMethod
+              tokenAplAgentId = payload.aplAgentId || null
+              const newAccess = signAccessToken({ userId: payload.userId, email: payload.email, role: payload.role, authMethod: payload.authMethod })
+              const newRefresh = signRefreshToken({ userId: payload.userId, email: payload.email, role: payload.role, authMethod: payload.authMethod })
               await prisma.refreshToken.delete({ where: { id: stored.id } })
               await prisma.refreshToken.create({
                 data: {
@@ -652,7 +658,7 @@ router.get("/me", async (req: Request, res: Response) => {
       }
     }
 
-    res.json({ user: user ? { ...user, ...agentInfo } : null })
+    res.json({ user: user ? { ...user, ...agentInfo, authMethod, aplAgentId: tokenAplAgentId || user.aplAgentId } : null })
   } catch (error) {
     console.error("[AUTH]", "Me error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
