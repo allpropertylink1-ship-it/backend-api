@@ -651,10 +651,10 @@ router.get("/me", async (req: Request, res: Response) => {
     if (user?.aplAgentId) {
       const agent = await prisma.aplAgent.findUnique({
         where: { id: user.aplAgentId },
-        select: { agentCode: true, fullName: true },
+        select: { agentCode: true, fullName: true, mustChangePassword: true },
       })
       if (agent) {
-        agentInfo = { agentCode: agent.agentCode, fullName: agent.fullName }
+        agentInfo = { agentCode: agent.agentCode, fullName: agent.fullName, mustChangePassword: agent.mustChangePassword }
       }
     }
 
@@ -752,6 +752,8 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
       return
     }
 
+    const requiresPasswordChange = agent.mustChangePassword
+
     if (agent.status === "SUSPENDED") {
       const reason = agent.suspendedReason ? ` Reason: ${agent.suspendedReason}` : ""
       res.status(403).json({ error: `Account is suspended.${reason} Contact support.` })
@@ -817,10 +819,88 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
         aplAgentId: agent.id,
         agentCode: agent.agentCode,
         fullName: agent.fullName,
+        authMethod: "agent",
       },
+      requiresPasswordChange,
     })
   } catch (error) {
     console.error("[AUTH]", "Agent login error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/agent-forgot-password", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "agent-forgot-password" }), async (req: Request, res: Response) => {
+  try {
+    const { agentCode, email } = req.body
+    const identifier = agentCode || email
+    if (!identifier) {
+      res.status(400).json({ error: "Agent code or email required" })
+      return
+    }
+
+    const where = agentCode ? { agentCode } : { email }
+    const agent = await prisma.aplAgent.findUnique({ where: where as any })
+    if (!agent) {
+      res.json({ success: true })
+      return
+    }
+
+    const token = crypto.randomBytes(32).toString("hex")
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000)
+    const hashedToken = crypto.createHash("sha256").update(token).digest("hex")
+    await prisma.passwordResetToken.create({
+      data: { email: agent.email, token: hashedToken, expiresAt },
+    })
+
+    await sendEmail(agent.email, "Reset your APL Representative password - All Property Link", `
+      <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
+        <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Reset Your APL Representative Password</h2>
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to set a new password. This link expires in 1 hour.</p>
+        <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
+          <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
+            <a href="${FRONTEND_URL}/auth/agent-reset-password?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Reset Password</a>
+          </td></tr>
+        </table>
+        <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
+      </div>
+    `)
+
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[AUTH]", "Agent forgot password error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/agent-reset-password", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "agent-reset-password" }), async (req: Request, res: Response) => {
+  try {
+    const { token, password } = req.body
+    if (!token || !password) {
+      res.status(400).json({ error: "Token and password required" })
+      return
+    }
+
+    const hashed = crypto.createHash("sha256").update(token).digest("hex")
+    const resetToken = await prisma.passwordResetToken.findUnique({ where: { token: hashed } })
+    if (!resetToken || resetToken.usedAt || resetToken.expiresAt < new Date()) {
+      res.status(400).json({ error: "Invalid or expired reset token" })
+      return
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12)
+    await prisma.aplAgent.update({
+      where: { email: resetToken.email },
+      data: { passwordHash, passwordChangedAt: new Date(), mustChangePassword: false },
+    })
+
+    await prisma.passwordResetToken.update({
+      where: { id: resetToken.id },
+      data: { usedAt: new Date() },
+    })
+
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[AUTH]", "Agent reset password error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

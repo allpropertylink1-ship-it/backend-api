@@ -4,6 +4,9 @@ import crypto from "crypto"
 import { prisma } from "../../lib/prisma"
 import { authenticate, requireRole } from "../../middleware/auth"
 import { sendEmail } from "../../services/email"
+import { config } from "../../config"
+
+const FRONTEND_URL = config.frontendUrl
 
 const router = Router()
 
@@ -76,6 +79,7 @@ router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: R
           fullName, email, phone, agentCode,
           passwordHash: agentPasswordHash,
           passwordChangedAt: new Date(),
+          mustChangePassword: true,
           commissionRate: commissionRate !== undefined ? commissionRate : 0,
           commissionType: commissionType || "PERCENTAGE",
           commissionCap: commissionCap !== undefined ? commissionCap : null,
@@ -101,6 +105,27 @@ router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: R
 
       return agent
     })
+
+    try {
+      await sendEmail(
+        email,
+        "Welcome to All Property Link - Your APL Representative Account",
+        `
+          <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
+            <h2>Welcome to All Property Link</h2>
+            <p>Your APL Representative account has been created.</p>
+            <p style="margin-bottom:4px"><strong>Agent Code:</strong></p>
+            <div style="background:#f3f4f6;padding:12px 16px;border-radius:8px;font-size:18px;font-weight:bold;text-align:center;letter-spacing:2px;font-family:monospace">${agentCode}</div>
+            <p style="margin:16px 0 4px"><strong>Your temporary password:</strong></p>
+            <div style="background:#f3f4f6;padding:12px 16px;border-radius:8px;font-size:18px;font-weight:bold;text-align:center;letter-spacing:2px;font-family:monospace">${generatedPassword}</div>
+            <p style="margin-top:16px">Please log in at <a href="${FRONTEND_URL}/auth/login">${FRONTEND_URL}/auth/login</a> using the APL Representative tab. You will be required to set a new password on first login.</p>
+            <p style="color:#6b7280;font-size:12px">All Property Link</p>
+          </div>
+        `,
+      )
+    } catch {
+      // welcome email failure is non-fatal
+    }
 
     res.status(201).json({ agent: result, credentials: { email, password: generatedPassword } })
   } catch (error) {
@@ -244,7 +269,7 @@ router.post("/:id/reset-password", authenticate, requireRole("ADMIN"), async (re
 
     await prisma.aplAgent.update({
       where: { id },
-      data: { passwordHash: hashed, passwordChangedAt: new Date() },
+      data: { passwordHash: hashed, passwordChangedAt: new Date(), mustChangePassword: true },
     });
 
     const user = await prisma.user.findFirst({ where: { aplAgentId: id } });

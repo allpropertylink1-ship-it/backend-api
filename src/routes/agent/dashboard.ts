@@ -355,7 +355,36 @@ router.post("/change-password", authenticate, requireAgent(async (req: Request, 
   const passwordHash = await bcrypt.hash(newPassword, 12)
   await prisma.aplAgent.update({
     where: { id: agentId },
-    data: { passwordHash, passwordChangedAt: new Date() },
+    data: { passwordHash, passwordChangedAt: new Date(), mustChangePassword: false },
+  })
+
+  res.json({ success: true })
+}))
+
+router.post("/first-password-change", authenticate, requireAgent(async (req: Request, res: Response) => {
+  const agentId = (req as any).aplAgentId
+  const { newPassword } = req.body
+
+  if (!newPassword) {
+    res.status(400).json({ error: "newPassword is required" })
+    return
+  }
+
+  if (newPassword.length < 8) {
+    res.status(400).json({ error: "Password must be at least 8 characters" })
+    return
+  }
+
+  const agent = await prisma.aplAgent.findUnique({ where: { id: agentId } })
+  if (!agent) {
+    res.status(404).json({ error: "Agent not found" })
+    return
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 12)
+  await prisma.aplAgent.update({
+    where: { id: agentId },
+    data: { passwordHash, passwordChangedAt: new Date(), mustChangePassword: false },
   })
 
   res.json({ success: true })

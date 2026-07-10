@@ -129,6 +129,7 @@ model AplAgent {
   agentCode      String    @unique
   passwordHash   String?
   passwordChangedAt DateTime?
+  mustChangePassword Boolean @default(true)
   commissionRate Decimal   @default(0) @db.Decimal(5, 2)
   commissionType String    @default("PERCENTAGE")
   commissionCap  Decimal?  @db.Decimal(12, 2)
