@@ -747,8 +747,12 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
     }
 
     const agent = await prisma.aplAgent.findUnique({ where: { agentCode } })
-    if (!agent || !agent.passwordHash) {
+    if (!agent) {
       res.status(401).json({ error: "Invalid agent code or password" })
+      return
+    }
+    if (!agent.passwordHash) {
+      res.status(401).json({ error: "Account not activated. Check your email for the activation link." })
       return
     }
 
@@ -912,6 +916,45 @@ router.post("/agent-reset-password", rateLimitMiddleware({ max: 3, windowMs: 300
     res.json({ success: true })
   } catch (error) {
     console.error("[AUTH]", "Agent reset password error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/agent-activate", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "agent-activate" }), async (req: Request, res: Response) => {
+  try {
+    const { token, password } = req.body
+    if (!token || !password) {
+      res.status(400).json({ error: "Token and password required" })
+      return
+    }
+
+    const hashed = crypto.createHash("sha256").update(token).digest("hex")
+    const resetToken = await prisma.passwordResetToken.findUnique({ where: { token: hashed } })
+    if (!resetToken || resetToken.usedAt || resetToken.expiresAt < new Date()) {
+      res.status(400).json({ error: "Invalid or expired activation link. Contact your administrator." })
+      return
+    }
+
+    const agent = await prisma.aplAgent.findUnique({ where: { email: resetToken.email } })
+    if (!agent) {
+      res.status(400).json({ error: "This account no longer exists. Please contact support." })
+      return
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12)
+    await prisma.aplAgent.update({
+      where: { email: resetToken.email },
+      data: { passwordHash, passwordChangedAt: new Date(), mustChangePassword: false },
+    })
+
+    await prisma.passwordResetToken.update({
+      where: { id: resetToken.id },
+      data: { usedAt: new Date() },
+    })
+
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[AUTH]", "Agent activate error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
