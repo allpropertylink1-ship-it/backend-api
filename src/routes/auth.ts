@@ -360,7 +360,7 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
         })
         await sendEmail(email, "Welcome to All Property Link!", baseEmailHtml(`
           <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Welcome to All Property Link, ${firstName}!</h2>
-          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">You signed up with Google. Browse properties across Kenya, save your favourites, and contact agents directly.</p>
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">You signed up with Google. Browse properties across Kenya and contact agents directly.</p>
           <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
             <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
               <a href="${FRONTEND_URL}/properties" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Browse Properties</a>
@@ -419,7 +419,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     await sendEmail(email, "Welcome to All Property Link!", baseEmailHtml(`
       <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Welcome to All Property Link, ${firstName}!</h2>
       <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">We&rsquo;re excited to have you join Kenya&rsquo;s most reliable marketplace.</p>
-      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Browse properties across Kenya, save your favourites, and contact agents directly.</p>
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Browse properties across Kenya and contact agents directly.</p>
       <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
         <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
           <a href="${FRONTEND_URL}/properties" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Browse Properties</a>

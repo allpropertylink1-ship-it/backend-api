@@ -167,8 +167,8 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
       await prisma.property.deleteMany({ where: { agentId: user.id } })
     }
 
-    // Hard delete the user — cascades to accounts, sessions, savedSearches,
-    // favorites, notifications, refreshTokens, kycDocuments
+    // Hard delete the user — cascades to accounts, sessions,
+    // notifications, refreshTokens, kycDocuments
     await prisma.user.delete({ where: { id: user.id } })
 
     // Notify admins

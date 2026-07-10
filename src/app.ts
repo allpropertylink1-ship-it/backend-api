@@ -6,9 +6,7 @@ import { config } from "./config"
 import { errorHandler } from "./middleware/error-handler"
 import authRoutes from "./routes/auth"
 import propertiesRoutes from "./routes/properties"
-import inquiriesRoutes from "./routes/inquiries"
-import favoritesRoutes from "./routes/favorites"
-import savedSearchesRoutes from "./routes/saved-searches"
+
 import notificationsRoutes from "./routes/notifications"
 import uploadRoutes from "./routes/upload"
 import { uploadthingHandler } from "./routes/uploadthing"
@@ -18,7 +16,6 @@ import aplAgentRoutes from "./routes/apl-agents"
 import adminDashboardRoutes from "./routes/admin/dashboard"
 import adminUsersRoutes from "./routes/admin/users"
 import adminPropertiesRoutes from "./routes/admin/properties"
-import adminInquiriesRoutes from "./routes/admin/inquiries"
 import adminKycRoutes from "./routes/admin/kyc"
 import adminAgentsRoutes from "./routes/admin/agents"
 import adminAuditRoutes from "./routes/admin/audit"
@@ -49,9 +46,7 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/auth", authRoutes)
 app.use("/api/properties", propertiesRoutes)
-app.use("/api/inquiries", inquiriesRoutes)
-app.use("/api/favorites", favoritesRoutes)
-app.use("/api/saved-searches", savedSearchesRoutes)
+
 app.use("/api/notifications", notificationsRoutes)
 app.use("/api/upload", uploadRoutes)
 app.use("/api/contact", contactRoutes)
@@ -60,7 +55,6 @@ app.use("/api/apl-agents", aplAgentRoutes)
 app.use("/api/admin/dashboard", adminDashboardRoutes)
 app.use("/api/admin/users", adminUsersRoutes)
 app.use("/api/admin/properties", adminPropertiesRoutes)
-app.use("/api/admin/inquiries", adminInquiriesRoutes)
 app.use("/api/admin/kyc", adminKycRoutes)
 app.use("/api/admin/agents", adminAgentsRoutes)
 app.use("/api/admin/audit", adminAuditRoutes)

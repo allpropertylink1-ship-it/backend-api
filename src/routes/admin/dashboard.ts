@@ -9,17 +9,14 @@ router.get("/", authenticate, requireRole("ADMIN"), async (_req: Request, res: R
     const now = new Date()
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
 
-    const [totalUsers, pendingApprovals, activeProperties, pendingReviews, totalInquiries, pendingInquiries, kycPending, totalAgents, recentRegistrations, recentInquiries, userRegistrations, topCities, commissionStats, commissionPaidAgg] = await Promise.all([
+    const [totalUsers, pendingApprovals, activeProperties, pendingReviews, kycPending, totalAgents, recentRegistrations, userRegistrations, topCities, commissionStats, commissionPaidAgg] = await Promise.all([
       prisma.user.count({ where: { deletedAt: null } }),
       prisma.user.count({ where: { accountStatus: "PENDING_APPROVAL", deletedAt: null } }),
       prisma.property.count({ where: { moderationStatus: "APPROVED", isPublished: true, deletedAt: null } }),
       prisma.property.count({ where: { moderationStatus: "PENDING_REVIEW", deletedAt: null } }),
-      prisma.inquiry.count(),
-      prisma.inquiry.count({ where: { status: "PENDING" } }),
       prisma.kycDocument.count({ where: { status: "PENDING" } }),
       prisma.aplAgent.count(),
       prisma.user.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, firstName: true, lastName: true, email: true, role: true, accountStatus: true, createdAt: true, avatar: true } }),
-      prisma.inquiry.findMany({ orderBy: { createdAt: "desc" }, take: 5, select: { id: true, name: true, email: true, message: true, status: true, createdAt: true } }),
       prisma.user.findMany({ where: { deletedAt: null, createdAt: { gte: thirtyDaysAgo } }, select: { createdAt: true } }),
       prisma.property.groupBy({ by: ["city"], _count: { city: true }, where: { deletedAt: null }, orderBy: { _count: { city: "desc" } }, take: 10 }),
       prisma.commission.groupBy({ by: ["status"], _count: true }),
@@ -40,8 +37,8 @@ router.get("/", authenticate, requireRole("ADMIN"), async (_req: Request, res: R
 
     res.json({
       totalUsers, pendingApprovals, activeProperties, pendingReviews,
-      totalInquiries, pendingInquiries, kycPending, totalAgents,
-      recentRegistrations, recentInquiries,
+      kycPending, totalAgents,
+      recentRegistrations,
       topCities: topCities.map((c) => ({ city: c.city, count: c._count.city })),
       registrationsByDay,
       commissions: { total: totalCommissions, pending: pendingCommissions, paid: paidCommissions, totalPaidAmount: commissionPaidAgg._sum.amount || 0 },
