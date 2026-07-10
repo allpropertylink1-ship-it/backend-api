@@ -1,55 +1,36 @@
-import nodemailer from "nodemailer"
-import dns from "dns"
+import { Resend } from "resend"
 import { config } from "../config"
 
-const TIMEOUT = 10000
+let client: Resend | null = null
 
-let transporter: nodemailer.Transporter | null = null
-
-async function resolveHost(): Promise<string> {
-  try {
-    const addresses = await dns.promises.resolve4("smtp.gmail.com")
-    if (addresses.length > 0) {
-      console.log("[EMAIL] Resolved smtp.gmail.com to", addresses[0])
-      return addresses[0]
-    }
-  } catch {
-    // fallback to hostname
-  }
-  return "smtp.gmail.com"
-}
-
-async function getTransporter(): Promise<nodemailer.Transporter | null> {
-  if (!config.gmail.user || !config.gmail.appPassword) {
-    console.warn("GMAIL_USER and GMAIL_APP_PASSWORD not configured — skipping email")
+function getClient(): Resend | null {
+  if (!config.resend.apiKey) {
+    console.warn("RESEND_API_KEY not configured — skipping email")
     return null
   }
-  if (!transporter) {
-    const host = await resolveHost()
-    transporter = nodemailer.createTransport({
-      host,
-      port: 587,
-      secure: false,
-      auth: { user: config.gmail.user, pass: config.gmail.appPassword },
-      connectionTimeout: TIMEOUT,
-      greetingTimeout: TIMEOUT,
-      socketTimeout: TIMEOUT,
-    })
+  if (!client) {
+    client = new Resend(config.resend.apiKey)
   }
-  return transporter
+  return client
 }
 
 export async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
   try {
-    const t = await getTransporter()
-    if (!t) return false
+    const c = getClient()
+    if (!c) return false
 
-    await t.sendMail({
-      from: `"All Property Link" <${config.gmail.user}>`,
+    const res = await c.emails.send({
+      from: "All Property Link <onboarding@resend.dev>",
       to,
       subject,
       html,
     })
+
+    if (res.error) {
+      console.error("[EMAIL]", "Resend error:", res.error)
+      return false
+    }
+
     return true
   } catch (error) {
     console.error("[EMAIL]", "Failed to send email:", error instanceof Error ? error.message : error)

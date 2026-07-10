@@ -25,9 +25,8 @@ export const config = {
   cors: {
     origins: (process.env.CORS_ORIGINS || "http://localhost:3000").split(",").map(s => s.trim()),
   },
-  gmail: {
-    user: process.env.GMAIL_USER || "",
-    appPassword: process.env.GMAIL_APP_PASSWORD || "",
+  resend: {
+    apiKey: process.env.RESEND_API_KEY || "",
   },
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME || "",
