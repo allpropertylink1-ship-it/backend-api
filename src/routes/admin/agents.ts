@@ -64,15 +64,18 @@ router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: R
 
     const count = await prisma.aplAgent.count()
     const agentCode = generateAgentCode(fullName, count)
-    let generatedPassword: string | null = null
     const nameParts = fullName.trim().split(/\s+/)
     const firstName = nameParts[0] || fullName
     const lastName = nameParts.slice(1).join(" ") || "."
+    const generatedPassword = crypto.randomBytes(5).toString("hex")
+    const agentPasswordHash = await bcrypt.hash(generatedPassword, 12)
 
     const result = await prisma.$transaction(async (tx) => {
       const agent = await tx.aplAgent.create({
         data: {
           fullName, email, phone, agentCode,
+          passwordHash: agentPasswordHash,
+          passwordChangedAt: new Date(),
           commissionRate: commissionRate !== undefined ? commissionRate : 0,
           commissionType: commissionType || "PERCENTAGE",
           commissionCap: commissionCap !== undefined ? commissionCap : null,
@@ -86,11 +89,10 @@ router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: R
           data: { isAgent: true, aplAgentId: agent.id, accountStatus: "ACTIVE" },
         })
       } else {
-        generatedPassword = crypto.randomBytes(5).toString("hex")
-        const passwordHash = await bcrypt.hash(generatedPassword, 12)
+        const userPasswordHash = await bcrypt.hash(generatedPassword, 12)
         await tx.user.create({
           data: {
-            email, passwordHash, firstName, lastName,
+            email, passwordHash: userPasswordHash, firstName, lastName,
             phone, role: "AGENT", isAgent: true, aplAgentId: agent.id,
             accountStatus: "ACTIVE",
           },
@@ -100,7 +102,7 @@ router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: R
       return agent
     })
 
-    res.status(201).json({ agent: result, credentials: generatedPassword ? { email, password: generatedPassword } : undefined })
+    res.status(201).json({ agent: result, credentials: { email, password: generatedPassword } })
   } catch (error) {
     console.error("[ADMIN/APL-AGENTS]", "Create error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -235,23 +237,28 @@ router.post("/:id/reset-password", authenticate, requireRole("ADMIN"), async (re
       return;
     }
 
-    const user = await prisma.user.findFirst({ where: { aplAgentId: id } });
-    if (!user || !user.email) {
-      res.status(404).json({ error: "Agent user account not found or has no email" });
-      return;
-    }
+    const targetEmail = agent.email;
 
     const tempPassword = crypto.randomBytes(4).toString("hex").toUpperCase();
     const hashed = await bcrypt.hash(tempPassword, 12);
 
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { passwordHash: hashed },
+    await prisma.aplAgent.update({
+      where: { id },
+      data: { passwordHash: hashed, passwordChangedAt: new Date() },
     });
+
+    const user = await prisma.user.findFirst({ where: { aplAgentId: id } });
+    if (user) {
+      const userHash = await bcrypt.hash(tempPassword, 12);
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: userHash },
+      });
+    }
 
     try {
       await sendEmail(
-        user.email,
+        targetEmail,
         "APL Representative - Password Reset",
         `
           <div style="font-family:sans-serif;max-width:480px;margin:0 auto">

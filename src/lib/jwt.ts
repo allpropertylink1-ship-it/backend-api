@@ -3,8 +3,10 @@ import { config } from "../config"
 
 export interface JwtPayload {
   userId: string
+  aplAgentId?: string
   email: string
   role: string
+  authMethod: "user" | "agent"
 }
 
 export function signAccessToken(payload: JwtPayload): string {

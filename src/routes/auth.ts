@@ -158,8 +158,8 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
       where: type === "EMAIL_VERIFICATION" ? { email: identifier } : { phone: identifier },
     })
     if (user) {
-      const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role })
-      const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role })
+      const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
+      const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
       await prisma.refreshToken.create({
         data: {
           token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
@@ -265,8 +265,8 @@ async function verifyMagicLink(token: string, res: Response): Promise<void> {
       data: { failedLoginAttempts: 0, lockedUntil: null, lastLogin: new Date() },
     })
 
-    const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role })
-    const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role })
+    const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
+    const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
 
     await prisma.refreshToken.create({
       data: {
@@ -375,8 +375,8 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
       data: { failedLoginAttempts: 0, lockedUntil: null, lastLogin: new Date() },
     })
 
-    const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role })
-    const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role })
+    const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
+    const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
 
     await prisma.refreshToken.create({
       data: {
@@ -398,7 +398,7 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
 
 router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "register" }), async (req: Request, res: Response) => {
   try {
-    const { email, password, firstName, lastName, phone } = req.body
+    const { email, password, firstName, lastName, phone, referralCode } = req.body
     if (!email || !password || !firstName || !lastName) {
       res.status(400).json({ error: "Missing required fields: email, password, firstName, lastName" })
       return
@@ -411,9 +411,17 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
       return
     }
 
+    let referredByAgentCode: string | undefined
+    if (referralCode) {
+      const agent = await prisma.aplAgent.findUnique({ where: { agentCode: referralCode } })
+      if (agent) {
+        referredByAgentCode = agent.agentCode
+      }
+    }
+
     const passwordHash = await bcrypt.hash(password, 12)
     const user = await prisma.user.create({
-      data: { email, passwordHash, firstName, lastName, phone, accountStatus: "ACTIVE" },
+      data: { email, passwordHash, firstName, lastName, phone, accountStatus: "ACTIVE", referredByAgentCode },
     })
 
     await sendEmail(email, "Welcome to All Property Link!", baseEmailHtml(`
@@ -503,8 +511,8 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
       data: { failedLoginAttempts: 0, lockedUntil: null, lastLogin: new Date() },
     })
 
-    const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role })
-    const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role })
+    const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
+    const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
 
     await prisma.refreshToken.create({
       data: {
@@ -555,8 +563,8 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
       const user = await tx.user.findUnique({ where: { id: payload.userId } })
       if (!user) return null
 
-      const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role })
-      const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role })
+      const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
+      const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
 
       await tx.refreshToken.create({
         data: {
@@ -602,8 +610,8 @@ router.get("/me", async (req: Request, res: Response) => {
             if (stored && stored.expiresAt > new Date()) {
               const payload = verifyRefreshToken(refreshTokenValue)
               userId = payload.userId
-              const newAccess = signAccessToken({ userId: payload.userId, email: payload.email, role: payload.role })
-              const newRefresh = signRefreshToken({ userId: payload.userId, email: payload.email, role: payload.role })
+              const newAccess = signAccessToken({ userId: payload.userId, email: payload.email, role: payload.role, authMethod: "user" })
+              const newRefresh = signRefreshToken({ userId: payload.userId, email: payload.email, role: payload.role, authMethod: "user" })
               await prisma.refreshToken.delete({ where: { id: stored.id } })
               await prisma.refreshToken.create({
                 data: {
@@ -633,7 +641,18 @@ router.get("/me", async (req: Request, res: Response) => {
       },
     })
 
-    res.json({ user: user || null })
+    let agentInfo: Record<string, unknown> = {}
+    if (user?.aplAgentId) {
+      const agent = await prisma.aplAgent.findUnique({
+        where: { id: user.aplAgentId },
+        select: { agentCode: true, fullName: true },
+      })
+      if (agent) {
+        agentInfo = { agentCode: agent.agentCode, fullName: agent.fullName }
+      }
+    }
+
+    res.json({ user: user ? { ...user, ...agentInfo } : null })
   } catch (error) {
     console.error("[AUTH]", "Me error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -709,6 +728,93 @@ router.post("/reset-password", rateLimitMiddleware({ max: 3, windowMs: 300000, n
     res.json({ success: true })
   } catch (error) {
     console.error("[AUTH]", "Reset password error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "agent-login" }), async (req: Request, res: Response) => {
+  try {
+    const { agentCode, password } = req.body
+    if (!agentCode || !password) {
+      res.status(400).json({ error: "Agent code and password required" })
+      return
+    }
+
+    const agent = await prisma.aplAgent.findUnique({ where: { agentCode } })
+    if (!agent || !agent.passwordHash) {
+      res.status(401).json({ error: "Invalid agent code or password" })
+      return
+    }
+
+    if (agent.status === "SUSPENDED") {
+      const reason = agent.suspendedReason ? ` Reason: ${agent.suspendedReason}` : ""
+      res.status(403).json({ error: `Account is suspended.${reason} Contact support.` })
+      return
+    }
+
+    const valid = await bcrypt.compare(password, agent.passwordHash)
+    if (!valid) {
+      res.status(401).json({ error: "Invalid agent code or password" })
+      return
+    }
+
+    let linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agent.id }, select: { id: true } })
+    if (!linkedUser) {
+      const nameParts = agent.fullName.trim().split(/\s+/)
+      linkedUser = await prisma.user.create({
+        data: {
+          email: agent.email,
+          firstName: nameParts[0] || agent.fullName,
+          lastName: nameParts.slice(1).join(" ") || ".",
+          phone: agent.phone,
+          role: "AGENT",
+          isAgent: true,
+          aplAgentId: agent.id,
+          accountStatus: "ACTIVE",
+        },
+        select: { id: true },
+      })
+    }
+
+    const accessToken = signAccessToken({
+      userId: linkedUser.id,
+      aplAgentId: agent.id,
+      email: agent.email,
+      role: "AGENT",
+      authMethod: "agent",
+    })
+    const refreshToken = signRefreshToken({
+      userId: linkedUser.id,
+      aplAgentId: agent.id,
+      email: agent.email,
+      role: "AGENT",
+      authMethod: "agent",
+    })
+
+    await prisma.refreshToken.create({
+      data: {
+        token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
+        userId: linkedUser.id,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    })
+
+    setTokenCookies(res, accessToken, refreshToken)
+    res.json({
+      user: {
+        id: linkedUser.id,
+        email: agent.email,
+        firstName: agent.fullName.split(" ")[0] || agent.fullName,
+        lastName: agent.fullName.split(" ").slice(1).join(" ") || "",
+        role: "AGENT",
+        isAgent: true,
+        aplAgentId: agent.id,
+        agentCode: agent.agentCode,
+        fullName: agent.fullName,
+      },
+    })
+  } catch (error) {
+    console.error("[AUTH]", "Agent login error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
