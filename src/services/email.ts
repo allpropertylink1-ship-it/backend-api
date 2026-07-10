@@ -13,8 +13,8 @@ function getTransporter(): nodemailer.Transporter | null {
   if (!transporter) {
     transporter = nodemailer.createTransport({
       host: "smtp.gmail.com",
-      port: 587,
-      secure: false,
+      port: 465,
+      secure: true,
       auth: { user: config.gmail.user, pass: config.gmail.appPassword },
       connectionTimeout: TIMEOUT,
       greetingTimeout: TIMEOUT,
