@@ -1,23 +1,31 @@
-import { Resend } from "resend"
+import nodemailer from "nodemailer"
 import { config } from "../config"
 
-let resend: Resend | null = null
+let transporter: nodemailer.Transporter | null = null
 
-function getResend(): Resend | null {
-  if (!config.resend.apiKey) return null
-  if (!resend) resend = new Resend(config.resend.apiKey)
-  return resend
+function getTransporter(): nodemailer.Transporter | null {
+  if (!config.gmail.user || !config.gmail.appPassword) {
+    console.warn("GMAIL_USER and GMAIL_APP_PASSWORD not configured — skipping email")
+    return null
+  }
+  if (!transporter) {
+    transporter = nodemailer.createTransport({
+      host: "smtp.gmail.com",
+      port: 587,
+      secure: false,
+      auth: { user: config.gmail.user, pass: config.gmail.appPassword },
+    })
+  }
+  return transporter
 }
 
 export async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
   try {
-    const client = getResend()
-    if (!client) {
-      console.warn("Resend not configured — skipping email to", to)
-      return false
-    }
-    await client.emails.send({
-      from: "All Property Link <onboarding@resend.dev>",
+    const t = getTransporter()
+    if (!t) return false
+
+    await t.sendMail({
+      from: `"All Property Link" <${config.gmail.user}>`,
       to,
       subject,
       html,
