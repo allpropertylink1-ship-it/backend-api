@@ -7,6 +7,7 @@ import { signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToke
 import { authenticate } from "../middleware/auth"
 import { rateLimitMiddleware } from "../middleware/rate-limit"
 import { sendEmail } from "../services/email"
+import { sendSms } from "../services/sms"
 import { config } from "../config"
 
 const router = Router()
@@ -110,6 +111,8 @@ router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "s
         <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in 10 minutes.</p>
         <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
       `))
+    } else if (type === "PHONE_VERIFICATION") {
+      await sendSms(identifier, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
     }
 
     res.json({ success: true, expiresIn: OTP_EXPIRY_MS / 1000, retryAfter: OTP_COOLDOWN_MS / 1000 })
@@ -399,16 +402,29 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
 router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "register" }), async (req: Request, res: Response) => {
   try {
     const { email, password, firstName, lastName, phone, referralCode } = req.body
-    if (!email || !password || !firstName || !lastName) {
-      res.status(400).json({ error: "Missing required fields: email, password, firstName, lastName" })
+    if ((!email && !phone) || !password || !firstName || !lastName) {
+      res.status(400).json({ error: "Missing required fields: email or phone, password, firstName, lastName" })
       return
     }
     if (password.length < 8) { res.status(400).json({ error: "Password must be at least 8 characters" }); return }
-
-    const existing = await prisma.user.findUnique({ where: { email } })
-    if (existing) {
-      res.status(409).json({ error: "Email already registered" })
+    if (email && phone) {
+      res.status(400).json({ error: "Provide email or phone, not both" })
       return
+    }
+
+    if (email) {
+      const existing = await prisma.user.findUnique({ where: { email } })
+      if (existing) {
+        res.status(409).json({ error: "Email already registered" })
+        return
+      }
+    }
+    if (phone) {
+      const existing = await prisma.user.findFirst({ where: { phone } })
+      if (existing) {
+        res.status(409).json({ error: "Phone number already registered" })
+        return
+      }
     }
 
     let referredByAgentCode: string | undefined
@@ -421,44 +437,56 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
 
     const passwordHash = await bcrypt.hash(password, 12)
     const user = await prisma.user.create({
-      data: { email, passwordHash, firstName, lastName, phone, accountStatus: "ACTIVE", referredByAgentCode },
+      data: {
+        ...(email ? { email } : {}),
+        ...(phone ? { phone } : {}),
+        passwordHash, firstName, lastName,
+        accountStatus: "ACTIVE", referredByAgentCode,
+      },
     })
 
-    await sendEmail(email, "Welcome to All Property Link!", baseEmailHtml(`
-      <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Welcome to All Property Link, ${firstName}!</h2>
-      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">We&rsquo;re excited to have you join Kenya&rsquo;s most reliable marketplace.</p>
-      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Browse properties across Kenya and contact agents directly.</p>
-      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
-        <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
-          <a href="${FRONTEND_URL}/properties" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Browse Properties</a>
-        </td></tr>
-      </table>
-      <p style="margin:0;font-size:13px;color:#75716B">If you didn't create this account, please ignore this email.</p>
-    `))
+    const isEmail = !!email
+    const identifier = email || phone!
+    const otpType = isEmail ? "EMAIL_VERIFICATION" : "PHONE_VERIFICATION"
 
     const code = generateOtp()
     const expiresAt = new Date(Date.now() + OTP_EXPIRY_MS)
     const hashedCode = crypto.createHash("sha256").update(code).digest("hex")
 
     await prisma.otpToken.create({
-      data: { identifier: email, token: hashedCode, type: "EMAIL_VERIFICATION", expiresAt },
+      data: { identifier, token: hashedCode, type: otpType, expiresAt },
     })
 
-    await sendEmail(email, "Verify your email - All Property Link", baseEmailHtml(`
-      <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Verify your email</h2>
-      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Use the code below to verify your email address on All Property Link.</p>
-      <div style="background:#F6F4EF;border-radius:8px;padding:20px;text-align:center;margin:0 0 20px">
-        <span style="font-family:monospace;font-size:32px;font-weight:700;color:#286255;letter-spacing:8px">${code}</span>
-      </div>
-      <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in 10 minutes.</p>
-      <p style="margin:0;font-size:13px;color:#75716B">If you didn't create an account, please ignore this email.</p>
-    `))
+    if (isEmail) {
+      await sendEmail(email, "Welcome to All Property Link!", baseEmailHtml(`
+        <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Welcome to All Property Link, ${firstName}!</h2>
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">We&rsquo;re excited to have you join Kenya&rsquo;s most reliable marketplace.</p>
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Browse properties across Kenya and contact agents directly.</p>
+        <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
+          <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
+            <a href="${FRONTEND_URL}/properties" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Browse Properties</a>
+          </td></tr>
+        </table>
+        <p style="margin:0;font-size:13px;color:#75716B">If you didn't create this account, please ignore this email.</p>
+      `))
+      await sendEmail(email, "Verify your email - All Property Link", baseEmailHtml(`
+        <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Verify your email</h2>
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Use the code below to verify your email address on All Property Link.</p>
+        <div style="background:#F6F4EF;border-radius:8px;padding:20px;text-align:center;margin:0 0 20px">
+          <span style="font-family:monospace;font-size:32px;font-weight:700;color:#286255;letter-spacing:8px">${code}</span>
+        </div>
+        <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in 10 minutes.</p>
+        <p style="margin:0;font-size:13px;color:#75716B">If you didn't create an account, please ignore this email.</p>
+      `))
+    } else {
+      await sendSms(phone!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
+    }
 
     res.status(201).json({
       otpSent: true,
-      otpDestination: email,
-      identifier: email,
-      type: "EMAIL_VERIFICATION",
+      otpDestination: identifier,
+      identifier,
+      type: otpType,
       expiresIn: OTP_EXPIRY_MS / 1000,
       retryAfter: OTP_COOLDOWN_MS / 1000,
     })
@@ -528,6 +556,49 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
     })
   } catch (error) {
     console.error("[AUTH]", "Login error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/phone-login", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "phone-login" }), async (req: Request, res: Response) => {
+  try {
+    const { phone } = req.body
+    if (!phone) {
+      res.status(400).json({ error: "Phone number required" })
+      return
+    }
+
+    const user = await prisma.user.findFirst({ where: { phone } })
+    if (!user) {
+      res.status(404).json({ error: "No account found with this phone number" })
+      return
+    }
+
+    const lastOtp = await prisma.otpToken.findFirst({
+      where: { identifier: phone, type: "PHONE_VERIFICATION", usedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+    })
+    if (lastOtp) {
+      const elapsed = Date.now() - lastOtp.createdAt.getTime()
+      if (elapsed < OTP_COOLDOWN_MS) {
+        const remaining = Math.ceil((OTP_COOLDOWN_MS - elapsed) / 1000)
+        res.status(429).json({ error: `Please wait ${remaining} seconds before requesting a new code`, retryAfter: remaining })
+        return
+      }
+    }
+
+    const code = generateOtp()
+    const expiresAt = new Date(Date.now() + OTP_EXPIRY_MS)
+    const hashedCode = crypto.createHash("sha256").update(code).digest("hex")
+    await prisma.otpToken.create({
+      data: { identifier: phone, token: hashedCode, type: "PHONE_VERIFICATION", expiresAt },
+    })
+
+    await sendSms(phone, `Your All Property Link login code is: ${code}. It expires in 10 minutes.`)
+
+    res.json({ success: true, expiresIn: OTP_EXPIRY_MS / 1000, retryAfter: OTP_COOLDOWN_MS / 1000 })
+  } catch (error) {
+    console.error("[AUTH]", "Phone login error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
