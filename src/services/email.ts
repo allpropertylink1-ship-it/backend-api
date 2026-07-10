@@ -1,6 +1,8 @@
 import nodemailer from "nodemailer"
 import { config } from "../config"
 
+const TIMEOUT = 10000
+
 let transporter: nodemailer.Transporter | null = null
 
 function getTransporter(): nodemailer.Transporter | null {
@@ -14,6 +16,9 @@ function getTransporter(): nodemailer.Transporter | null {
       port: 587,
       secure: false,
       auth: { user: config.gmail.user, pass: config.gmail.appPassword },
+      connectionTimeout: TIMEOUT,
+      greetingTimeout: TIMEOUT,
+      socketTimeout: TIMEOUT,
     })
   }
   return transporter
