@@ -852,7 +852,7 @@ router.post("/agent-forgot-password", rateLimitMiddleware({ max: 3, windowMs: 30
       data: { email: agent.email, token: hashedToken, expiresAt },
     })
 
-    await sendEmail(agent.email, "Reset your APL Representative password - All Property Link", `
+    const emailDelivered = await sendEmail(agent.email, "Reset your APL Representative password - All Property Link", `
       <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
         <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Reset Your APL Representative Password</h2>
         <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to set a new password. This link expires in 1 hour.</p>
@@ -864,6 +864,11 @@ router.post("/agent-forgot-password", rateLimitMiddleware({ max: 3, windowMs: 30
         <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
       </div>
     `)
+
+    if (!emailDelivered && !config.isProduction) {
+      res.json({ success: true, debug: { resetLink: `${FRONTEND_URL}/auth/agent-reset-password?token=${token}` } })
+      return
+    }
 
     res.json({ success: true })
   } catch (error) {
@@ -884,6 +889,12 @@ router.post("/agent-reset-password", rateLimitMiddleware({ max: 3, windowMs: 300
     const resetToken = await prisma.passwordResetToken.findUnique({ where: { token: hashed } })
     if (!resetToken || resetToken.usedAt || resetToken.expiresAt < new Date()) {
       res.status(400).json({ error: "Invalid or expired reset token" })
+      return
+    }
+
+    const agent = await prisma.aplAgent.findUnique({ where: { email: resetToken.email } })
+    if (!agent) {
+      res.status(400).json({ error: "This account no longer exists. Please contact support." })
       return
     }
 

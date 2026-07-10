@@ -106,8 +106,9 @@ router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: R
       return agent
     })
 
+    let emailStatus = "sent"
     try {
-      await sendEmail(
+      const delivered = await sendEmail(
         email,
         "Welcome to All Property Link - Your APL Representative Account",
         `
@@ -123,11 +124,16 @@ router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: R
           </div>
         `,
       )
-    } catch {
-      // welcome email failure is non-fatal
+      if (!delivered) {
+        emailStatus = "failed"
+        console.error("[ADMIN/APL-AGENTS]", `Welcome email delivery failed for ${email} — RESEND_API_KEY may be missing or invalid`)
+      }
+    } catch (err) {
+      emailStatus = "failed"
+      console.error("[ADMIN/APL-AGENTS]", `Welcome email threw for ${email}:`, err instanceof Error ? err.message : err)
     }
 
-    res.status(201).json({ agent: result, credentials: { email, password: generatedPassword } })
+    res.status(201).json({ agent: result, credentials: { email, password: generatedPassword }, emailStatus })
   } catch (error) {
     console.error("[ADMIN/APL-AGENTS]", "Create error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
