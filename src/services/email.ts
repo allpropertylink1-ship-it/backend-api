@@ -28,8 +28,8 @@ async function getTransporter(): Promise<nodemailer.Transporter | null> {
     const host = await resolveHost()
     transporter = nodemailer.createTransport({
       host,
-      port: 465,
-      secure: true,
+      port: 587,
+      secure: false,
       auth: { user: config.gmail.user, pass: config.gmail.appPassword },
       connectionTimeout: TIMEOUT,
       greetingTimeout: TIMEOUT,
