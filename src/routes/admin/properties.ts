@@ -1,12 +1,12 @@
 import { Router, Request, Response } from "express"
 import { Prisma } from "@prisma/client"
 import { prisma } from "../../lib/prisma"
-import { authenticate, requireRole } from "../../middleware/auth"
+import { requireAdmin } from "../../middleware/admin"
 import { createNotification } from "../../services/notification"
 
 const router = Router()
 
-router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/", requireAdmin, async (req: Request, res: Response) => {
   try {
     const search = (req.query.search as string) || ""
     const status = (req.query.status as string) || ""
@@ -37,7 +37,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
   }
 })
 
-router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const property = await prisma.property.findUnique({ where: { id: String(req.params.id) } })
     if (!property) { res.status(404).json({ error: "Property not found" }); return }
@@ -46,7 +46,7 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
     if (req.body.moderationStatus) {
       data.moderationStatus = req.body.moderationStatus
       data.reviewedAt = new Date()
-      data.reviewedBy = req.user!.userId
+      data.reviewedBy = req.adminId
       if (req.body.moderationStatus === "APPROVED") { data.isPublished = true; data.publishedAt = property.publishedAt || new Date() }
     }
     if (req.body.rejectionReason) data.rejectionReason = req.body.rejectionReason

@@ -1,10 +1,10 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
-import { authenticate, requireRole } from "../../middleware/auth"
+import { requireAdmin } from "../../middleware/admin"
 
 const router = Router()
 
-router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/", requireAdmin, async (req: Request, res: Response) => {
   try {
     const action = req.query.action as string
     const search = req.query.search as string

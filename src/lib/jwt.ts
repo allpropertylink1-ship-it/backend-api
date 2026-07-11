@@ -2,11 +2,12 @@ import jwt from "jsonwebtoken"
 import { config } from "../config"
 
 export interface JwtPayload {
-  userId: string
+  userId?: string
+  adminId?: string
   aplAgentId?: string
   email: string
   role: string
-  authMethod: "user" | "agent"
+  authMethod: "user" | "agent" | "admin"
 }
 
 export function signAccessToken(payload: JwtPayload): string {

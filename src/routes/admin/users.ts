@@ -1,10 +1,10 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
-import { authenticate, requireRole } from "../../middleware/auth"
+import { requireAdmin } from "../../middleware/admin"
 
 const router = Router()
 
-router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/", requireAdmin, async (req: Request, res: Response) => {
   try {
     const search = (req.query.search as string) || ""
     const role = (req.query.role as string) || ""
@@ -32,7 +32,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
   }
 })
 
-router.get("/pending", authenticate, requireRole("ADMIN"), async (_req: Request, res: Response) => {
+router.get("/pending", requireAdmin, async (_req: Request, res: Response) => {
   try {
     const users = await prisma.user.findMany({
       where: { accountStatus: "PENDING_APPROVAL", deletedAt: null },
@@ -46,7 +46,7 @@ router.get("/pending", authenticate, requireRole("ADMIN"), async (_req: Request,
   }
 })
 
-router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: String(req.params.id) },
@@ -60,7 +60,7 @@ router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res:
   }
 })
 
-router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const data: Record<string, unknown> = {}
     if (req.body.role) data.role = req.body.role
@@ -80,7 +80,7 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
   }
 })
 
-router.delete("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: String(req.params.id) } })
     if (!user) { res.status(404).json({ error: "User not found" }); return }
@@ -88,7 +88,7 @@ router.delete("/:id", authenticate, requireRole("ADMIN"), async (req: Request, r
       where: { id: String(req.params.id) },
       data: { deletedAt: new Date(), email: `deleted-${user.id}@${user.email?.split("@")[1] || "deleted.com"}` },
     })
-    await prisma.auditLog.create({ data: { action: "DELETE", entityType: "USER", entityId: String(req.params.id), userId: req.user!.userId, newData: { deletedBy: req.user!.userId } } })
+    await prisma.auditLog.create({ data: { action: "DELETE", entityType: "USER", entityId: String(req.params.id), newData: { deletedBy: req.adminId, deletedByEmail: req.adminEmail } } })
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/USERS]", "User delete error:", error instanceof Error ? error.message : error)
@@ -96,7 +96,7 @@ router.delete("/:id", authenticate, requireRole("ADMIN"), async (req: Request, r
   }
 })
 
-router.post("/:id/approve", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.post("/:id/approve", requireAdmin, async (req: Request, res: Response) => {
   try {
     const reject = req.body?.reject === true
     const reason = req.body?.reason || ""
@@ -105,7 +105,7 @@ router.post("/:id/approve", authenticate, requireRole("ADMIN"), async (req: Requ
 
     await prisma.user.update({
       where: { id: String(req.params.id) },
-      data: { accountStatus: reject ? "REJECTED" : "ACTIVE", approvedAt: new Date(), approvedBy: req.user!.userId },
+      data: { accountStatus: reject ? "REJECTED" : "ACTIVE", approvedAt: new Date(), approvedBy: req.adminId },
     })
 
     await prisma.notification.create({

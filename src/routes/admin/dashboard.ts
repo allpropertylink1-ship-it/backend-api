@@ -1,10 +1,10 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
-import { authenticate, requireRole } from "../../middleware/auth"
+import { requireAdmin } from "../../middleware/admin"
 
 const router = Router()
 
-router.get("/", authenticate, requireRole("ADMIN"), async (_req: Request, res: Response) => {
+router.get("/", requireAdmin, async (_req: Request, res: Response) => {
   try {
     const now = new Date()
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)

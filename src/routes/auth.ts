@@ -617,6 +617,21 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
     }
 
     const payload = verifyRefreshToken(token)
+
+    if (payload.authMethod === "admin" && payload.adminId) {
+      const admin = await prisma.admin.findUnique({ where: { id: payload.adminId } })
+      if (!admin) {
+        clearTokenCookies(res)
+        res.status(401).json({ error: "Admin account no longer exists" })
+        return
+      }
+      const accessToken = signAccessToken({ adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
+      const refreshToken = signRefreshToken({ adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
+      setTokenCookies(res, accessToken, refreshToken)
+      res.json({ success: true })
+      return
+    }
+
     const hashed = crypto.createHash("sha256").update(token).digest("hex")
 
     const result = await prisma.$transaction(async (tx) => {
@@ -666,42 +681,66 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
 router.get("/me", async (req: Request, res: Response) => {
   try {
     let userId: string | null = null
-    let authMethod: "user" | "agent" = "user"
+    let adminId: string | null = null
+    let authMethod: "user" | "agent" | "admin" = "user"
     let tokenAplAgentId: string | null = null
 
     const accessToken = req.cookies?.access_token
     if (accessToken) {
       try {
         const payload = verifyAccessToken(accessToken)
-        userId = payload.userId
+        userId = payload.userId || null
+        adminId = payload.adminId || null
         authMethod = payload.authMethod
         tokenAplAgentId = payload.aplAgentId || null
       } catch {
         const refreshTokenValue = req.cookies?.refresh_token
         if (refreshTokenValue) {
           try {
-            const hashed = crypto.createHash("sha256").update(refreshTokenValue).digest("hex")
-            const stored = await prisma.refreshToken.findUnique({ where: { token: hashed } })
-            if (stored && stored.expiresAt > new Date()) {
-              const payload = verifyRefreshToken(refreshTokenValue)
-              userId = payload.userId
-              authMethod = payload.authMethod
-              tokenAplAgentId = payload.aplAgentId || null
-              const newAccess = signAccessToken({ userId: payload.userId, email: payload.email, role: payload.role, authMethod: payload.authMethod })
-              const newRefresh = signRefreshToken({ userId: payload.userId, email: payload.email, role: payload.role, authMethod: payload.authMethod })
-              await prisma.refreshToken.delete({ where: { id: stored.id } })
-              await prisma.refreshToken.create({
-                data: {
-                  token: crypto.createHash("sha256").update(newRefresh).digest("hex"),
-                  userId: payload.userId,
-                  expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-                },
-              })
-              setTokenCookies(res, newAccess, newRefresh)
+            const payload = verifyRefreshToken(refreshTokenValue)
+            userId = payload.userId || null
+            adminId = payload.adminId || null
+            authMethod = payload.authMethod
+            tokenAplAgentId = payload.aplAgentId || null
+
+            let newAccess: string
+            let newRefresh: string
+            if (authMethod === "admin" && adminId) {
+              const admin = await prisma.admin.findUnique({ where: { id: adminId } })
+              if (admin) {
+                newAccess = signAccessToken({ adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
+                newRefresh = signRefreshToken({ adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
+                setTokenCookies(res, newAccess, newRefresh)
+              }
+            } else if (userId) {
+              const hashed = crypto.createHash("sha256").update(refreshTokenValue).digest("hex")
+              const stored = await prisma.refreshToken.findUnique({ where: { token: hashed } })
+              if (stored && stored.expiresAt > new Date()) {
+                newAccess = signAccessToken({ userId: payload.userId!, email: payload.email, role: payload.role, authMethod: payload.authMethod })
+                newRefresh = signRefreshToken({ userId: payload.userId!, email: payload.email, role: payload.role, authMethod: payload.authMethod })
+                await prisma.refreshToken.delete({ where: { id: stored.id } })
+                await prisma.refreshToken.create({
+                  data: {
+                    token: crypto.createHash("sha256").update(newRefresh).digest("hex"),
+                    userId: payload.userId!,
+                    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+                  },
+                })
+                setTokenCookies(res, newAccess, newRefresh)
+              }
             }
           } catch {}
         }
       }
+    }
+
+    if (authMethod === "admin" && adminId) {
+      const admin = await prisma.admin.findUnique({
+        where: { id: adminId },
+        select: { id: true, email: true, fullName: true, role: true, lastLogin: true },
+      })
+      res.json({ user: admin ? { ...admin, authMethod } : null })
+      return
     }
 
     if (!userId) {
@@ -1026,6 +1065,44 @@ router.post("/agent-activate", rateLimitMiddleware({ max: 3, windowMs: 300000, n
     res.json({ success: true })
   } catch (error) {
     console.error("[AUTH]", "Agent activate error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/admin-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "admin-login" }), async (req: Request, res: Response) => {
+  try {
+    const { email, password } = req.body
+    if (!email || !password) {
+      res.status(400).json({ error: "Missing email or password" })
+      return
+    }
+
+    const admin = await prisma.admin.findUnique({ where: { email } })
+    if (!admin) {
+      res.status(401).json({ error: "Invalid email or password" })
+      return
+    }
+
+    const valid = await bcrypt.compare(password, admin.passwordHash)
+    if (!valid) {
+      res.status(401).json({ error: "Invalid email or password" })
+      return
+    }
+
+    await prisma.admin.update({
+      where: { id: admin.id },
+      data: { lastLogin: new Date() },
+    })
+
+    const accessToken = signAccessToken({ adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
+    const refreshToken = signRefreshToken({ adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
+
+    setTokenCookies(res, accessToken, refreshToken)
+    res.json({
+      user: { id: admin.id, email: admin.email, fullName: admin.fullName, role: admin.role, authMethod: "admin" },
+    })
+  } catch (error) {
+    console.error("[AUTH]", "Admin login error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

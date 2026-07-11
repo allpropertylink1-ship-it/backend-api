@@ -1,10 +1,10 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
-import { authenticate, requireRole } from "../../middleware/auth"
+import { requireAdmin } from "../../middleware/admin"
 
 const router = Router()
 
-router.get("/stats", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/stats", requireAdmin, async (req: Request, res: Response) => {
   try {
     const [total, pending, underReview, resolved, rejected] = await Promise.all([
       prisma.dispute.count(),
@@ -20,7 +20,7 @@ router.get("/stats", authenticate, requireRole("ADMIN"), async (req: Request, re
   }
 })
 
-router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/", requireAdmin, async (req: Request, res: Response) => {
   try {
     const status = (req.query.status as string) || ""
     const page = Math.max(1, parseInt(req.query.page as string) || 1)
@@ -50,7 +50,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
   }
 })
 
-router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const dispute = await prisma.dispute.findUnique({
       where: { id: String(req.params.id) },
@@ -74,7 +74,7 @@ router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res:
   }
 })
 
-router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const { status, resolution } = req.body
     if (!status) {
@@ -85,7 +85,7 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
     const data: Record<string, unknown> = { status }
     if (resolution !== undefined) data.resolution = resolution
     if (status === "RESOLVED" || status === "REJECTED") {
-      data.resolvedBy = req.user!.userId
+      data.resolvedBy = req.adminId
       data.resolvedAt = new Date()
     }
 

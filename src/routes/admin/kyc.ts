@@ -1,11 +1,11 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
-import { authenticate, requireRole } from "../../middleware/auth"
+import { requireAdmin } from "../../middleware/admin"
 import { createNotification } from "../../services/notification"
 
 const router = Router()
 
-router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/", requireAdmin, async (req: Request, res: Response) => {
   try {
     const status = (req.query.status as string) || "all"
     const page = Math.max(1, parseInt(req.query.page as string) || 1)
@@ -27,7 +27,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
   }
 })
 
-router.get("/user/:userId", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/user/:userId", requireAdmin, async (req: Request, res: Response) => {
   try {
     const userId = String(req.params.userId)
     const documents = await prisma.kycDocument.findMany({
@@ -42,7 +42,7 @@ router.get("/user/:userId", authenticate, requireRole("ADMIN"), async (req: Requ
   }
 })
 
-router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id)
     const document = await prisma.kycDocument.findUnique({
@@ -60,7 +60,7 @@ router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res:
   }
 })
 
-router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id)
     const { status, rejectionReason, adminNotes } = req.body
@@ -134,14 +134,14 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
         rejectionReason: status === "REJECTED" ? (rejectionReason || null) : null,
         adminNotes: adminNotes || null,
         verifiedAt: status === "VERIFIED" ? new Date() : null,
-        verifiedBy: req.user!.userId,
+        verifiedBy: req.adminId,
       },
     })
 
     if (status === "VERIFIED") {
       await prisma.user.update({
         where: { id: existing.userId },
-        data: { kycStatus: "VERIFIED", accountStatus: "ACTIVE", approvedAt: new Date(), approvedBy: req.user!.userId },
+        data: { kycStatus: "VERIFIED", accountStatus: "ACTIVE", approvedAt: new Date(), approvedBy: req.adminId },
       })
       await createNotification({
         userId: existing.userId,

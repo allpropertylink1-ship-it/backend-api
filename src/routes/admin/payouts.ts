@@ -1,10 +1,10 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
-import { authenticate, requireRole } from "../../middleware/auth"
+import { requireAdmin } from "../../middleware/admin"
 
 const router = Router()
 
-router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/", requireAdmin, async (req: Request, res: Response) => {
   try {
     const search = (req.query.search as string) || ""
     const status = (req.query.status as string) || ""
@@ -49,7 +49,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
   }
 })
 
-router.get("/stats", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/stats", requireAdmin, async (req: Request, res: Response) => {
   try {
     const [total, pending, paid, paidAgg] = await Promise.all([
       prisma.payout.count(),
@@ -64,7 +64,7 @@ router.get("/stats", authenticate, requireRole("ADMIN"), async (req: Request, re
   }
 })
 
-router.get("/available-properties/:agentId", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/available-properties/:agentId", requireAdmin, async (req: Request, res: Response) => {
   try {
     const referedUserIds = await prisma.user.findMany({
       where: { aplAgentId: req.params.agentId as string, deletedAt: null },
@@ -88,7 +88,7 @@ router.get("/available-properties/:agentId", authenticate, requireRole("ADMIN"),
   }
 })
 
-router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.post("/", requireAdmin, async (req: Request, res: Response) => {
   try {
     const { aplAgentId, amount, currency, method, reference, notes, propertyIds } = req.body
     if (!aplAgentId || amount === undefined) {
@@ -126,7 +126,7 @@ router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: R
   }
 })
 
-router.post("/batch", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.post("/batch", requireAdmin, async (req: Request, res: Response) => {
   try {
     const { payouts } = req.body
     if (!Array.isArray(payouts) || payouts.length === 0) {
@@ -165,7 +165,7 @@ router.post("/batch", authenticate, requireRole("ADMIN"), async (req: Request, r
   }
 })
 
-router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const existing = await prisma.payout.findUnique({ where: { id: String(req.params.id) } })
     if (!existing) { res.status(404).json({ error: "Payout not found" }); return }
@@ -196,7 +196,7 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
   }
 })
 
-router.post("/:id/mark-paid", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.post("/:id/mark-paid", requireAdmin, async (req: Request, res: Response) => {
   try {
     const payout = await prisma.payout.update({
       where: { id: String(req.params.id) },
@@ -217,7 +217,7 @@ router.post("/:id/mark-paid", authenticate, requireRole("ADMIN"), async (req: Re
   }
 })
 
-router.post("/:id/cancel", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.post("/:id/cancel", requireAdmin, async (req: Request, res: Response) => {
   try {
     const existing = await prisma.payout.findUnique({ where: { id: String(req.params.id) } })
     if (!existing) { res.status(404).json({ error: "Payout not found" }); return }
@@ -242,7 +242,7 @@ router.post("/:id/cancel", authenticate, requireRole("ADMIN"), async (req: Reque
   }
 })
 
-router.delete("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const existing = await prisma.payout.findUnique({ where: { id: String(req.params.id) } })
     if (!existing) { res.status(404).json({ error: "Payout not found" }); return }

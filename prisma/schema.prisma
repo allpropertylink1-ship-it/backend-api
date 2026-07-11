@@ -121,6 +121,19 @@ model User {
   @@map("users")
 }
 
+model Admin {
+  id                String    @id @default(uuid())
+  email             String    @unique
+  passwordHash      String
+  fullName          String
+  role              String    @default("SUPER_ADMIN")
+  lastLogin         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@map("admins")
+}
+
 model AplAgent {
   id             String    @id @default(uuid())
   fullName       String

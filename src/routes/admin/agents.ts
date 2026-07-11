@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express"
 import bcrypt from "bcryptjs"
 import crypto from "crypto"
 import { prisma } from "../../lib/prisma"
-import { authenticate, requireRole } from "../../middleware/auth"
+import { requireAdmin } from "../../middleware/admin"
 import { sendEmail } from "../../services/email"
 import { config } from "../../config"
 
@@ -19,7 +19,7 @@ function generateAgentCode(fullName: string, count: number): string {
   return `APL-${first3}-${seq}-${mm}/${yy}`
 }
 
-router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/", requireAdmin, async (req: Request, res: Response) => {
   try {
     const search = (req.query.search as string) || ""
     const status = (req.query.status as string) || ""
@@ -50,7 +50,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
   }
 })
 
-router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.post("/", requireAdmin, async (req: Request, res: Response) => {
   try {
     const { fullName, email, phone, commissionRate, commissionType, commissionCap } = req.body
     if (!fullName || !email || !phone) {
@@ -145,7 +145,7 @@ router.post("/", authenticate, requireRole("ADMIN"), async (req: Request, res: R
   }
 })
 
-router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const agent = await prisma.aplAgent.findUnique({
       where: { id: String(req.params.id) },
@@ -196,7 +196,7 @@ router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res:
   }
 })
 
-router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const { fullName, email, phone, commissionRate, commissionType, commissionCap } = req.body
     if (!fullName && !email && !phone && commissionRate === undefined && commissionType === undefined && commissionCap === undefined) {
@@ -221,7 +221,7 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
   }
 })
 
-router.delete("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     await prisma.aplAgent.delete({ where: { id: String(req.params.id) } })
     res.json({ success: true })
@@ -231,7 +231,7 @@ router.delete("/:id", authenticate, requireRole("ADMIN"), async (req: Request, r
   }
 })
 
-router.post("/:id/suspend", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.post("/:id/suspend", requireAdmin, async (req: Request, res: Response) => {
   try {
     const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.params.id) } })
     if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
@@ -247,7 +247,7 @@ router.post("/:id/suspend", authenticate, requireRole("ADMIN"), async (req: Requ
   }
 })
 
-router.post("/:id/reactivate", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.post("/:id/reactivate", requireAdmin, async (req: Request, res: Response) => {
   try {
     const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.params.id) } })
     if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
@@ -263,7 +263,7 @@ router.post("/:id/reactivate", authenticate, requireRole("ADMIN"), async (req: R
   }
 })
 
-router.post("/:id/reset-password", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.post("/:id/reset-password", requireAdmin, async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
 
@@ -316,7 +316,7 @@ router.post("/:id/reset-password", authenticate, requireRole("ADMIN"), async (re
         action: "AGENT_PASSWORD_RESET",
         entityType: "AplAgent",
         entityId: id,
-        userId: req.user!.userId,
+        newData: { adminId: req.adminId, adminEmail: req.adminEmail },
       },
     });
 

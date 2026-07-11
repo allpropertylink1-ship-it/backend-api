@@ -1,10 +1,10 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
-import { authenticate, requireRole } from "../../middleware/auth"
+import { requireAdmin } from "../../middleware/admin"
 
 const router = Router()
 
-router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/", requireAdmin, async (req: Request, res: Response) => {
   try {
     const search = (req.query.search as string) || ""
     const status = (req.query.status as string) || ""
@@ -46,7 +46,7 @@ router.get("/", authenticate, requireRole("ADMIN"), async (req: Request, res: Re
   }
 })
 
-router.get("/stats", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/stats", requireAdmin, async (req: Request, res: Response) => {
   try {
     const [total, pending, paid, paidAgg] = await Promise.all([
       prisma.commission.count(),
@@ -61,7 +61,7 @@ router.get("/stats", authenticate, requireRole("ADMIN"), async (req: Request, re
   }
 })
 
-router.get("/agents/:agentId/commissions", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/agents/:agentId/commissions", requireAdmin, async (req: Request, res: Response) => {
   try {
     const agentId = String(req.params.agentId)
     const commissions = await prisma.commission.findMany({
@@ -79,7 +79,7 @@ router.get("/agents/:agentId/commissions", authenticate, requireRole("ADMIN"), a
   }
 })
 
-router.get("/agents/:agentId/referrals", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/agents/:agentId/referrals", requireAdmin, async (req: Request, res: Response) => {
   try {
     const agentId = String(req.params.agentId)
     const users = await prisma.user.findMany({
@@ -102,7 +102,7 @@ router.get("/agents/:agentId/referrals", authenticate, requireRole("ADMIN"), asy
   }
 })
 
-router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const commission = await prisma.commission.findUnique({
       where: { id: String(req.params.id) },
@@ -120,7 +120,7 @@ router.get("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res:
   }
 })
 
-router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const data: Record<string, unknown> = {}
     if (req.body.amount !== undefined) data.amount = req.body.amount
@@ -149,7 +149,7 @@ router.patch("/:id", authenticate, requireRole("ADMIN"), async (req: Request, re
   }
 })
 
-router.post("/:id/mark-paid", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.post("/:id/mark-paid", requireAdmin, async (req: Request, res: Response) => {
   try {
     const commission = await prisma.commission.update({
       where: { id: String(req.params.id) },
@@ -167,7 +167,7 @@ router.post("/:id/mark-paid", authenticate, requireRole("ADMIN"), async (req: Re
   }
 })
 
-router.post("/:id/mark-unpaid", authenticate, requireRole("ADMIN"), async (req: Request, res: Response) => {
+router.post("/:id/mark-unpaid", requireAdmin, async (req: Request, res: Response) => {
   try {
     const commission = await prisma.commission.update({
       where: { id: String(req.params.id) },
