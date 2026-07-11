@@ -625,8 +625,8 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
         res.status(401).json({ error: "Admin account no longer exists" })
         return
       }
-      const accessToken = signAccessToken({ adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
-      const refreshToken = signRefreshToken({ adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
+      const accessToken = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
+      const refreshToken = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
       setTokenCookies(res, accessToken, refreshToken)
       res.json({ success: true })
       return
@@ -708,8 +708,8 @@ router.get("/me", async (req: Request, res: Response) => {
             if (authMethod === "admin" && adminId) {
               const admin = await prisma.admin.findUnique({ where: { id: adminId } })
               if (admin) {
-                newAccess = signAccessToken({ adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
-                newRefresh = signRefreshToken({ adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
+                newAccess = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
+                newRefresh = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
                 setTokenCookies(res, newAccess, newRefresh)
               }
             } else if (userId) {
@@ -1094,8 +1094,8 @@ router.post("/admin-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
       data: { lastLogin: new Date() },
     })
 
-    const accessToken = signAccessToken({ adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
-    const refreshToken = signRefreshToken({ adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
+    const accessToken = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
+    const refreshToken = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
 
     setTokenCookies(res, accessToken, refreshToken)
     res.json({

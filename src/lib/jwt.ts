@@ -2,7 +2,7 @@ import jwt from "jsonwebtoken"
 import { config } from "../config"
 
 export interface JwtPayload {
-  userId?: string
+  userId: string
   adminId?: string
   aplAgentId?: string
   email: string
