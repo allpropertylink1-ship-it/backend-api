@@ -14,10 +14,10 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
 
     const where: Record<string, unknown> = {}
     if (status) where.status = status
-    if (agentId) where.aplAgentId = agentId
+    if (agentId) where.referralPartnerId = agentId
     if (search) {
       where.OR = [
-        { aplAgent: { fullName: { contains: search, mode: "insensitive" } } },
+        { referralPartner: { fullName: { contains: search, mode: "insensitive" } } },
         { property: { title: { contains: search, mode: "insensitive" } } },
         { user: { firstName: { contains: search, mode: "insensitive" } } },
         { user: { lastName: { contains: search, mode: "insensitive" } } },
@@ -31,7 +31,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
         skip: (page - 1) * limit,
         take: limit,
         include: {
-          aplAgent: { select: { id: true, fullName: true, agentCode: true, commissionRate: true, commissionType: true, commissionCap: true } },
+          referralPartner: { select: { id: true, fullName: true, partnerCode: true, commissionRate: true, commissionType: true, commissionCap: true } },
           property: { select: { id: true, title: true, slug: true, price: true, currency: true } },
           user: { select: { id: true, firstName: true, lastName: true, email: true } },
         },
@@ -65,7 +65,7 @@ router.get("/agents/:agentId/commissions", requireAdmin, async (req: Request, re
   try {
     const agentId = String(req.params.agentId)
     const commissions = await prisma.commission.findMany({
-      where: { aplAgentId: agentId },
+      where: { referralPartnerId: agentId },
       orderBy: { createdAt: "desc" },
       include: {
         property: { select: { id: true, title: true, slug: true, price: true, currency: true, images: true } },
@@ -83,7 +83,7 @@ router.get("/agents/:agentId/referrals", requireAdmin, async (req: Request, res:
   try {
     const agentId = String(req.params.agentId)
     const users = await prisma.user.findMany({
-      where: { aplAgentId: agentId },
+      where: { referralPartnerId: agentId },
       orderBy: { createdAt: "desc" },
       select: {
         id: true, firstName: true, lastName: true, email: true, phone: true,
@@ -107,7 +107,7 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
     const commission = await prisma.commission.findUnique({
       where: { id: String(req.params.id) },
       include: {
-        aplAgent: { select: { id: true, fullName: true, agentCode: true } },
+        referralPartner: { select: { id: true, fullName: true, partnerCode: true } },
         property: { select: { id: true, title: true, slug: true, price: true, currency: true } },
         user: { select: { id: true, firstName: true, lastName: true, email: true } },
       },
@@ -137,7 +137,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
       where: { id: String(req.params.id) },
       data,
       include: {
-        aplAgent: { select: { id: true, fullName: true, agentCode: true } },
+        referralPartner: { select: { id: true, fullName: true, partnerCode: true } },
         property: { select: { id: true, title: true, slug: true, price: true, currency: true } },
         user: { select: { id: true, firstName: true, lastName: true, email: true } },
       },
@@ -155,7 +155,7 @@ router.post("/:id/mark-paid", requireAdmin, async (req: Request, res: Response) 
       where: { id: String(req.params.id) },
       data: { status: "PAID", paidAt: req.body.paidAt ? new Date(req.body.paidAt) : new Date() },
       include: {
-        aplAgent: { select: { id: true, fullName: true, agentCode: true } },
+        referralPartner: { select: { id: true, fullName: true, partnerCode: true } },
         property: { select: { id: true, title: true, slug: true, price: true, currency: true } },
         user: { select: { id: true, firstName: true, lastName: true, email: true } },
       },
@@ -173,7 +173,7 @@ router.post("/:id/mark-unpaid", requireAdmin, async (req: Request, res: Response
       where: { id: String(req.params.id) },
       data: { status: "PENDING", paidAt: null },
       include: {
-        aplAgent: { select: { id: true, fullName: true, agentCode: true } },
+        referralPartner: { select: { id: true, fullName: true, partnerCode: true } },
         property: { select: { id: true, title: true, slug: true, price: true, currency: true } },
         user: { select: { id: true, firstName: true, lastName: true, email: true } },
       },

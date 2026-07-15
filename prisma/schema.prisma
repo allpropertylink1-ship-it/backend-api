@@ -13,11 +13,32 @@ enum Role {
   ADMIN
 }
 
+enum UserType {
+  PROPERTY_OWNER
+  AGENT
+  FUNDI
+  SERVICE_PROVIDER
+}
+
 enum PropertyType {
   APARTMENT
   HOUSE
   LAND
   COMMERCIAL
+}
+
+enum ListingPurpose {
+  FOR_SALE
+  FOR_RENT_LONG_TERM
+  FOR_RENT_SHORT_TERM
+}
+
+enum PricePeriod {
+  TOTAL
+  PER_MONTH
+  PER_NIGHT
+  PER_WEEK
+  PER_SQM
 }
 
 enum PropertyStatus {
@@ -50,6 +71,9 @@ enum NotificationType {
   SYSTEM
   KYC_VERIFIED
   KYC_REJECTED
+  SERVICE_APPROVED
+  SERVICE_REJECTED
+  NEW_REVIEW
 }
 
 model User {
@@ -64,6 +88,9 @@ model User {
   phoneVerified     Boolean   @default(false)
   avatar            String?
   passportPhoto     String?
+
+  userTypes            UserType[]
+  primaryUserType      UserType?
 
   failedLoginAttempts Int      @default(0)
   lockedUntil       DateTime?
@@ -104,19 +131,21 @@ model User {
   updatedAt     DateTime  @updatedAt
   deletedAt     DateTime?
 
-  aplAgent           AplAgent?  @relation(fields: [aplAgentId], references: [id], onDelete: SetNull)
-  aplAgentId         String?
-  referredByAgentCode String?
+  referralPartner           ReferralPartner?  @relation(fields: [referralPartnerId], references: [id], onDelete: SetNull)
+  referralPartnerId         String?
+  referredByPartnerCode     String?
 
   properties         Property[]
-  auditLogs        AuditLog[]
-  accounts         Account[]
-  sessions         Session[]
-  notifications    Notification[]
-  refreshTokens    RefreshToken[]
-  kycDocuments     KycDocument[]
-  pdfFiles         PdfFile[]
-  commissions Commission[]
+  serviceListings    ServiceListing[]
+  reviews            Review[]
+  auditLogs          AuditLog[]
+  accounts           Account[]
+  sessions           Session[]
+  notifications      Notification[]
+  refreshTokens      RefreshToken[]
+  kycDocuments       KycDocument[]
+  pdfFiles           PdfFile[]
+  commissions        Commission[]
 
   @@map("users")
 }
@@ -134,12 +163,12 @@ model Admin {
   @@map("admins")
 }
 
-model AplAgent {
+model ReferralPartner {
   id             String    @id @default(uuid())
   fullName       String
   email          String    @unique
   phone          String
-  agentCode      String    @unique
+  partnerCode    String    @unique
   passwordHash   String?
   passwordChangedAt DateTime?
   mustChangePassword Boolean @default(true)
@@ -156,29 +185,30 @@ model AplAgent {
   commissions Commission[]
   payouts Payout[]
   disputes Dispute[]
+  paymentClaims PaymentClaim[]
 
-  @@map("apl_agents")
+  @@map("referral_partners")
 }
 
 model Commission {
-  id         String    @id @default(uuid())
-  aplAgentId String
-  propertyId String
-  userId     String
-  amount     Decimal   @default(0) @db.Decimal(12, 2)
-  currency   String    @default("KES")
-  status     String    @default("PENDING")
-  paidAt     DateTime?
-  notes      String?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id                String    @id @default(uuid())
+  referralPartnerId String
+  propertyId        String
+  userId            String
+  amount            Decimal   @default(0) @db.Decimal(12, 2)
+  currency          String    @default("KES")
+  status            String    @default("PENDING")
+  paidAt            DateTime?
+  notes             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  aplAgent AplAgent @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
-  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  disputes Dispute[]
+  referralPartner ReferralPartner @relation(fields: [referralPartnerId], references: [id], onDelete: Cascade)
+  property        Property        @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  disputes        Dispute[]
 
-  @@index([aplAgentId])
+  @@index([referralPartnerId])
   @@index([propertyId])
   @@index([userId])
   @@index([status])
@@ -186,23 +216,23 @@ model Commission {
 }
 
 model Payout {
-  id         String    @id @default(uuid())
-  aplAgentId String
-  amount     Decimal   @db.Decimal(12, 2)
-  currency   String    @default("KES")
-  method     String    @default("MPESA")
-  reference  String?
-  status     String    @default("PENDING")
-  notes      String?
-  paidAt     DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id                String    @id @default(uuid())
+  referralPartnerId String
+  amount            Decimal   @db.Decimal(12, 2)
+  currency          String    @default("KES")
+  method            String    @default("MPESA")
+  reference         String?
+  status            String    @default("PENDING")
+  notes             String?
+  paidAt            DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  aplAgent   AplAgent          @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
-  properties PayoutProperty[]
-  disputes   Dispute[]
+  referralPartner ReferralPartner    @relation(fields: [referralPartnerId], references: [id], onDelete: Cascade)
+  properties      PayoutProperty[]
+  disputes        Dispute[]
 
-  @@index([aplAgentId])
+  @@index([referralPartnerId])
   @@index([status])
   @@map("payouts")
 }
@@ -218,26 +248,26 @@ model PayoutProperty {
 }
 
 model Dispute {
-  id           String    @id @default(uuid())
-  aplAgentId   String
-  commissionId String?
-  payoutId     String?
-  title        String
-  description  String
-  amount       Decimal   @default(0) @db.Decimal(12, 2)
-  currency     String    @default("KES")
-  status       String    @default("PENDING")
-  resolution   String?
-  resolvedBy   String?
-  resolvedAt   DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id                String    @id @default(uuid())
+  referralPartnerId String
+  commissionId      String?
+  payoutId          String?
+  title             String
+  description       String
+  amount            Decimal   @default(0) @db.Decimal(12, 2)
+  currency          String    @default("KES")
+  status            String    @default("PENDING")
+  resolution        String?
+  resolvedBy        String?
+  resolvedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
-  aplAgent AplAgent  @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
-  commission Commission? @relation(fields: [commissionId], references: [id], onDelete: SetNull)
-  payout    Payout?      @relation(fields: [payoutId], references: [id], onDelete: SetNull)
+  referralPartner ReferralPartner @relation(fields: [referralPartnerId], references: [id], onDelete: Cascade)
+  commission      Commission?     @relation(fields: [commissionId], references: [id], onDelete: SetNull)
+  payout          Payout?         @relation(fields: [payoutId], references: [id], onDelete: SetNull)
 
-  @@index([aplAgentId])
+  @@index([referralPartnerId])
   @@index([status])
   @@map("disputes")
 }
@@ -307,7 +337,10 @@ model Property {
   description   String
   price         Decimal  @db.Decimal(12, 2)
   currency      String   @default("KES")
+  pricePeriod   PricePeriod @default(TOTAL)
   propertyType  PropertyType
+  listingPurpose ListingPurpose
+  subType       String?
   status        PropertyStatus @default(AVAILABLE)
 
   moderationStatus ModerationStatus @default(DRAFT)
@@ -356,8 +389,77 @@ model Property {
   @@index([city, isPublished, price])
   @@index([moderationStatus])
   @@index([expiresAt])
+  @@index([listingPurpose])
 
   @@map("properties")
+}
+
+model ServiceCategory {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  description String?
+  icon        String?
+  type        String   @default("BOTH")
+  parentId    String?
+  parent      ServiceCategory?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children    ServiceCategory[] @relation("CategoryHierarchy")
+  createdAt   DateTime @default(now())
+
+  serviceListings ServiceListing[]
+
+  @@index([parentId])
+  @@index([slug])
+  @@map("service_categories")
+}
+
+model ServiceListing {
+  id              String      @id @default(uuid())
+  userId          String
+  categoryId      String
+  title           String
+  description     String
+  price           Decimal?    @db.Decimal(12, 2)
+  currency        String      @default("KES")
+  pricePeriod     PricePeriod @default(TOTAL)
+  location        String?
+  city            String?
+  region          String?
+  images          Json?
+  status          String      @default("ACTIVE")
+  moderationStatus ModerationStatus @default(DRAFT)
+  viewCount       Int         @default(0)
+  reviewedAt      DateTime?
+  reviewedBy      String?
+  rejectionReason String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category ServiceCategory @relation(fields: [categoryId], references: [id])
+
+  @@index([userId])
+  @@index([categoryId])
+  @@index([city])
+  @@index([status])
+  @@index([moderationStatus])
+  @@map("service_listings")
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  userId     String
+  targetType String
+  targetId   String
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([targetType, targetId])
+  @@index([userId])
+  @@map("reviews")
 }
 
 model Notification {
@@ -439,16 +541,37 @@ enum OtpType {
 }
 
 model OtpToken {
-  id        String   @id @default(uuid())
-  identifier String  // email or phone number
-  token     String   // 6-digit code
-  type      OtpType
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime @default(now())
+  id         String   @id @default(uuid())
+  identifier String
+  token      String
+  type       OtpType
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime @default(now())
 
   @@index([identifier, type])
   @@map("otp_tokens")
+}
+
+model PaymentClaim {
+  id                String    @id @default(uuid())
+  referralPartnerId String
+  amount            Decimal   @db.Decimal(12, 2)
+  currency          String    @default("KES")
+  periodLabel       String?
+  notes             String?
+  status            String    @default("PENDING")
+  adminNotes        String?
+  reviewedById      String?
+  reviewedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  referralPartner ReferralPartner @relation(fields: [referralPartnerId], references: [id], onDelete: Cascade)
+
+  @@index([referralPartnerId])
+  @@index([status])
+  @@map("payment_claims")
 }
 
 model MagicLinkToken {

@@ -35,7 +35,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
         skip: (page - 1) * limit,
         take: limit,
         include: {
-          aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
+          referralPartner: { select: { id: true, fullName: true, email: true, partnerCode: true } },
           commission: { select: { id: true, amount: true, status: true, property: { select: { title: true } } } },
           payout: { select: { id: true, amount: true, status: true } },
         },
@@ -55,7 +55,7 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
     const dispute = await prisma.dispute.findUnique({
       where: { id: String(req.params.id) },
       include: {
-        aplAgent: { select: { id: true, fullName: true, email: true, phone: true, agentCode: true } },
+        referralPartner: { select: { id: true, fullName: true, email: true, phone: true, partnerCode: true } },
         commission: {
           select: {
             id: true, amount: true, status: true, paidAt: true, createdAt: true,
@@ -93,7 +93,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
       where: { id: String(req.params.id) },
       data,
       include: {
-        aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
+        referralPartner: { select: { id: true, fullName: true, email: true, partnerCode: true } },
       },
     })
 

@@ -12,7 +12,7 @@ import uploadRoutes from "./routes/upload"
 import { uploadthingHandler } from "./routes/uploadthing"
 import contactRoutes from "./routes/contact"
 import userRoutes from "./routes/user"
-import aplAgentRoutes from "./routes/apl-agents"
+import referralPartnerRoutes from "./routes/referral-partners"
 import adminDashboardRoutes from "./routes/admin/dashboard"
 import adminUsersRoutes from "./routes/admin/users"
 import adminPropertiesRoutes from "./routes/admin/properties"
@@ -21,9 +21,12 @@ import adminAgentsRoutes from "./routes/admin/agents"
 import adminAuditRoutes from "./routes/admin/audit"
 import adminSettingsRoutes from "./routes/admin/settings"
 import adminCommissionsRoutes from "./routes/admin/commissions"
-import agentDashboardRoutes from "./routes/agent/dashboard"
+import referralPartnerDashboardRoutes from "./routes/referral-partner/dashboard"
 import adminPayoutsRoutes from "./routes/admin/payouts"
 import adminDisputesRoutes from "./routes/admin/disputes"
+import adminClaimsRoutes from "./routes/admin/claims"
+import adminExportRoutes from "./routes/admin/exports"
+import referralPartnerClaimsRoutes from "./routes/referral-partner/claims"
 
 const app = express()
 
@@ -52,7 +55,7 @@ app.use("/api/notifications", notificationsRoutes)
 app.use("/api/upload", uploadRoutes)
 app.use("/api/contact", contactRoutes)
 app.use("/api/user", userRoutes)
-app.use("/api/apl-agents", aplAgentRoutes)
+app.use("/api/referral-partners", referralPartnerRoutes)
 app.use("/api/admin/dashboard", adminDashboardRoutes)
 app.use("/api/admin/users", adminUsersRoutes)
 app.use("/api/admin/properties", adminPropertiesRoutes)
@@ -62,8 +65,10 @@ app.use("/api/admin/audit", adminAuditRoutes)
 app.use("/api/admin/settings", adminSettingsRoutes)
 app.use("/api/admin/commissions", adminCommissionsRoutes)
 app.use("/api/admin/payouts", adminPayoutsRoutes)
-app.use("/api/agent", agentDashboardRoutes)
-app.use("/api/admin/disputes", adminDisputesRoutes)
+app.use("/api/referral-partner", referralPartnerDashboardRoutes)
+app.use("/api/admin/claims", adminClaimsRoutes)
+app.use("/api/admin/exports", adminExportRoutes)
+app.use("/api/claims", referralPartnerClaimsRoutes)
 
 app.use(errorHandler)
 

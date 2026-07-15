@@ -15,7 +15,7 @@ router.get("/", requireAdmin, async (_req: Request, res: Response) => {
       prisma.property.count({ where: { moderationStatus: "APPROVED", isPublished: true, deletedAt: null } }),
       prisma.property.count({ where: { moderationStatus: "PENDING_REVIEW", deletedAt: null } }),
       prisma.kycDocument.count({ where: { status: "PENDING" } }),
-      prisma.aplAgent.count(),
+      prisma.referralPartner.count(),
       prisma.user.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, firstName: true, lastName: true, email: true, role: true, accountStatus: true, createdAt: true, avatar: true } }),
       prisma.user.findMany({ where: { deletedAt: null, createdAt: { gte: thirtyDaysAgo } }, select: { createdAt: true } }),
       prisma.property.groupBy({ by: ["city"], _count: { city: true }, where: { deletedAt: null }, orderBy: { _count: { city: "desc" } }, take: 10 }),

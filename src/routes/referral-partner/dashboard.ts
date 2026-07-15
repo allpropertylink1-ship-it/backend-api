@@ -6,9 +6,9 @@ import { signAccessToken, signRefreshToken } from "../../lib/jwt"
 
 const router = Router()
 
-function getAgentId(req: Request): { aplAgentId: string; userId?: string } | null {
-  if (req.user!.aplAgentId) {
-    return { aplAgentId: req.user!.aplAgentId, userId: req.user!.userId }
+function getAgentId(req: Request): { referralPartnerId: string; userId?: string } | null {
+  if (req.user!.referralPartnerId) {
+    return { referralPartnerId: req.user!.referralPartnerId, userId: req.user!.userId }
   }
   if (req.user!.userId) {
     return null
@@ -16,14 +16,14 @@ function getAgentId(req: Request): { aplAgentId: string; userId?: string } | nul
   return null
 }
 
-async function resolveAplAgentId(req: Request): Promise<string | null> {
-  if (req.user!.aplAgentId) return req.user!.aplAgentId
+async function resolveReferralPartnerId(req: Request): Promise<string | null> {
+  if (req.user!.referralPartnerId) return req.user!.referralPartnerId
   if (req.user!.userId) {
     const user = await prisma.user.findUnique({
       where: { id: req.user!.userId },
-      select: { aplAgentId: true, isAgent: true },
+      select: { referralPartnerId: true, isAgent: true },
     })
-    if (user?.isAgent && user.aplAgentId) return user.aplAgentId
+    if (user?.isAgent && user.referralPartnerId) return user.referralPartnerId
   }
   return null
 }
@@ -31,12 +31,12 @@ async function resolveAplAgentId(req: Request): Promise<string | null> {
 function requireAgent(fn: (req: Request, res: Response) => Promise<void>) {
   return async (req: Request, res: Response): Promise<void> => {
     try {
-      const aplAgentId = await resolveAplAgentId(req)
-      if (!aplAgentId) {
+      const referralPartnerId = await resolveReferralPartnerId(req)
+      if (!referralPartnerId) {
         res.status(403).json({ error: "Agent access required" })
         return
       }
-      ;(req as any).aplAgentId = aplAgentId
+      ;(req as any).referralPartnerId = referralPartnerId
       await fn(req, res)
     } catch (error) {
       console.error("[AGENT]", "Error:", error instanceof Error ? error.message : error)
@@ -46,22 +46,22 @@ function requireAgent(fn: (req: Request, res: Response) => Promise<void>) {
 }
 
 router.get("/dashboard", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+  const agentId = (req as any).referralPartnerId
 
   const [agent, totalReferrals, totalProperties, pendingCommissions, paidCommissions, totalEarnedAgg, pendingPayoutsAgg, totalPaidOutAgg, recentReferrals, recentCommissions, recentPayouts] = await Promise.all([
-    prisma.aplAgent.findUnique({
+    prisma.referralPartner.findUnique({
       where: { id: agentId },
-      select: { id: true, fullName: true, email: true, phone: true, agentCode: true, commissionRate: true, commissionType: true, createdAt: true },
+      select: { id: true, fullName: true, email: true, phone: true, partnerCode: true, commissionRate: true, commissionType: true, createdAt: true },
     }),
-    prisma.user.count({ where: { aplAgentId: agentId, deletedAt: null } }),
-    prisma.property.count({ where: { agent: { aplAgentId: agentId }, deletedAt: null } }),
-    prisma.commission.count({ where: { aplAgentId: agentId, status: "PENDING" } }),
-    prisma.commission.count({ where: { aplAgentId: agentId, status: "PAID" } }),
-    prisma.commission.aggregate({ where: { aplAgentId: agentId, status: "PAID" }, _sum: { amount: true } }),
-    prisma.payout.count({ where: { aplAgentId: agentId, status: "PENDING" } }),
-    prisma.payout.aggregate({ where: { aplAgentId: agentId, status: "PAID" }, _sum: { amount: true } }),
+    prisma.user.count({ where: { referralPartnerId: agentId, deletedAt: null } }),
+    prisma.property.count({ where: { agent: { referralPartnerId: agentId }, deletedAt: null } }),
+    prisma.commission.count({ where: { referralPartnerId: agentId, status: "PENDING" } }),
+    prisma.commission.count({ where: { referralPartnerId: agentId, status: "PAID" } }),
+    prisma.commission.aggregate({ where: { referralPartnerId: agentId, status: "PAID" }, _sum: { amount: true } }),
+    prisma.payout.count({ where: { referralPartnerId: agentId, status: "PENDING" } }),
+    prisma.payout.aggregate({ where: { referralPartnerId: agentId, status: "PAID" }, _sum: { amount: true } }),
     prisma.user.findMany({
-      where: { aplAgentId: agentId, deletedAt: null },
+      where: { referralPartnerId: agentId, deletedAt: null },
       orderBy: { createdAt: "desc" },
       take: 5,
       select: {
@@ -70,7 +70,7 @@ router.get("/dashboard", authenticate, requireAgent(async (req: Request, res: Re
       },
     }),
     prisma.commission.findMany({
-      where: { aplAgentId: agentId },
+      where: { referralPartnerId: agentId },
       orderBy: { createdAt: "desc" },
       take: 5,
       include: {
@@ -79,7 +79,7 @@ router.get("/dashboard", authenticate, requireAgent(async (req: Request, res: Re
       },
     }),
     prisma.payout.findMany({
-      where: { aplAgentId: agentId },
+      where: { referralPartnerId: agentId },
       orderBy: { createdAt: "desc" },
       take: 5,
     }),
@@ -96,7 +96,7 @@ router.get("/dashboard", authenticate, requireAgent(async (req: Request, res: Re
       fullName: agent.fullName,
       email: agent.email,
       phone: agent.phone,
-      agentCode: agent.agentCode,
+      partnerCode: agent.partnerCode,
       commissionRate: Number(agent.commissionRate),
       commissionType: agent.commissionType,
       createdAt: agent.createdAt,
@@ -138,11 +138,11 @@ router.get("/dashboard", authenticate, requireAgent(async (req: Request, res: Re
 }))
 
 router.get("/commissions", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+  const agentId = (req as any).referralPartnerId
   const page = Math.max(1, parseInt(req.query.page as string) || 1)
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
   const status = (req.query.status as string) || ""
-  const where: Record<string, unknown> = { aplAgentId: agentId }
+  const where: Record<string, unknown> = { referralPartnerId: agentId }
   if (status) where.status = status
 
   const [commissions, total] = await Promise.all([
@@ -163,11 +163,11 @@ router.get("/commissions", authenticate, requireAgent(async (req: Request, res: 
 }))
 
 router.get("/payouts", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+  const agentId = (req as any).referralPartnerId
   const page = Math.max(1, parseInt(req.query.page as string) || 1)
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
   const status = (req.query.status as string) || ""
-  const where: Record<string, unknown> = { aplAgentId: agentId }
+  const where: Record<string, unknown> = { referralPartnerId: agentId }
   if (status) where.status = status
 
   const [payouts, total] = await Promise.all([
@@ -184,11 +184,11 @@ router.get("/payouts", authenticate, requireAgent(async (req: Request, res: Resp
 }))
 
 router.get("/referrals", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+  const agentId = (req as any).referralPartnerId
   const page = Math.max(1, parseInt(req.query.page as string) || 1)
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
   const search = (req.query.search as string) || ""
-  const where: Record<string, unknown> = { aplAgentId: agentId, deletedAt: null }
+  const where: Record<string, unknown> = { referralPartnerId: agentId, deletedAt: null }
   if (search) {
     where.OR = [
       { firstName: { contains: search, mode: "insensitive" } },
@@ -216,11 +216,11 @@ router.get("/referrals", authenticate, requireAgent(async (req: Request, res: Re
 }))
 
 router.get("/referrals/:id", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+  const agentId = (req as any).referralPartnerId
   const referralId = String(req.params.id)
 
   const referral = await prisma.user.findFirst({
-    where: { id: referralId, aplAgentId: agentId, deletedAt: null },
+    where: { id: referralId, referralPartnerId: agentId, deletedAt: null },
     select: {
       id: true, firstName: true, lastName: true, email: true, phone: true,
       category: true, kycStatus: true, accountStatus: true, createdAt: true,
@@ -245,7 +245,7 @@ router.get("/referrals/:id", authenticate, requireAgent(async (req: Request, res
 }))
 
 router.post("/disputes", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+  const agentId = (req as any).referralPartnerId
   const { commissionId, payoutId, title, description, amount } = req.body
 
   if (!title || !description) {
@@ -255,7 +255,7 @@ router.post("/disputes", authenticate, requireAgent(async (req: Request, res: Re
 
   const dispute = await prisma.dispute.create({
     data: {
-      aplAgentId: agentId,
+      referralPartnerId: agentId,
       commissionId: commissionId || null,
       payoutId: payoutId || null,
       title,
@@ -270,11 +270,11 @@ router.post("/disputes", authenticate, requireAgent(async (req: Request, res: Re
 }))
 
 router.get("/disputes", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+  const agentId = (req as any).referralPartnerId
   const page = Math.max(1, parseInt(req.query.page as string) || 1)
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
   const status = (req.query.status as string) || ""
-  const where: Record<string, unknown> = { aplAgentId: agentId }
+  const where: Record<string, unknown> = { referralPartnerId: agentId }
   if (status) where.status = status
 
   const [disputes, total] = await Promise.all([
@@ -291,10 +291,10 @@ router.get("/disputes", authenticate, requireAgent(async (req: Request, res: Res
 }))
 
 router.get("/disputes/:id", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+  const agentId = (req as any).referralPartnerId
 
   const dispute = await prisma.dispute.findFirst({
-    where: { id: String(req.params.id), aplAgentId: agentId },
+    where: { id: String(req.params.id), referralPartnerId: agentId },
   })
 
   if (!dispute) {
@@ -306,7 +306,7 @@ router.get("/disputes/:id", authenticate, requireAgent(async (req: Request, res:
 }))
 
 router.patch("/profile", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+  const agentId = (req as any).referralPartnerId
   const { fullName, phone } = req.body
   const data: Record<string, unknown> = {}
   if (fullName) data.fullName = fullName
@@ -317,17 +317,17 @@ router.patch("/profile", authenticate, requireAgent(async (req: Request, res: Re
     return
   }
 
-  const agent = await prisma.aplAgent.update({
+  const agent = await prisma.referralPartner.update({
     where: { id: agentId },
     data,
-    select: { id: true, fullName: true, email: true, phone: true, agentCode: true },
+    select: { id: true, fullName: true, email: true, phone: true, partnerCode: true },
   })
 
   res.json({ agent })
 }))
 
 router.post("/change-password", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+  const agentId = (req as any).referralPartnerId
   const { currentPassword, newPassword } = req.body
 
   if (!currentPassword || !newPassword) {
@@ -340,7 +340,7 @@ router.post("/change-password", authenticate, requireAgent(async (req: Request, 
     return
   }
 
-  const agent = await prisma.aplAgent.findUnique({ where: { id: agentId } })
+  const agent = await prisma.referralPartner.findUnique({ where: { id: agentId } })
   if (!agent || !agent.passwordHash) {
     res.status(400).json({ error: "Password change not available" })
     return
@@ -353,7 +353,7 @@ router.post("/change-password", authenticate, requireAgent(async (req: Request, 
   }
 
   const passwordHash = await bcrypt.hash(newPassword, 12)
-  await prisma.aplAgent.update({
+  await prisma.referralPartner.update({
     where: { id: agentId },
     data: { passwordHash, passwordChangedAt: new Date(), mustChangePassword: false },
   })
@@ -362,7 +362,7 @@ router.post("/change-password", authenticate, requireAgent(async (req: Request, 
 }))
 
 router.post("/first-password-change", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+  const agentId = (req as any).referralPartnerId
   const { newPassword } = req.body
 
   if (!newPassword) {
@@ -375,14 +375,14 @@ router.post("/first-password-change", authenticate, requireAgent(async (req: Req
     return
   }
 
-  const agent = await prisma.aplAgent.findUnique({ where: { id: agentId } })
+  const agent = await prisma.referralPartner.findUnique({ where: { id: agentId } })
   if (!agent) {
     res.status(404).json({ error: "Agent not found" })
     return
   }
 
   const passwordHash = await bcrypt.hash(newPassword, 12)
-  await prisma.aplAgent.update({
+  await prisma.referralPartner.update({
     where: { id: agentId },
     data: { passwordHash, passwordChangedAt: new Date(), mustChangePassword: false },
   })

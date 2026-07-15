@@ -4,7 +4,7 @@ import { config } from "../config"
 export interface JwtPayload {
   userId: string
   adminId?: string
-  aplAgentId?: string
+  referralPartnerId?: string
   email: string
   role: string
   authMethod: "user" | "agent" | "admin"

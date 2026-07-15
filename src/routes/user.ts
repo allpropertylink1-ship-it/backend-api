@@ -240,16 +240,16 @@ router.post("/kyc", authenticate, async (req: Request, res: Response) => {
       res.status(400).json({ error: "businessPermit must be a string" })
       return
     }
-    if (req.body.aplAgentId) {
-      const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.body.aplAgentId) } })
-      if (!agent) { res.status(400).json({ error: "Invalid APL Representative code" }); return }
+    if (req.body.referralPartnerId) {
+      const agent = await prisma.referralPartner.findUnique({ where: { id: String(req.body.referralPartnerId) } })
+      if (!agent) { res.status(400).json({ error: "Invalid Referral Partner code" }); return }
     }
     const document = await prisma.kycDocument.create({
       data: { userId: req.user!.userId, documentType, documentNumber, frontImage, backImage, businessPermit, bioData: bioData || undefined },
     })
     await prisma.user.update({
       where: { id: req.user!.userId },
-      data: { kycStatus: "PENDING", ...(req.body.aplAgentId ? { aplAgentId: String(req.body.aplAgentId) } : {}) },
+      data: { kycStatus: "PENDING", ...(req.body.referralPartnerId ? { referralPartnerId: String(req.body.referralPartnerId) } : {}) },
     })
     res.status(201).json({ document })
   } catch (error) {
@@ -277,9 +277,9 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
       res.status(400).json({ error: "frontImage must be a valid URL" })
       return
     }
-    if (req.body.aplAgentId) {
-      const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.body.aplAgentId) } })
-      if (!agent) { res.status(400).json({ error: "Invalid APL Representative code" }); return }
+    if (req.body.referralPartnerId) {
+      const agent = await prisma.referralPartner.findUnique({ where: { id: String(req.body.referralPartnerId) } })
+      if (!agent) { res.status(400).json({ error: "Invalid Referral Partner code" }); return }
     }
     const data: Record<string, unknown> = { status: "PENDING", rejectionReason: null, verifiedAt: null, verifiedBy: null }
     if (frontImage) data.frontImage = frontImage
@@ -292,7 +292,7 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
     })
     await prisma.user.update({
       where: { id: req.user!.userId },
-      data: { kycStatus: "PENDING", ...(req.body.aplAgentId ? { aplAgentId: String(req.body.aplAgentId) } : {}) },
+      data: { kycStatus: "PENDING", ...(req.body.referralPartnerId ? { referralPartnerId: String(req.body.referralPartnerId) } : {}) },
     })
     res.json({ document })
   } catch (error) {
@@ -340,13 +340,13 @@ router.delete("/kyc/:id", authenticate, async (req: Request, res: Response) => {
 router.post("/onboarding", authenticate, async (req: Request, res: Response) => {
   try {
     const data: Record<string, unknown> = {}
-    const allowed = ["companyName", "contactPerson", "category", "specialties", "website", "estateSubLocation", "aplAgentId"]
+    const allowed = ["companyName", "contactPerson", "category", "specialties", "website", "estateSubLocation", "referralPartnerId"]
     for (const key of allowed) {
       if (req.body[key] !== undefined) data[key] = req.body[key]
     }
-    if (req.body.aplAgentId) {
-      const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.body.aplAgentId) } })
-      if (!agent) { res.status(400).json({ error: "Invalid APL Representative code" }); return }
+    if (req.body.referralPartnerId) {
+      const agent = await prisma.referralPartner.findUnique({ where: { id: String(req.body.referralPartnerId) } })
+      if (!agent) { res.status(400).json({ error: "Invalid Referral Partner code" }); return }
     }
     data.onboardingComplete = true
 

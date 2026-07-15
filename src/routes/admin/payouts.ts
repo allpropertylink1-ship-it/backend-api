@@ -14,9 +14,9 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
 
     const where: Record<string, unknown> = {}
     if (status) where.status = status
-    if (agentId) where.aplAgentId = agentId
+    if (agentId) where.referralPartnerId = agentId
     if (search) {
-      where.aplAgent = { fullName: { contains: search, mode: "insensitive" } }
+      where.referralPartner = { fullName: { contains: search, mode: "insensitive" } }
     }
 
     const [payouts, total] = await Promise.all([
@@ -26,7 +26,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
         skip: (page - 1) * limit,
         take: limit,
         include: {
-          aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
+          referralPartner: { select: { id: true, fullName: true, email: true, partnerCode: true } },
           properties: {
             include: {
               property: { select: { id: true, title: true, slug: true, price: true, city: true } },
@@ -67,7 +67,7 @@ router.get("/stats", requireAdmin, async (req: Request, res: Response) => {
 router.get("/available-properties/:agentId", requireAdmin, async (req: Request, res: Response) => {
   try {
     const referedUserIds = await prisma.user.findMany({
-      where: { aplAgentId: req.params.agentId as string, deletedAt: null },
+      where: { referralPartnerId: req.params.agentId as string, deletedAt: null },
       select: { id: true },
     })
     const userIds = referedUserIds.map((u) => u.id)
@@ -90,16 +90,16 @@ router.get("/available-properties/:agentId", requireAdmin, async (req: Request, 
 
 router.post("/", requireAdmin, async (req: Request, res: Response) => {
   try {
-    const { aplAgentId, amount, currency, method, reference, notes, propertyIds } = req.body
-    if (!aplAgentId || amount === undefined) {
-      res.status(400).json({ error: "aplAgentId and amount are required" }); return
+    const { referralPartnerId, amount, currency, method, reference, notes, propertyIds } = req.body
+    if (!referralPartnerId || amount === undefined) {
+      res.status(400).json({ error: "referralPartnerId and amount are required" }); return
     }
-    const agent = await prisma.aplAgent.findUnique({ where: { id: aplAgentId } })
-    if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
+    const agent = await prisma.referralPartner.findUnique({ where: { id: referralPartnerId } })
+    if (!agent) { res.status(404).json({ error: "Referral Partner not found" }); return }
 
     const payout = await prisma.payout.create({
       data: {
-        aplAgentId,
+        referralPartnerId,
         amount,
         currency: currency || "KES",
         method: method || "MPESA",
@@ -111,7 +111,7 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
           : undefined,
       },
       include: {
-        aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
+        referralPartner: { select: { id: true, fullName: true, email: true, partnerCode: true } },
         properties: {
           include: {
             property: { select: { id: true, title: true, slug: true, price: true, city: true } },
@@ -133,10 +133,10 @@ router.post("/batch", requireAdmin, async (req: Request, res: Response) => {
       res.status(400).json({ error: "payouts array is required" }); return
     }
     const created = await prisma.$transaction(
-      payouts.map((p: { aplAgentId: string; amount: number; currency?: string; method?: string; reference?: string; notes?: string; propertyIds?: string[] }) =>
+      payouts.map((p: { referralPartnerId: string; amount: number; currency?: string; method?: string; reference?: string; notes?: string; propertyIds?: string[] }) =>
         prisma.payout.create({
           data: {
-            aplAgentId: p.aplAgentId,
+            referralPartnerId: p.referralPartnerId,
             amount: p.amount,
             currency: p.currency || "KES",
             method: p.method || "MPESA",
@@ -148,7 +148,7 @@ router.post("/batch", requireAdmin, async (req: Request, res: Response) => {
               : undefined,
           },
           include: {
-            aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
+            referralPartner: { select: { id: true, fullName: true, email: true, partnerCode: true } },
             properties: {
               include: {
                 property: { select: { id: true, title: true, slug: true, price: true, city: true } },
@@ -181,7 +181,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
       where: { id: String(req.params.id) },
       data,
       include: {
-        aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
+        referralPartner: { select: { id: true, fullName: true, email: true, partnerCode: true } },
         properties: {
           include: {
             property: { select: { id: true, title: true, slug: true, price: true, city: true } },
@@ -202,7 +202,7 @@ router.post("/:id/mark-paid", requireAdmin, async (req: Request, res: Response) 
       where: { id: String(req.params.id) },
       data: { status: "PAID", paidAt: new Date() },
       include: {
-        aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
+        referralPartner: { select: { id: true, fullName: true, email: true, partnerCode: true } },
         properties: {
           include: {
             property: { select: { id: true, title: true, slug: true, price: true, city: true } },
@@ -227,7 +227,7 @@ router.post("/:id/cancel", requireAdmin, async (req: Request, res: Response) => 
       where: { id: String(req.params.id) },
       data: { status: "CANCELLED" },
       include: {
-        aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
+        referralPartner: { select: { id: true, fullName: true, email: true, partnerCode: true } },
         properties: {
           include: {
             property: { select: { id: true, title: true, slug: true, price: true, city: true } },
