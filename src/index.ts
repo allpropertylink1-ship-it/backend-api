@@ -7,6 +7,31 @@ async function main() {
   await prisma.$connect()
   console.log("Connected to PostgreSQL")
 
+  // Rename referral_partners → apl_agents if the old table exists (data migration from rename period)
+  try {
+    await prisma.$executeRawUnsafe(`
+      DO $$ DECLARE
+        old_exists BOOLEAN;
+        new_exists BOOLEAN;
+        new_count INTEGER;
+      BEGIN
+        SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'referral_partners') INTO old_exists;
+        IF NOT old_exists THEN RETURN; END IF;
+
+        SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'apl_agents') INTO new_exists;
+        SELECT COUNT(*) FROM "apl_agents" INTO new_count;
+
+        IF new_exists AND new_count = 0 THEN
+          DROP TABLE "apl_agents" CASCADE;
+          ALTER TABLE "referral_partners" RENAME TO "apl_agents";
+        ELSIF NOT new_exists THEN
+          ALTER TABLE "referral_partners" RENAME TO "apl_agents";
+        END IF;
+      END $$;
+    `)
+    console.log("Migrated referral_partners → apl_agents table")
+  } catch { /* silent — already migrated or table doesn't exist */ }
+
   try {
     if (process.env.REDIS_URL) {
       const redis = getRedis()
