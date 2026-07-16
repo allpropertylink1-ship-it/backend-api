@@ -28,8 +28,8 @@ router.get("/commissions", requireAdmin, async (req: Request, res: Response) => 
     })
 
     const data = commissions.map((c) => toPlain({
-      "Agent Name": c.referralPartner.fullName,
-      "Agent Code": c.referralPartner.partnerCode,
+      "Agent Name": c.referralPartner?.fullName ?? "",
+      "Agent Code": c.referralPartner?.partnerCode ?? "",
       "Property": c.property.title,
       "City": c.property.city,
       "Referred User": `${c.user.firstName} ${c.user.lastName}`,
@@ -83,8 +83,8 @@ router.get("/payouts", requireAdmin, async (req: Request, res: Response) => {
     })
 
     const data = payouts.map((p) => toPlain({
-      "Agent Name": p.referralPartner.fullName,
-      "Agent Code": p.referralPartner.partnerCode,
+      "Agent Name": p.referralPartner?.fullName ?? "",
+      "Agent Code": p.referralPartner?.partnerCode ?? "",
       "Amount": Number(p.amount),
       "Currency": p.currency,
       "Method": p.method,
@@ -132,9 +132,9 @@ router.get("/claims", requireAdmin, async (req: Request, res: Response) => {
     })
 
     const data = claims.map((c) => toPlain({
-      "Agent Name": c.referralPartner.fullName,
-      "Agent Code": c.referralPartner.partnerCode,
-      "Agent Email": c.referralPartner.email,
+      "Agent Name": c.referralPartner?.fullName ?? "",
+      "Agent Code": c.referralPartner?.partnerCode ?? "",
+      "Agent Email": c.referralPartner?.email ?? "",
       "Amount": Number(c.amount),
       "Currency": c.currency,
       "Period": c.periodLabel || "",

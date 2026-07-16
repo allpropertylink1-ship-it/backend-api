@@ -192,7 +192,7 @@ model ReferralPartner {
 
 model Commission {
   id                String    @id @default(uuid())
-  referralPartnerId String
+  referralPartnerId String?
   propertyId        String
   userId            String
   amount            Decimal   @default(0) @db.Decimal(12, 2)
@@ -203,7 +203,7 @@ model Commission {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  referralPartner ReferralPartner @relation(fields: [referralPartnerId], references: [id], onDelete: Cascade)
+  referralPartner ReferralPartner? @relation(fields: [referralPartnerId], references: [id], onDelete: Cascade)
   property        Property        @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   disputes        Dispute[]
@@ -217,7 +217,7 @@ model Commission {
 
 model Payout {
   id                String    @id @default(uuid())
-  referralPartnerId String
+  referralPartnerId String?
   amount            Decimal   @db.Decimal(12, 2)
   currency          String    @default("KES")
   method            String    @default("MPESA")
@@ -228,7 +228,7 @@ model Payout {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  referralPartner ReferralPartner    @relation(fields: [referralPartnerId], references: [id], onDelete: Cascade)
+  referralPartner ReferralPartner? @relation(fields: [referralPartnerId], references: [id], onDelete: Cascade)
   properties      PayoutProperty[]
   disputes        Dispute[]
 
@@ -249,7 +249,7 @@ model PayoutProperty {
 
 model Dispute {
   id                String    @id @default(uuid())
-  referralPartnerId String
+  referralPartnerId String?
   commissionId      String?
   payoutId          String?
   title             String
@@ -263,7 +263,7 @@ model Dispute {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  referralPartner ReferralPartner @relation(fields: [referralPartnerId], references: [id], onDelete: Cascade)
+  referralPartner ReferralPartner? @relation(fields: [referralPartnerId], references: [id], onDelete: Cascade)
   commission      Commission?     @relation(fields: [commissionId], references: [id], onDelete: SetNull)
   payout          Payout?         @relation(fields: [payoutId], references: [id], onDelete: SetNull)
 
@@ -339,7 +339,7 @@ model Property {
   currency      String   @default("KES")
   pricePeriod   PricePeriod @default(TOTAL)
   propertyType  PropertyType
-  listingPurpose ListingPurpose
+  listingPurpose ListingPurpose?
   subType       String?
   status        PropertyStatus @default(AVAILABLE)
 
@@ -555,7 +555,7 @@ model OtpToken {
 
 model PaymentClaim {
   id                String    @id @default(uuid())
-  referralPartnerId String
+  referralPartnerId String?
   amount            Decimal   @db.Decimal(12, 2)
   currency          String    @default("KES")
   periodLabel       String?
@@ -567,7 +567,7 @@ model PaymentClaim {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  referralPartner ReferralPartner @relation(fields: [referralPartnerId], references: [id], onDelete: Cascade)
+  referralPartner ReferralPartner? @relation(fields: [referralPartnerId], references: [id], onDelete: Cascade)
 
   @@index([referralPartnerId])
   @@index([status])
