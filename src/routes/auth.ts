@@ -172,7 +172,7 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
       })
       setTokenCookies(res, accessToken, refreshToken)
       res.json({
-        user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role },
+        user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar, phone: user.phone, kycStatus: user.kycStatus, accountStatus: user.accountStatus, isAgent: user.isAgent, companyName: user.companyName, userTypes: user.userTypes },
       })
       return
     }
@@ -401,7 +401,7 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
 
 router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "register" }), async (req: Request, res: Response) => {
   try {
-    const { email, password, firstName, lastName, phone, referralCode } = req.body
+    const { email, password, firstName, lastName, phone, referralCode, userType } = req.body
     if ((!email && !phone) || !password || !firstName || !lastName) {
       res.status(400).json({ error: "Missing required fields: email or phone, password, firstName, lastName" })
       return
@@ -435,6 +435,12 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
       }
     }
 
+    const VALID_USER_TYPES = ["PROPERTY_OWNER", "AGENT", "FUNDI", "SERVICE_PROVIDER"]
+    if (userType && !VALID_USER_TYPES.includes(userType)) {
+      res.status(400).json({ error: "Invalid user type" })
+      return
+    }
+
     const passwordHash = await bcrypt.hash(password, 12)
     const user = await prisma.user.create({
       data: {
@@ -442,6 +448,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
         ...(phone ? { phone } : {}),
         passwordHash, firstName, lastName,
         accountStatus: "ACTIVE", referredByPartnerCode,
+        ...(userType ? { userTypes: [userType], primaryUserType: userType } : {}),
       },
     })
 
@@ -552,7 +559,7 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
 
     setTokenCookies(res, accessToken, refreshToken)
     res.json({
-      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar },
+      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar, phone: user.phone, kycStatus: user.kycStatus, accountStatus: user.accountStatus, isAgent: user.isAgent, companyName: user.companyName, userTypes: user.userTypes },
     })
   } catch (error) {
     console.error("[AUTH]", "Login error:", error instanceof Error ? error.message : error)
@@ -753,7 +760,7 @@ router.get("/me", async (req: Request, res: Response) => {
       select: {
         id: true, email: true, firstName: true, lastName: true, role: true, avatar: true,
         phone: true, kycStatus: true, accountStatus: true, isAgent: true, referralPartnerId: true,
-        companyName: true, category: true, createdAt: true,
+        companyName: true, category: true, createdAt: true, userTypes: true, primaryUserType: true,
       },
     })
 

@@ -1,8 +1,24 @@
-import { Router, Request, Response } from "express"
+import { Router, Request, Response, NextFunction } from "express"
 import { prisma } from "../lib/prisma"
 import { authenticate } from "../middleware/auth"
 
 const router = Router()
+
+async function requireServiceProvider(req: Request, res: Response, next: NextFunction): Promise<void> {
+  if (!req.user) { res.status(401).json({ error: "Authentication required" }); return }
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.userId },
+      select: { userTypes: true },
+    })
+    const types = user?.userTypes ?? []
+    if (!types.includes("FUNDI" as any) && !types.includes("SERVICE_PROVIDER" as any)) {
+      res.status(403).json({ error: "Only Fundis and Service Providers can manage services" })
+      return
+    }
+    next()
+  } catch { res.status(500).json({ error: "Internal server error" }) }
+}
 
 router.get("/categories", async (_req: Request, res: Response) => {
   try {
@@ -163,7 +179,7 @@ router.get("/:id", async (req: Request, res: Response) => {
   }
 })
 
-router.post("/create", authenticate, async (req: Request, res: Response) => {
+router.post("/create", authenticate, requireServiceProvider, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.userId
     const { categoryId, title, description, price, currency, pricePeriod, location, city, region, images } = req.body
@@ -197,7 +213,7 @@ router.post("/create", authenticate, async (req: Request, res: Response) => {
   }
 })
 
-router.patch("/:id", authenticate, async (req: Request, res: Response) => {
+router.patch("/:id", authenticate, requireServiceProvider, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.userId
     const serviceId = String(req.params.id)
@@ -242,7 +258,7 @@ router.patch("/:id", authenticate, async (req: Request, res: Response) => {
   }
 })
 
-router.delete("/:id", authenticate, async (req: Request, res: Response) => {
+router.delete("/:id", authenticate, requireServiceProvider, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.userId
     const serviceId = String(req.params.id)
