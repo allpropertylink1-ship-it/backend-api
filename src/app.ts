@@ -26,6 +26,7 @@ import adminPayoutsRoutes from "./routes/admin/payouts"
 import adminDisputesRoutes from "./routes/admin/disputes"
 import adminClaimsRoutes from "./routes/admin/claims"
 import adminExportRoutes from "./routes/admin/exports"
+import adminMigrateRoutes from "./routes/admin/migrate"
 import aplAgentClaimsRoutes from "./routes/agent/claims"
 import servicesRoutes from "./routes/services"
 import reviewsRoutes from "./routes/reviews"
@@ -75,6 +76,7 @@ app.use("/api/claims", aplAgentClaimsRoutes)
 app.use("/api/services", servicesRoutes)
 app.use("/api/reviews", reviewsRoutes)
 app.use("/api/admin/services", adminServicesRoutes)
+app.use("/api/admin/migrate", adminMigrateRoutes)
 
 app.use(errorHandler)
 
