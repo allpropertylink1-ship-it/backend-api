@@ -1,0 +1,143 @@
+import { Router, Request, Response } from "express"
+import { prisma } from "../../lib/prisma"
+import { requireAdmin } from "../../middleware/admin"
+
+const router = Router()
+
+router.get("/stats", requireAdmin, async (_req: Request, res: Response) => {
+  try {
+    const [draft, pendingReview, approved, rejected] = await Promise.all([
+      prisma.serviceListing.count({ where: { moderationStatus: "DRAFT" } }),
+      prisma.serviceListing.count({ where: { moderationStatus: "PENDING_REVIEW" } }),
+      prisma.serviceListing.count({ where: { moderationStatus: "APPROVED" } }),
+      prisma.serviceListing.count({ where: { moderationStatus: "REJECTED" } }),
+    ])
+
+    res.json({
+      draft,
+      pendingReview,
+      approved,
+      rejected,
+      total: draft + pendingReview + approved + rejected,
+    })
+  } catch (error) {
+    console.error("[ADMIN/SERVICES]", "Stats error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.get("/", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const search = (req.query.search as string) || ""
+    const status = (req.query.status as string) || ""
+    const moderationStatus = (req.query.moderationStatus as string) || ""
+    const category = (req.query.category as string) || ""
+    const city = (req.query.city as string) || ""
+    const page = Math.max(1, parseInt(req.query.page as string) || 1)
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
+
+    const where: Record<string, unknown> = {}
+    const queryStatus = moderationStatus || status
+    if (queryStatus) where.moderationStatus = queryStatus
+    if (category) where.categoryId = category
+    if (city) where.city = city
+    if (search) {
+      where.OR = [
+        { title: { contains: search, mode: "insensitive" } },
+        { description: { contains: search, mode: "insensitive" } },
+      ]
+    }
+
+    const [services, total] = await Promise.all([
+      prisma.serviceListing.findMany({
+        where: where as any,
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          price: true,
+          currency: true,
+          pricePeriod: true,
+          location: true,
+          city: true,
+          region: true,
+          images: true,
+          status: true,
+          moderationStatus: true,
+          viewCount: true,
+          reviewedAt: true,
+          reviewedBy: true,
+          rejectionReason: true,
+          createdAt: true,
+          updatedAt: true,
+          user: {
+            select: {
+              firstName: true,
+              lastName: true,
+              email: true,
+              companyName: true,
+            },
+          },
+          category: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+            },
+          },
+        },
+      }),
+      prisma.serviceListing.count({ where: where as any }),
+    ])
+
+    res.json({
+      services,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    })
+  } catch (error) {
+    console.error("[ADMIN/SERVICES]", "Admin services list error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.patch("/:id/moderate", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const service = await prisma.serviceListing.findUnique({ where: { id: String(req.params.id) } })
+    if (!service) {
+      res.status(404).json({ error: "Service listing not found" })
+      return
+    }
+
+    const { moderationStatus, rejectionReason } = req.body
+    if (!moderationStatus || !["APPROVED", "REJECTED", "PENDING_REVIEW", "DRAFT"].includes(moderationStatus)) {
+      res.status(400).json({ error: "Valid moderationStatus is required (APPROVED, REJECTED, PENDING_REVIEW, DRAFT)" })
+      return
+    }
+
+    await prisma.serviceListing.update({
+      where: { id: String(req.params.id) },
+      data: {
+        moderationStatus,
+        reviewedAt: new Date(),
+        reviewedBy: req.adminEmail,
+        ...(moderationStatus === "REJECTED" && rejectionReason ? { rejectionReason } : {}),
+        ...(moderationStatus === "APPROVED" ? { status: "ACTIVE" } : {}),
+      },
+    })
+
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[ADMIN/SERVICES]", "Moderate error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+export default router

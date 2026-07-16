@@ -27,6 +27,9 @@ import adminDisputesRoutes from "./routes/admin/disputes"
 import adminClaimsRoutes from "./routes/admin/claims"
 import adminExportRoutes from "./routes/admin/exports"
 import referralPartnerClaimsRoutes from "./routes/referral-partner/claims"
+import servicesRoutes from "./routes/services"
+import reviewsRoutes from "./routes/reviews"
+import adminServicesRoutes from "./routes/admin/services"
 
 const app = express()
 
@@ -69,6 +72,9 @@ app.use("/api/referral-partner", referralPartnerDashboardRoutes)
 app.use("/api/admin/claims", adminClaimsRoutes)
 app.use("/api/admin/exports", adminExportRoutes)
 app.use("/api/claims", referralPartnerClaimsRoutes)
+app.use("/api/services", servicesRoutes)
+app.use("/api/reviews", reviewsRoutes)
+app.use("/api/admin/services", adminServicesRoutes)
 
 app.use(errorHandler)
 
