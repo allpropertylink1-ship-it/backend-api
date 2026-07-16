@@ -52,7 +52,6 @@ router.get("/", requireAdmin, async (_req: Request, res: Response) => {
       FROM information_schema.tables t
       WHERE table_schema = 'public' 
         AND table_type = 'BASE TABLE'
-        AND (table_name LIKE '%apl%' OR table_name LIKE '%referral%')
       ORDER BY table_name
     `) as any[]
     res.json({
