@@ -14,7 +14,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
     const where: Record<string, unknown> = {}
     if (status) where.status = status
     if (search) {
-      where.referralPartner = { fullName: { contains: search, mode: "insensitive" } }
+      where.aplAgent = { fullName: { contains: search, mode: "insensitive" } }
     }
 
     const [claims, total] = await Promise.all([
@@ -24,7 +24,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
         skip: (page - 1) * limit,
         take: limit,
         include: {
-          referralPartner: { select: { id: true, fullName: true, email: true, partnerCode: true } },
+          aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
         },
       }),
       prisma.paymentClaim.count({ where: where as any }),
@@ -57,7 +57,7 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
     const claim = await prisma.paymentClaim.findUnique({
       where: { id: String(req.params.id) },
       include: {
-        referralPartner: { select: { id: true, fullName: true, email: true, partnerCode: true, phone: true } },
+        aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true, phone: true } },
       },
     })
     if (!claim) { res.status(404).json({ error: "Claim not found" }); return }
@@ -90,7 +90,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
         reviewedAt: new Date(),
       },
       include: {
-        referralPartner: { select: { id: true, fullName: true, email: true, partnerCode: true } },
+        aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
       },
     })
 

@@ -16,7 +16,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
     const [documents, total] = await Promise.all([
       prisma.kycDocument.findMany({
         where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
-        select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, bioData: true, rejectionReason: true, adminNotes: true, verifiedAt: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, referralPartnerId: true } } },
+        select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, bioData: true, rejectionReason: true, adminNotes: true, verifiedAt: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, aplAgentId: true } } },
       }),
       prisma.kycDocument.count({ where: where as any }),
     ])
@@ -33,7 +33,7 @@ router.get("/user/:userId", requireAdmin, async (req: Request, res: Response) =>
     const documents = await prisma.kycDocument.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
-      include: { user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, kycStatus: true, referralPartnerId: true } } },
+      include: { user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, kycStatus: true, aplAgentId: true } } },
     })
     res.json({ documents, total: documents.length })
   } catch (error) {
@@ -47,7 +47,7 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
     const id = String(req.params.id)
     const document = await prisma.kycDocument.findUnique({
       where: { id },
-      include: { user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, kycStatus: true, referralPartnerId: true } } },
+      include: { user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, kycStatus: true, aplAgentId: true } } },
     })
     if (!document) {
       res.status(404).json({ error: "KYC document not found" })

@@ -15,21 +15,21 @@ router.get("/commissions", requireAdmin, async (req: Request, res: Response) => 
     const agentId = (req.query.agentId as string) || ""
     const where: Record<string, unknown> = {}
     if (status) where.status = status
-    if (agentId) where.referralPartnerId = agentId
+    if (agentId) where.aplAgentId = agentId
 
     const commissions = await prisma.commission.findMany({
       where: where as any,
       orderBy: { createdAt: "desc" },
       include: {
-        referralPartner: { select: { fullName: true, partnerCode: true } },
+        aplAgent: { select: { fullName: true, agentCode: true } },
         property: { select: { title: true, city: true } },
         user: { select: { firstName: true, lastName: true, email: true } },
       },
     })
 
     const data = commissions.map((c) => toPlain({
-      "Agent Name": c.referralPartner?.fullName ?? "",
-      "Agent Code": c.referralPartner?.partnerCode ?? "",
+      "Agent Name": c.aplAgent?.fullName ?? "",
+      "Agent Code": c.aplAgent?.agentCode ?? "",
       "Property": c.property.title,
       "City": c.property.city,
       "Referred User": `${c.user.firstName} ${c.user.lastName}`,
@@ -72,19 +72,19 @@ router.get("/payouts", requireAdmin, async (req: Request, res: Response) => {
     const agentId = (req.query.agentId as string) || ""
     const where: Record<string, unknown> = {}
     if (status) where.status = status
-    if (agentId) where.referralPartnerId = agentId
+    if (agentId) where.aplAgentId = agentId
 
     const payouts = await prisma.payout.findMany({
       where: where as any,
       orderBy: { createdAt: "desc" },
       include: {
-        referralPartner: { select: { fullName: true, partnerCode: true } },
+        aplAgent: { select: { fullName: true, agentCode: true } },
       },
     })
 
     const data = payouts.map((p) => toPlain({
-      "Agent Name": p.referralPartner?.fullName ?? "",
-      "Agent Code": p.referralPartner?.partnerCode ?? "",
+      "Agent Name": p.aplAgent?.fullName ?? "",
+      "Agent Code": p.aplAgent?.agentCode ?? "",
       "Amount": Number(p.amount),
       "Currency": p.currency,
       "Method": p.method,
@@ -127,14 +127,14 @@ router.get("/claims", requireAdmin, async (req: Request, res: Response) => {
       where: where as any,
       orderBy: { createdAt: "desc" },
       include: {
-        referralPartner: { select: { fullName: true, partnerCode: true, email: true } },
+        aplAgent: { select: { fullName: true, agentCode: true, email: true } },
       },
     })
 
     const data = claims.map((c) => toPlain({
-      "Agent Name": c.referralPartner?.fullName ?? "",
-      "Agent Code": c.referralPartner?.partnerCode ?? "",
-      "Agent Email": c.referralPartner?.email ?? "",
+      "Agent Name": c.aplAgent?.fullName ?? "",
+      "Agent Code": c.aplAgent?.agentCode ?? "",
+      "Agent Email": c.aplAgent?.email ?? "",
       "Amount": Number(c.amount),
       "Currency": c.currency,
       "Period": c.periodLabel || "",

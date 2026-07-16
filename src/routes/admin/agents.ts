@@ -30,22 +30,22 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
       where.OR = [
         { fullName: { contains: search, mode: "insensitive" } },
         { email: { contains: search, mode: "insensitive" } },
-        { partnerCode: { contains: search, mode: "insensitive" } },
+        { agentCode: { contains: search, mode: "insensitive" } },
       ]
     }
     if (status) {
       where.status = status
     }
     const [agents, total] = await Promise.all([
-      prisma.referralPartner.findMany({
+      prisma.aplAgent.findMany({
         where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
         include: { _count: { select: { users: true } } },
       }),
-      prisma.referralPartner.count({ where: where as any }),
+      prisma.aplAgent.count({ where: where as any }),
     ])
     res.json({ agents, total, page, totalPages: Math.ceil(total / limit) })
   } catch (error) {
-    console.error("[ADMIN/REFERRAL-PARTNERS]", "List error:", error instanceof Error ? error.message : error)
+    console.error("[ADMIN/APL-AGENTS]", "List error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -56,17 +56,17 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
     if (!fullName || !email || !phone) {
       res.status(400).json({ error: "fullName, email, and phone are required" }); return
     }
-    const existing = await prisma.referralPartner.findUnique({ where: { email } })
+    const existing = await prisma.aplAgent.findUnique({ where: { email } })
     if (existing) {
-      res.status(409).json({ error: "An Referral Partner with this email already exists" }); return
+      res.status(409).json({ error: "An APL Representative with this email already exists" }); return
     }
     const existingUser = await prisma.user.findUnique({ where: { email } })
-    if (existingUser && existingUser.referralPartnerId) {
-      res.status(409).json({ error: "This email is already linked to an Referral Partner" }); return
+    if (existingUser && existingUser.aplAgentId) {
+      res.status(409).json({ error: "This email is already linked to an APL Representative" }); return
     }
 
-    const count = await prisma.referralPartner.count()
-    const partnerCode = generateAgentCode(fullName, count)
+    const count = await prisma.aplAgent.count()
+    const agentCode = generateAgentCode(fullName, count)
     const nameParts = fullName.trim().split(/\s+/)
     const firstName = nameParts[0] || fullName
     const lastName = nameParts.slice(1).join(" ") || "."
@@ -75,9 +75,9 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
     const hashedToken = crypto.createHash("sha256").update(activationToken).digest("hex")
 
     const result = await prisma.$transaction(async (tx) => {
-      const agent = await tx.referralPartner.create({
+      const agent = await tx.aplAgent.create({
         data: {
-          fullName, email, phone, partnerCode,
+          fullName, email, phone, agentCode,
           passwordChangedAt: new Date(),
           commissionRate: commissionRate !== undefined ? commissionRate : 0,
           commissionType: commissionType || "PERCENTAGE",
@@ -93,13 +93,13 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
       if (existingUser) {
         await tx.user.update({
           where: { id: existingUser.id },
-          data: { isAgent: true, referralPartnerId: agent.id, accountStatus: "ACTIVE" },
+          data: { isAgent: true, aplAgentId: agent.id, accountStatus: "ACTIVE" },
         })
       } else {
         await tx.user.create({
           data: {
             email, firstName, lastName,
-            phone, role: "AGENT", isAgent: true, referralPartnerId: agent.id,
+            phone, role: "AGENT", isAgent: true, aplAgentId: agent.id,
             accountStatus: "ACTIVE",
           },
         })
@@ -112,13 +112,13 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
     try {
       const delivered = await sendEmail(
         email,
-        "Activate Your Referral Partner Account - All Property Link",
+        "Activate Your APL Representative Account - All Property Link",
         `
           <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
             <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Welcome to All Property Link</h2>
-            <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Your Referral Partner account has been created.</p>
+            <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Your APL Representative account has been created.</p>
             <p style="margin:0 0 4px;font-size:14px;color:#2D2A25"><strong>Your Agent Code:</strong></p>
-            <div style="background:#f3f4f6;padding:12px 16px;border-radius:8px;font-size:18px;font-weight:bold;text-align:center;letter-spacing:2px;font-family:monospace;margin-bottom:20px">${partnerCode}</div>
+            <div style="background:#f3f4f6;padding:12px 16px;border-radius:8px;font-size:18px;font-weight:bold;text-align:center;letter-spacing:2px;font-family:monospace;margin-bottom:20px">${agentCode}</div>
             <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to set your password and activate your account.</p>
             <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
               <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
@@ -131,23 +131,23 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
       )
       if (!delivered) {
         emailStatus = "failed"
-        console.error("[ADMIN/REFERRAL-PARTNERS]", `Welcome email delivery failed for ${email}`)
+        console.error("[ADMIN/APL-AGENTS]", `Welcome email delivery failed for ${email}`)
       }
     } catch (err) {
       emailStatus = "failed"
-      console.error("[ADMIN/REFERRAL-PARTNERS]", `Welcome email threw for ${email}:`, err instanceof Error ? err.message : err)
+      console.error("[ADMIN/APL-AGENTS]", `Welcome email threw for ${email}:`, err instanceof Error ? err.message : err)
     }
 
-    res.status(201).json({ agent: result, credentials: { email, partnerCode }, emailStatus })
+    res.status(201).json({ agent: result, credentials: { email, agentCode }, emailStatus })
   } catch (error) {
-    console.error("[ADMIN/REFERRAL-PARTNERS]", "Create error:", error instanceof Error ? error.message : error)
+    console.error("[ADMIN/APL-AGENTS]", "Create error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
 
 router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
-    const agent = await prisma.referralPartner.findUnique({
+    const agent = await prisma.aplAgent.findUnique({
       where: { id: String(req.params.id) },
       include: {
         _count: { select: { users: true } },
@@ -157,21 +157,21 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
         },
       },
     })
-    if (!agent) { res.status(404).json({ error: "Referral Partner not found" }); return }
+    if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
 
     const [commissionCounts, commissionAgg, payoutsData] = await Promise.all([
       prisma.commission.groupBy({
         by: ["status"],
-        where: { referralPartnerId: agent.id },
+        where: { aplAgentId: agent.id },
         _count: true,
         _sum: { amount: true },
       }),
       prisma.commission.aggregate({
-        where: { referralPartnerId: agent.id, status: "PAID" },
+        where: { aplAgentId: agent.id, status: "PAID" },
         _sum: { amount: true },
       }),
       prisma.payout.findMany({
-        where: { referralPartnerId: agent.id },
+        where: { aplAgentId: agent.id },
         select: { amount: true, status: true },
       }),
     ])
@@ -191,7 +191,7 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
       _payoutCounts: { pending: payoutPendingCount, paid: payoutPaidCount, totalPaidAmount: totalPayoutPaidAmount },
     } })
   } catch (error) {
-    console.error("[ADMIN/REFERRAL-PARTNERS]", "Get error:", error instanceof Error ? error.message : error)
+    console.error("[ADMIN/APL-AGENTS]", "Get error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -209,56 +209,56 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
     if (commissionRate !== undefined) data.commissionRate = commissionRate
     if (commissionType) data.commissionType = commissionType
     if (commissionCap !== undefined) data.commissionCap = commissionCap
-    const agent = await prisma.referralPartner.update({
+    const agent = await prisma.aplAgent.update({
       where: { id: String(req.params.id) },
       data,
       include: { _count: { select: { users: true } } },
     })
     res.json({ agent })
   } catch (error) {
-    console.error("[ADMIN/REFERRAL-PARTNERS]", "Update error:", error instanceof Error ? error.message : error)
+    console.error("[ADMIN/APL-AGENTS]", "Update error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
 
 router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
-    await prisma.referralPartner.delete({ where: { id: String(req.params.id) } })
+    await prisma.aplAgent.delete({ where: { id: String(req.params.id) } })
     res.json({ success: true })
   } catch (error) {
-    console.error("[ADMIN/REFERRAL-PARTNERS]", "Delete error:", error instanceof Error ? error.message : error)
+    console.error("[ADMIN/APL-AGENTS]", "Delete error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
 
 router.post("/:id/suspend", requireAdmin, async (req: Request, res: Response) => {
   try {
-    const agent = await prisma.referralPartner.findUnique({ where: { id: String(req.params.id) } })
-    if (!agent) { res.status(404).json({ error: "Referral Partner not found" }); return }
-    const updated = await prisma.referralPartner.update({
+    const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.params.id) } })
+    if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
+    const updated = await prisma.aplAgent.update({
       where: { id: agent.id },
       data: { status: "SUSPENDED", suspendedAt: new Date(), suspendedReason: req.body.suspendedReason || null },
       include: { _count: { select: { users: true } } },
     })
     res.json({ agent: updated })
   } catch (error) {
-    console.error("[ADMIN/REFERRAL-PARTNERS]", "Suspend error:", error instanceof Error ? error.message : error)
+    console.error("[ADMIN/APL-AGENTS]", "Suspend error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
 
 router.post("/:id/reactivate", requireAdmin, async (req: Request, res: Response) => {
   try {
-    const agent = await prisma.referralPartner.findUnique({ where: { id: String(req.params.id) } })
-    if (!agent) { res.status(404).json({ error: "Referral Partner not found" }); return }
-    const updated = await prisma.referralPartner.update({
+    const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.params.id) } })
+    if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
+    const updated = await prisma.aplAgent.update({
       where: { id: agent.id },
       data: { status: "ACTIVE", suspendedAt: null, suspendedReason: null },
       include: { _count: { select: { users: true } } },
     })
     res.json({ agent: updated })
   } catch (error) {
-    console.error("[ADMIN/REFERRAL-PARTNERS]", "Reactivate error:", error instanceof Error ? error.message : error)
+    console.error("[ADMIN/APL-AGENTS]", "Reactivate error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -267,7 +267,7 @@ router.post("/:id/reset-password", requireAdmin, async (req: Request, res: Respo
   try {
     const id = String(req.params.id);
 
-    const agent = await prisma.referralPartner.findUnique({ where: { id } });
+    const agent = await prisma.aplAgent.findUnique({ where: { id } });
     if (!agent) {
       res.status(404).json({ error: "Agent not found" });
       return;
@@ -278,12 +278,12 @@ router.post("/:id/reset-password", requireAdmin, async (req: Request, res: Respo
     const tempPassword = crypto.randomBytes(4).toString("hex").toUpperCase();
     const hashed = await bcrypt.hash(tempPassword, 12);
 
-    await prisma.referralPartner.update({
+    await prisma.aplAgent.update({
       where: { id },
       data: { passwordHash: hashed, passwordChangedAt: new Date(), mustChangePassword: true },
     });
 
-    const user = await prisma.user.findFirst({ where: { referralPartnerId: id } });
+    const user = await prisma.user.findFirst({ where: { aplAgentId: id } });
     if (user) {
       const userHash = await bcrypt.hash(tempPassword, 12);
       await prisma.user.update({
@@ -295,11 +295,11 @@ router.post("/:id/reset-password", requireAdmin, async (req: Request, res: Respo
     try {
       await sendEmail(
         targetEmail,
-        "Referral Partner - Password Reset",
+        "APL Representative - Password Reset",
         `
           <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
-            <h2>Referral Partner Password Reset</h2>
-            <p>Your Referral Partner account password has been reset by an administrator.</p>
+            <h2>APL Representative Password Reset</h2>
+            <p>Your APL Representative account password has been reset by an administrator.</p>
             <p>Your temporary password is:</p>
             <div style="background:#f3f4f6;padding:12px 16px;border-radius:8px;font-size:18px;font-weight:bold;text-align:center;letter-spacing:2px;font-family:monospace">${tempPassword}</div>
             <p style="margin-top:16px">Please log in and change your password immediately.</p>
@@ -313,8 +313,8 @@ router.post("/:id/reset-password", requireAdmin, async (req: Request, res: Respo
 
     await prisma.auditLog.create({
       data: {
-        action: "PARTNER_PASSWORD_RESET",
-        entityType: "ReferralPartner",
+        action: "AGENT_PASSWORD_RESET",
+        entityType: "AplAgent",
         entityId: id,
         newData: { adminId: req.adminId, adminEmail: req.adminEmail },
       },

@@ -427,11 +427,11 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
       }
     }
 
-    let referredByPartnerCode: string | undefined
+    let referredByAgentCode: string | undefined
     if (referralCode) {
-      const agent = await prisma.referralPartner.findUnique({ where: { partnerCode: referralCode } })
+      const agent = await prisma.aplAgent.findUnique({ where: { agentCode: referralCode } })
       if (agent) {
-        referredByPartnerCode = agent.partnerCode
+        referredByAgentCode = agent.agentCode
       }
     }
 
@@ -447,7 +447,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
         ...(email ? { email } : {}),
         ...(phone ? { phone } : {}),
         passwordHash, firstName, lastName,
-        accountStatus: "ACTIVE", referredByPartnerCode,
+        accountStatus: "ACTIVE", referredByAgentCode,
         ...(userType ? { userTypes: [userType], primaryUserType: userType } : {}),
       },
     })
@@ -690,7 +690,7 @@ router.get("/me", async (req: Request, res: Response) => {
     let userId: string | null = null
     let adminId: string | null = null
     let authMethod: "user" | "agent" | "admin" = "user"
-    let tokenReferralPartnerId: string | null = null
+    let tokenAplAgentId: string | null = null
 
     const accessToken = req.cookies?.access_token
     if (accessToken) {
@@ -699,7 +699,7 @@ router.get("/me", async (req: Request, res: Response) => {
         userId = payload.userId || null
         adminId = payload.adminId || null
         authMethod = payload.authMethod
-        tokenReferralPartnerId = payload.referralPartnerId || null
+        tokenAplAgentId = payload.aplAgentId || null
       } catch {
         const refreshTokenValue = req.cookies?.refresh_token
         if (refreshTokenValue) {
@@ -708,7 +708,7 @@ router.get("/me", async (req: Request, res: Response) => {
             userId = payload.userId || null
             adminId = payload.adminId || null
             authMethod = payload.authMethod
-            tokenReferralPartnerId = payload.referralPartnerId || null
+            tokenAplAgentId = payload.aplAgentId || null
 
             let newAccess: string
             let newRefresh: string
@@ -759,23 +759,23 @@ router.get("/me", async (req: Request, res: Response) => {
       where: { id: userId },
       select: {
         id: true, email: true, firstName: true, lastName: true, role: true, avatar: true,
-        phone: true, kycStatus: true, accountStatus: true, isAgent: true, referralPartnerId: true,
+        phone: true, kycStatus: true, accountStatus: true, isAgent: true, aplAgentId: true,
         companyName: true, category: true, createdAt: true, userTypes: true, primaryUserType: true,
       },
     })
 
     let agentInfo: Record<string, unknown> = {}
-    if (user?.referralPartnerId) {
-      const agent = await prisma.referralPartner.findUnique({
-        where: { id: user.referralPartnerId },
-        select: { partnerCode: true, fullName: true, mustChangePassword: true },
+    if (user?.aplAgentId) {
+      const agent = await prisma.aplAgent.findUnique({
+        where: { id: user.aplAgentId },
+        select: { agentCode: true, fullName: true, mustChangePassword: true },
       })
       if (agent) {
-        agentInfo = { partnerCode: agent.partnerCode, fullName: agent.fullName, mustChangePassword: agent.mustChangePassword }
+        agentInfo = { agentCode: agent.agentCode, fullName: agent.fullName, mustChangePassword: agent.mustChangePassword }
       }
     }
 
-    res.json({ user: user ? { ...user, ...agentInfo, authMethod, referralPartnerId: tokenReferralPartnerId || user.referralPartnerId } : null })
+    res.json({ user: user ? { ...user, ...agentInfo, authMethod, aplAgentId: tokenAplAgentId || user.aplAgentId } : null })
   } catch (error) {
     console.error("[AUTH]", "Me error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -855,17 +855,17 @@ router.post("/reset-password", rateLimitMiddleware({ max: 3, windowMs: 300000, n
   }
 })
 
-router.post("/partner-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "agent-login" }), async (req: Request, res: Response) => {
+router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "agent-login" }), async (req: Request, res: Response) => {
   try {
-    const { partnerCode, password } = req.body
-    if (!partnerCode || !password) {
-      res.status(400).json({ error: "Partner code and password required" })
+    const { agentCode, password } = req.body
+    if (!agentCode || !password) {
+      res.status(400).json({ error: "Agent code and password required" })
       return
     }
 
-    const agent = await prisma.referralPartner.findUnique({ where: { partnerCode } })
+    const agent = await prisma.aplAgent.findUnique({ where: { agentCode } })
     if (!agent) {
-      res.status(401).json({ error: "Invalid partner code or password" })
+      res.status(401).json({ error: "Invalid agent code or password" })
       return
     }
     if (!agent.passwordHash) {
@@ -883,11 +883,11 @@ router.post("/partner-login", rateLimitMiddleware({ max: 5, windowMs: 60000, nam
 
     const valid = await bcrypt.compare(password, agent.passwordHash)
     if (!valid) {
-      res.status(401).json({ error: "Invalid partner code or password" })
+      res.status(401).json({ error: "Invalid agent code or password" })
       return
     }
 
-    let linkedUser = await prisma.user.findFirst({ where: { referralPartnerId: agent.id }, select: { id: true } })
+    let linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agent.id }, select: { id: true } })
     if (!linkedUser) {
       const nameParts = agent.fullName.trim().split(/\s+/)
       linkedUser = await prisma.user.create({
@@ -898,7 +898,7 @@ router.post("/partner-login", rateLimitMiddleware({ max: 5, windowMs: 60000, nam
           phone: agent.phone,
           role: "AGENT",
           isAgent: true,
-          referralPartnerId: agent.id,
+          aplAgentId: agent.id,
           accountStatus: "ACTIVE",
         },
         select: { id: true },
@@ -907,14 +907,14 @@ router.post("/partner-login", rateLimitMiddleware({ max: 5, windowMs: 60000, nam
 
     const accessToken = signAccessToken({
       userId: linkedUser.id,
-      referralPartnerId: agent.id,
+      aplAgentId: agent.id,
       email: agent.email,
       role: "AGENT",
       authMethod: "agent",
     })
     const refreshToken = signRefreshToken({
       userId: linkedUser.id,
-      referralPartnerId: agent.id,
+      aplAgentId: agent.id,
       email: agent.email,
       role: "AGENT",
       authMethod: "agent",
@@ -937,30 +937,30 @@ router.post("/partner-login", rateLimitMiddleware({ max: 5, windowMs: 60000, nam
         lastName: agent.fullName.split(" ").slice(1).join(" ") || "",
         role: "AGENT",
         isAgent: true,
-        referralPartnerId: agent.id,
-        partnerCode: agent.partnerCode,
+        aplAgentId: agent.id,
+        agentCode: agent.agentCode,
         fullName: agent.fullName,
         authMethod: "agent",
       },
       requiresPasswordChange,
     })
   } catch (error) {
-    console.error("[AUTH]", "Partner login error:", error instanceof Error ? error.message : error)
+    console.error("[AUTH]", "APL Representative login error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
 
-router.post("/partner-forgot-password", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "agent-forgot-password" }), async (req: Request, res: Response) => {
+router.post("/agent-forgot-password", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "agent-forgot-password" }), async (req: Request, res: Response) => {
   try {
-    const { partnerCode, email } = req.body
-    const identifier = partnerCode || email
+    const { agentCode, email } = req.body
+    const identifier = agentCode || email
     if (!identifier) {
-      res.status(400).json({ error: "Partner code or email required" })
+      res.status(400).json({ error: "Agent code or email required" })
       return
     }
 
-    const where = partnerCode ? { partnerCode } : { email }
-    const agent = await prisma.referralPartner.findUnique({ where: where as any })
+    const where = agentCode ? { agentCode } : { email }
+    const agent = await prisma.aplAgent.findUnique({ where: where as any })
     if (!agent) {
       res.json({ success: true })
       return
@@ -973,13 +973,13 @@ router.post("/partner-forgot-password", rateLimitMiddleware({ max: 3, windowMs: 
       data: { email: agent.email, token: hashedToken, expiresAt },
     })
 
-    const emailDelivered = await sendEmail(agent.email, "Reset your Referral Partner password - All Property Link", `
+    const emailDelivered = await sendEmail(agent.email, "Reset your APL Representative password - All Property Link", `
       <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
-        <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Reset Your Referral Partner Password</h2>
+        <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Reset Your APL Representative Password</h2>
         <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to set a new password. This link expires in 1 hour.</p>
         <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
           <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
-            <a href="${FRONTEND_URL}/auth/partner-reset-password?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Reset Password</a>
+            <a href="${FRONTEND_URL}/auth/agent-reset-password?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Reset Password</a>
           </td></tr>
         </table>
         <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
@@ -987,18 +987,18 @@ router.post("/partner-forgot-password", rateLimitMiddleware({ max: 3, windowMs: 
     `)
 
     if (!emailDelivered && !config.isProduction) {
-      res.json({ success: true, debug: { resetLink: `${FRONTEND_URL}/auth/partner-reset-password?token=${token}` } })
+      res.json({ success: true, debug: { resetLink: `${FRONTEND_URL}/auth/agent-reset-password?token=${token}` } })
       return
     }
 
     res.json({ success: true })
   } catch (error) {
-    console.error("[AUTH]", "Partner forgot password error:", error instanceof Error ? error.message : error)
+    console.error("[AUTH]", "APL Representative forgot password error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
 
-router.post("/partner-reset-password", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "agent-reset-password" }), async (req: Request, res: Response) => {
+router.post("/agent-reset-password", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "agent-reset-password" }), async (req: Request, res: Response) => {
   try {
     const { token, password } = req.body
     if (!token || !password) {
@@ -1013,14 +1013,14 @@ router.post("/partner-reset-password", rateLimitMiddleware({ max: 3, windowMs: 3
       return
     }
 
-    const agent = await prisma.referralPartner.findUnique({ where: { email: resetToken.email } })
+    const agent = await prisma.aplAgent.findUnique({ where: { email: resetToken.email } })
     if (!agent) {
       res.status(400).json({ error: "This account no longer exists. Please contact support." })
       return
     }
 
     const passwordHash = await bcrypt.hash(password, 12)
-    await prisma.referralPartner.update({
+    await prisma.aplAgent.update({
       where: { email: resetToken.email },
       data: { passwordHash, passwordChangedAt: new Date(), mustChangePassword: false },
     })
@@ -1032,12 +1032,12 @@ router.post("/partner-reset-password", rateLimitMiddleware({ max: 3, windowMs: 3
 
     res.json({ success: true })
   } catch (error) {
-    console.error("[AUTH]", "Partner reset password error:", error instanceof Error ? error.message : error)
+    console.error("[AUTH]", "APL Representative reset password error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
 
-router.post("/partner-activate", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "agent-activate" }), async (req: Request, res: Response) => {
+router.post("/agent-activate", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "agent-activate" }), async (req: Request, res: Response) => {
   try {
     const { token, password } = req.body
     if (!token || !password) {
@@ -1052,14 +1052,14 @@ router.post("/partner-activate", rateLimitMiddleware({ max: 3, windowMs: 300000,
       return
     }
 
-    const agent = await prisma.referralPartner.findUnique({ where: { email: resetToken.email } })
+    const agent = await prisma.aplAgent.findUnique({ where: { email: resetToken.email } })
     if (!agent) {
       res.status(400).json({ error: "This account no longer exists. Please contact support." })
       return
     }
 
     const passwordHash = await bcrypt.hash(password, 12)
-    await prisma.referralPartner.update({
+    await prisma.aplAgent.update({
       where: { email: resetToken.email },
       data: { passwordHash, passwordChangedAt: new Date(), mustChangePassword: false },
     })
@@ -1071,7 +1071,7 @@ router.post("/partner-activate", rateLimitMiddleware({ max: 3, windowMs: 300000,
 
     res.json({ success: true })
   } catch (error) {
-    console.error("[AUTH]", "Partner activate error:", error instanceof Error ? error.message : error)
+    console.error("[AUTH]", "APL Representative activate error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

@@ -58,15 +58,15 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
     if (property.agentId && req.body.moderationStatus === "APPROVED") {
       const owner = await prisma.user.findUnique({
         where: { id: property.agentId },
-        select: { referralPartnerId: true },
+        select: { aplAgentId: true },
       })
-      if (owner?.referralPartnerId) {
+      if (owner?.aplAgentId) {
         const existing = await prisma.commission.findFirst({
-          where: { propertyId: property.id, referralPartnerId: owner.referralPartnerId },
+          where: { propertyId: property.id, aplAgentId: owner.aplAgentId },
         })
         if (!existing) {
-          const agent = await prisma.referralPartner.findUnique({
-            where: { id: owner.referralPartnerId },
+          const agent = await prisma.aplAgent.findUnique({
+            where: { id: owner.aplAgentId },
             select: { commissionRate: true, commissionType: true, commissionCap: true },
           })
           let amount = new Prisma.Decimal(0)
@@ -83,7 +83,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
           }
           await prisma.commission.create({
             data: {
-              referralPartnerId: owner.referralPartnerId,
+              aplAgentId: owner.aplAgentId,
               propertyId: property.id,
               userId: property.agentId,
               amount,
