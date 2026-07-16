@@ -327,4 +327,89 @@ router.post("/:id/reset-password", requireAdmin, async (req: Request, res: Respo
   }
 });
 
+router.post("/:id/change-email", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id)
+    const { newEmail } = req.body
+    if (!newEmail || typeof newEmail !== "string") {
+      res.status(400).json({ error: "newEmail is required" }); return
+    }
+    const trimmed = newEmail.trim().toLowerCase()
+
+    const agent = await prisma.aplAgent.findUnique({ where: { id } })
+    if (!agent) {
+      res.status(404).json({ error: "APL Representative not found" }); return
+    }
+    if (trimmed === agent.email.toLowerCase()) {
+      res.status(400).json({ error: "New email is the same as the current email" }); return
+    }
+
+    const existing = await prisma.aplAgent.findUnique({ where: { email: trimmed } })
+    if (existing) {
+      res.status(409).json({ error: "Another APL Representative already uses this email" }); return
+    }
+
+    const token = crypto.randomBytes(32).toString("hex")
+    const hashedToken = crypto.createHash("sha256").update(token).digest("hex")
+
+    await prisma.aplAgent.update({
+      where: { id },
+      data: {
+        pendingEmail: trimmed,
+        emailChangeToken: hashedToken,
+        emailChangeTokenExpiry: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      },
+    })
+
+    const verifyUrl = `${config.adminUrl}/login/verify-email-change?token=${token}`
+
+    await sendEmail(
+      trimmed,
+      "Verify your new email - All Property Link",
+      `
+        <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
+          <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Email Change Request</h2>
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">An administrator requested to change the email on your APL Representative account to this address.</p>
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to verify this email and set a new password for your account.</p>
+          <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
+            <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
+              <a href="${verifyUrl}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Verify Email & Set Password</a>
+            </td></tr>
+          </table>
+          <p style="margin:0 0 8px;font-size:13px;color:#75716B">This link expires in 7 days.</p>
+          <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this change, please contact support immediately.</p>
+        </div>
+      `,
+    )
+
+    await sendEmail(
+      agent.email,
+      "Alert: Your APL Representative email is being changed - All Property Link",
+      `
+        <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
+          <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Email Change Notification</h2>
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">An administrator has requested to change the email on your APL Representative account from <strong>${agent.email}</strong> to <strong>${trimmed}</strong>.</p>
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">If you did not authorize this change, please contact support immediately.</p>
+          <p style="margin:0;font-size:13px;color:#75716B">All Property Link</p>
+        </div>
+      `,
+    )
+
+    await prisma.auditLog.create({
+      data: {
+        action: "AGENT_EMAIL_CHANGE_INITIATED",
+        entityType: "AplAgent",
+        entityId: id,
+        oldData: { email: agent.email },
+        newData: { pendingEmail: trimmed, adminId: req.adminId, adminEmail: req.adminEmail },
+      },
+    })
+
+    res.json({ success: true, message: "Verification email sent to the new address. A notification was sent to the current address." })
+  } catch (error) {
+    console.error("[ADMIN/APL-AGENTS]", "Change email error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 export default router

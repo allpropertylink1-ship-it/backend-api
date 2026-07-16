@@ -1076,6 +1076,72 @@ router.post("/agent-activate", rateLimitMiddleware({ max: 3, windowMs: 300000, n
   }
 })
 
+router.post("/agent-verify-email-change", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "agent-verify-email-change" }), async (req: Request, res: Response) => {
+  try {
+    const { token, password } = req.body
+    if (!token || !password) {
+      res.status(400).json({ error: "Token and password required" }); return
+    }
+    if (password.length < 8) {
+      res.status(400).json({ error: "Password must be at least 8 characters" }); return
+    }
+
+    const hashedToken = crypto.createHash("sha256").update(token).digest("hex")
+    const agent = await prisma.aplAgent.findFirst({
+      where: { emailChangeToken: hashedToken, pendingEmail: { not: null } },
+    })
+    if (!agent || !agent.emailChangeTokenExpiry || agent.emailChangeTokenExpiry < new Date()) {
+      res.status(400).json({ error: "Invalid or expired verification link. Contact your administrator to resend it." }); return
+    }
+
+    const newEmail = agent.pendingEmail!
+    const existing = await prisma.aplAgent.findUnique({ where: { email: newEmail } })
+    if (existing) {
+      res.status(409).json({ error: "This email is already in use by another representative. Contact your administrator." }); return
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12)
+    const oldEmail = agent.email
+
+    await prisma.aplAgent.update({
+      where: { id: agent.id },
+      data: {
+        email: newEmail,
+        pendingEmail: null,
+        emailChangeToken: null,
+        emailChangeTokenExpiry: null,
+        passwordHash,
+        passwordChangedAt: new Date(),
+        mustChangePassword: false,
+      },
+    })
+
+    const user = await prisma.user.findFirst({ where: { aplAgentId: agent.id } })
+    if (user) {
+      const userHash = await bcrypt.hash(password, 12)
+      await prisma.user.update({ where: { id: user.id }, data: { email: newEmail, passwordHash: userHash } })
+    }
+
+    await sendEmail(
+      oldEmail,
+      "Your APL Representative email has been changed - All Property Link",
+      `
+        <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
+          <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Email Changed Successfully</h2>
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">The email on your APL Representative account has been changed from <strong>${oldEmail}</strong> to <strong>${newEmail}</strong>.</p>
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">If you did not authorize this change, please contact support immediately.</p>
+          <p style="margin:0;font-size:13px;color:#75716B">All Property Link</p>
+        </div>
+      `,
+    )
+
+    res.json({ success: true, message: "Email verified and password set successfully." })
+  } catch (error) {
+    console.error("[AUTH]", "Verify email change error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 router.post("/admin-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "admin-login" }), async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body
