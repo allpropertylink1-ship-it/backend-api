@@ -117,7 +117,7 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
           <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
             <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Welcome to All Property Link</h2>
             <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Your APL Representative account has been created.</p>
-            <p style="margin:0 0 4px;font-size:14px;color:#2D2A25"><strong>Your Agent Code:</strong></p>
+            <p style="margin:0 0 4px;font-size:14px;color:#2D2A25"><strong>Your APL Representative Code:</strong></p>
             <div style="background:#f3f4f6;padding:12px 16px;border-radius:8px;font-size:18px;font-weight:bold;text-align:center;letter-spacing:2px;font-family:monospace;margin-bottom:20px">${agentCode}</div>
             <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to set your password and activate your account.</p>
             <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
@@ -269,7 +269,7 @@ router.post("/:id/reset-password", requireAdmin, async (req: Request, res: Respo
 
     const agent = await prisma.aplAgent.findUnique({ where: { id } });
     if (!agent) {
-      res.status(404).json({ error: "Agent not found" });
+      res.status(404).json({ error: "APL Representative not found" });
       return;
     }
 

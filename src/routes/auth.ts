@@ -859,13 +859,13 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
   try {
     const { agentCode, password } = req.body
     if (!agentCode || !password) {
-      res.status(400).json({ error: "Agent code and password required" })
+      res.status(400).json({ error: "APL Representative code and password required" })
       return
     }
 
     const agent = await prisma.aplAgent.findUnique({ where: { agentCode } })
     if (!agent) {
-      res.status(401).json({ error: "Invalid agent code or password" })
+      res.status(401).json({ error: "Invalid APL Representative code or password" })
       return
     }
     if (!agent.passwordHash) {
@@ -883,7 +883,7 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
 
     const valid = await bcrypt.compare(password, agent.passwordHash)
     if (!valid) {
-      res.status(401).json({ error: "Invalid agent code or password" })
+      res.status(401).json({ error: "Invalid APL Representative code or password" })
       return
     }
 
@@ -955,7 +955,7 @@ router.post("/agent-forgot-password", rateLimitMiddleware({ max: 3, windowMs: 30
     const { agentCode, email } = req.body
     const identifier = agentCode || email
     if (!identifier) {
-      res.status(400).json({ error: "Agent code or email required" })
+      res.status(400).json({ error: "APL Representative code or email required" })
       return
     }
 

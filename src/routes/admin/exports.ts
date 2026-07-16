@@ -28,8 +28,8 @@ router.get("/commissions", requireAdmin, async (req: Request, res: Response) => 
     })
 
     const data = commissions.map((c) => toPlain({
-      "Agent Name": c.aplAgent?.fullName ?? "",
-      "Agent Code": c.aplAgent?.agentCode ?? "",
+      "APL Rep Name": c.aplAgent?.fullName ?? "",
+      "APL Rep Code": c.aplAgent?.agentCode ?? "",
       "Property": c.property.title,
       "City": c.property.city,
       "Referred User": `${c.user.firstName} ${c.user.lastName}`,
@@ -43,8 +43,8 @@ router.get("/commissions", requireAdmin, async (req: Request, res: Response) => 
     }))
 
     const buf = await generateExcel([
-      { header: "Agent Name", key: "Agent Name", width: 25 },
-      { header: "Agent Code", key: "Agent Code", width: 18 },
+      { header: "APL Rep Name", key: "APL Rep Name", width: 25 },
+      { header: "APL Rep Code", key: "APL Rep Code", width: 18 },
       { header: "Property", key: "Property", width: 35 },
       { header: "City", key: "City", width: 18 },
       { header: "Referred User", key: "Referred User", width: 25 },
@@ -83,8 +83,8 @@ router.get("/payouts", requireAdmin, async (req: Request, res: Response) => {
     })
 
     const data = payouts.map((p) => toPlain({
-      "Agent Name": p.aplAgent?.fullName ?? "",
-      "Agent Code": p.aplAgent?.agentCode ?? "",
+      "APL Rep Name": p.aplAgent?.fullName ?? "",
+      "APL Rep Code": p.aplAgent?.agentCode ?? "",
       "Amount": Number(p.amount),
       "Currency": p.currency,
       "Method": p.method,
@@ -96,8 +96,8 @@ router.get("/payouts", requireAdmin, async (req: Request, res: Response) => {
     }))
 
     const buf = await generateExcel([
-      { header: "Agent Name", key: "Agent Name", width: 25 },
-      { header: "Agent Code", key: "Agent Code", width: 18 },
+      { header: "APL Rep Name", key: "APL Rep Name", width: 25 },
+      { header: "APL Rep Code", key: "APL Rep Code", width: 18 },
       { header: "Amount", key: "Amount", width: 15, format: '#,##0.00' },
       { header: "Currency", key: "Currency", width: 10 },
       { header: "Method", key: "Method", width: 12 },
@@ -132,28 +132,28 @@ router.get("/claims", requireAdmin, async (req: Request, res: Response) => {
     })
 
     const data = claims.map((c) => toPlain({
-      "Agent Name": c.aplAgent?.fullName ?? "",
-      "Agent Code": c.aplAgent?.agentCode ?? "",
-      "Agent Email": c.aplAgent?.email ?? "",
+      "APL Rep Name": c.aplAgent?.fullName ?? "",
+      "APL Rep Code": c.aplAgent?.agentCode ?? "",
+      "APL Rep Email": c.aplAgent?.email ?? "",
       "Amount": Number(c.amount),
       "Currency": c.currency,
       "Period": c.periodLabel || "",
       "Status": c.status,
-      "Agent Notes": c.notes || "",
+      "APL Rep Notes": c.notes || "",
       "Admin Notes": c.adminNotes || "",
       "Reviewed At": c.reviewedAt ? new Date(c.reviewedAt).toISOString().split("T")[0] : "",
       "Created At": new Date(c.createdAt).toISOString().split("T")[0],
     }))
 
     const buf = await generateExcel([
-      { header: "Agent Name", key: "Agent Name", width: 25 },
-      { header: "Agent Code", key: "Agent Code", width: 18 },
-      { header: "Agent Email", key: "Agent Email", width: 30 },
+      { header: "APL Rep Name", key: "APL Rep Name", width: 25 },
+      { header: "APL Rep Code", key: "APL Rep Code", width: 18 },
+      { header: "APL Rep Email", key: "APL Rep Email", width: 30 },
       { header: "Amount", key: "Amount", width: 15, format: '#,##0.00' },
       { header: "Currency", key: "Currency", width: 10 },
       { header: "Period", key: "Period", width: 15 },
       { header: "Status", key: "Status", width: 12 },
-      { header: "Agent Notes", key: "Agent Notes", width: 30 },
+      { header: "APL Rep Notes", key: "APL Rep Notes", width: 30 },
       { header: "Admin Notes", key: "Admin Notes", width: 30 },
       { header: "Reviewed At", key: "Reviewed At", width: 15 },
       { header: "Created At", key: "Created At", width: 15 },
