@@ -8,6 +8,7 @@ router.get("/", async (req: Request, res: Response) => {
     const { searchParams } = new URL(req.url, `http://${req.headers.host}`)
     const search = searchParams.get("search") || ""
     const type = searchParams.get("type") || ""
+    const purpose = searchParams.get("purpose") || ""
     const city = searchParams.get("city") || ""
     const minPrice = searchParams.get("minPrice") || ""
     const maxPrice = searchParams.get("maxPrice") || ""
@@ -28,6 +29,7 @@ router.get("/", async (req: Request, res: Response) => {
       ]
     }
     if (type) where.propertyType = type
+    if (purpose) where.listingPurpose = purpose
     if (city) where.city = city
     if (bedrooms) where.bedrooms = { gte: parseInt(bedrooms) }
     if (minPrice || maxPrice) {
@@ -45,7 +47,7 @@ router.get("/", async (req: Request, res: Response) => {
         take: limit,
         select: {
           id: true, slug: true, title: true, price: true, currency: true,
-          propertyType: true, status: true, city: true, region: true,
+          propertyType: true, listingPurpose: true, status: true, city: true, region: true,
           bedrooms: true, bathrooms: true, area: true, images: true,
           isFeatured: true, createdAt: true,
           agent: { select: { id: true, firstName: true, lastName: true, avatar: true, phone: true } },
