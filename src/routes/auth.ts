@@ -424,7 +424,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
       }
     }
     if (phone) {
-      const existing = await prisma.user.findFirst({ where: { phone } })
+      const existing = await prisma.user.findFirst({ where: { phone, deletedAt: null } })
       if (existing) {
         res.status(409).json({ error: "Phone number already registered" })
         return
@@ -521,8 +521,8 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
 
     const user = email
       ? await prisma.user.findUnique({ where: { email } })
-      : await prisma.user.findFirst({ where: { phone } })
-    if (!user || !user.passwordHash || user.deletedAt) {
+      : await prisma.user.findFirst({ where: { phone, deletedAt: null } })
+    if (!user || !user.passwordHash) {
       res.status(401).json({ error: "Invalid email/phone or password" })
       return
     }
@@ -586,7 +586,7 @@ router.post("/phone-login", rateLimitMiddleware({ max: 3, windowMs: 60000, name:
       return
     }
 
-    const user = await prisma.user.findFirst({ where: { phone } })
+    const user = await prisma.user.findFirst({ where: { phone, deletedAt: null } })
     if (!user) {
       res.status(404).json({ error: "No account found with this phone number" })
       return
