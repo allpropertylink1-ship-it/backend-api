@@ -511,6 +511,103 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
   }
 })
 
+router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "update-registration" }), async (req: Request, res: Response) => {
+  try {
+    const { oldIdentifier, email, phone, firstName, lastName } = req.body
+    if (!oldIdentifier) {
+      res.status(400).json({ error: "oldIdentifier is required" })
+      return
+    }
+    if (!email && !phone) {
+      res.status(400).json({ error: "email or phone is required" })
+      return
+    }
+    if (email && phone) {
+      res.status(400).json({ error: "Provide email or phone, not both" })
+      return
+    }
+
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [{ email: oldIdentifier }, { phone: oldIdentifier }],
+        deletedAt: null,
+      },
+    })
+    if (!user) {
+      res.status(404).json({ error: "Registration not found. Please start over." })
+      return
+    }
+    if (user.emailVerified || user.phoneVerified) {
+      res.status(400).json({ error: "This account is already verified. Please log in." })
+      return
+    }
+
+    if (email && email !== oldIdentifier) {
+      const existing = await prisma.user.findUnique({ where: { email } })
+      if (existing && existing.id !== user.id) {
+        res.status(409).json({ error: "Email already registered" })
+        return
+      }
+    }
+    if (phone && phone !== oldIdentifier) {
+      const existing = await prisma.user.findFirst({ where: { phone, deletedAt: null, id: { not: user.id } } })
+      if (existing) {
+        res.status(409).json({ error: "Phone number already registered" })
+        return
+      }
+    }
+
+    const updateData: Record<string, unknown> = {}
+    if (email) updateData.email = email
+    if (phone) updateData.phone = phone
+    if (firstName) updateData.firstName = firstName
+    if (lastName) updateData.lastName = lastName
+    await prisma.user.update({ where: { id: user.id }, data: updateData })
+
+    const isEmail = !!email
+    const newIdentifier = email || phone!
+    const otpType: "EMAIL_VERIFICATION" | "PHONE_VERIFICATION" = isEmail ? "EMAIL_VERIFICATION" : "PHONE_VERIFICATION"
+
+    const code = generateOtp()
+    const expiresAt = new Date(Date.now() + OTP_EXPIRY_MS)
+    const hashedCode = crypto.createHash("sha256").update(code).digest("hex")
+
+    await prisma.otpToken.create({
+      data: { identifier: newIdentifier, token: hashedCode, type: otpType, expiresAt },
+    })
+
+    if (isEmail) {
+      await sendEmail(email, "Verify your email - All Property Link", baseEmailHtml(`
+        <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Verify your email</h2>
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Use the code below to verify your email address on All Property Link.</p>
+        <div style="background:#F6F4EF;border-radius:8px;padding:20px;text-align:center;margin:0 0 20px">
+          <span style="font-family:monospace;font-size:32px;font-weight:700;color:#286255;letter-spacing:8px">${code}</span>
+        </div>
+        <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in 10 minutes.</p>
+        <p style="margin:0;font-size:13px;color:#75716B">If you didn't create an account, please ignore this email.</p>
+      `))
+    } else {
+      const smsDelivered = await sendSms(phone!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
+      if (!smsDelivered) {
+        res.status(500).json({ error: "Failed to send SMS verification code. Please try again." })
+        return
+      }
+    }
+
+    res.json({
+      otpSent: true,
+      otpDestination: newIdentifier,
+      identifier: newIdentifier,
+      type: otpType,
+      expiresIn: OTP_EXPIRY_MS / 1000,
+      retryAfter: OTP_COOLDOWN_MS / 1000,
+    })
+  } catch (error) {
+    console.error("[AUTH]", "Update registration error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "login" }), async (req: Request, res: Response) => {
   try {
     const { email, phone, password } = req.body
