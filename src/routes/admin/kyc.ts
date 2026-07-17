@@ -173,4 +173,33 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
+router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { ids, action, rejectionReason } = req.body as { ids?: string[]; action?: string; rejectionReason?: string }
+    if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }
+
+    const kycDocs = await prisma.kycDocument.findMany({ where: { id: { in: ids }, status: "PENDING" }, select: { id: true, userId: true } })
+    const kycIds = kycDocs.map(d => d.id)
+    const userIds = kycDocs.map(d => d.userId)
+
+    switch (action) {
+      case "approve":
+        await prisma.kycDocument.updateMany({ where: { id: { in: kycIds } }, data: { status: "VERIFIED", verifiedAt: new Date(), verifiedBy: req.adminId } })
+        await prisma.user.updateMany({ where: { id: { in: userIds } }, data: { kycStatus: "VERIFIED" } })
+        break
+      case "reject":
+        await prisma.kycDocument.updateMany({ where: { id: { in: kycIds } }, data: { status: "REJECTED", verifiedAt: new Date(), verifiedBy: req.adminId } })
+        await prisma.user.updateMany({ where: { id: { in: userIds } }, data: { kycStatus: "REJECTED" } })
+        break
+      default:
+        res.status(400).json({ error: `Unknown action: ${action}` }); return
+    }
+
+    res.json({ success: true, affected: kycIds.length })
+  } catch (error) {
+    console.error("[ADMIN/KYC]", "Bulk action error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 export default router

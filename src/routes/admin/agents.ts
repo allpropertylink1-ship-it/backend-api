@@ -412,4 +412,30 @@ router.post("/:id/change-email", requireAdmin, async (req: Request, res: Respons
   }
 })
 
+router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { ids, action } = req.body as { ids?: string[]; action?: string }
+    if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }
+
+    switch (action) {
+      case "delete":
+        await prisma.aplAgent.deleteMany({ where: { id: { in: ids } } })
+        break
+      case "suspend":
+        await prisma.aplAgent.updateMany({ where: { id: { in: ids } }, data: { status: "SUSPENDED", suspendedAt: new Date() } })
+        break
+      case "reactivate":
+        await prisma.aplAgent.updateMany({ where: { id: { in: ids } }, data: { status: "ACTIVE", suspendedAt: null, suspendedReason: null } })
+        break
+      default:
+        res.status(400).json({ error: `Unknown action: ${action}` }); return
+    }
+
+    res.json({ success: true, affected: ids.length })
+  } catch (error) {
+    console.error("[ADMIN/APL-AGENTS]", "Bulk action error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 export default router

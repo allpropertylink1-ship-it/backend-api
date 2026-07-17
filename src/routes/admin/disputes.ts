@@ -104,4 +104,30 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
+router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { ids, action, resolution } = req.body as { ids?: string[]; action?: string; resolution?: string }
+    if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }
+
+    switch (action) {
+      case "under-review":
+        await prisma.dispute.updateMany({ where: { id: { in: ids }, status: "PENDING" }, data: { status: "UNDER_REVIEW" } })
+        break
+      case "resolve":
+        await prisma.dispute.updateMany({ where: { id: { in: ids }, status: { not: "RESOLVED" } }, data: { status: "RESOLVED", resolution: resolution || "Resolved by admin.", resolvedAt: new Date() } })
+        break
+      case "reject":
+        await prisma.dispute.updateMany({ where: { id: { in: ids }, status: { not: "RESOLVED" } }, data: { status: "REJECTED", resolution: resolution || "Rejected by admin.", resolvedAt: new Date() } })
+        break
+      default:
+        res.status(400).json({ error: `Unknown action: ${action}` }); return
+    }
+
+    res.json({ success: true, affected: ids.length })
+  } catch (error) {
+    console.error("[ADMIN/DISPUTES]", "Bulk action error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 export default router

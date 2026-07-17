@@ -107,4 +107,36 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
+router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { ids, action } = req.body as { ids?: string[]; action?: string }
+    if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }
+
+    switch (action) {
+      case "delete":
+        await prisma.property.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { deletedAt: new Date() } })
+        break
+      case "approve":
+        await prisma.property.updateMany({ where: { id: { in: ids } }, data: { moderationStatus: "APPROVED", isPublished: true, reviewedAt: new Date() } })
+        break
+      case "reject":
+        await prisma.property.updateMany({ where: { id: { in: ids } }, data: { moderationStatus: "REJECTED", reviewedAt: new Date() } })
+        break
+      case "publish":
+        await prisma.property.updateMany({ where: { id: { in: ids } }, data: { isPublished: true } })
+        break
+      case "unpublish":
+        await prisma.property.updateMany({ where: { id: { in: ids } }, data: { isPublished: false } })
+        break
+      default:
+        res.status(400).json({ error: `Unknown action: ${action}` }); return
+    }
+
+    res.json({ success: true, affected: ids.length })
+  } catch (error) {
+    console.error("[ADMIN/PROPERTIES]", "Bulk action error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 export default router

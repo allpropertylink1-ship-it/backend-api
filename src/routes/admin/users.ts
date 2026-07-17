@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
+import { Role } from "@prisma/client"
 
 const router = Router()
 
@@ -117,6 +118,39 @@ router.post("/:id/approve", requireAdmin, async (req: Request, res: Response) =>
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/USERS]", "Approve user error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { ids, action, role } = req.body as { ids?: string[]; action?: string; role?: string }
+    if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }
+
+    switch (action) {
+      case "delete":
+        await prisma.$transaction(ids.map((id) => prisma.user.updateMany({
+          where: { id, deletedAt: null },
+          data: { deletedAt: new Date(), email: { set: `deleted-${id}@deleted.com` } },
+        })))
+        break
+      case "suspend":
+        await prisma.user.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { accountStatus: "SUSPENDED", lockedUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) } })
+        break
+      case "activate":
+        await prisma.user.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { accountStatus: "ACTIVE", approvedAt: new Date() } })
+        break
+      case "changeRole":
+        if (!role) { res.status(400).json({ error: "role is required" }); return }
+        await prisma.user.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { role: role as Role } })
+        break
+      default:
+        res.status(400).json({ error: `Unknown action: ${action}` }); return
+    }
+
+    res.json({ success: true, affected: ids.length })
+  } catch (error) {
+    console.error("[ADMIN/USERS]", "Bulk action error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
