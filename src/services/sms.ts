@@ -25,9 +25,18 @@ export async function sendSms(to: string, message: string): Promise<boolean> {
       body: formData.toString(),
     })
 
+    const text = await res.text()
     if (!res.ok) {
-      const body = await res.text()
-      console.error("[SMS]", "Africa's Talking error:", res.status, body)
+      console.error("[SMS]", "Africa's Talking error:", res.status, text)
+      return false
+    }
+
+    if (text.includes("UserInBlacklist")) {
+      console.error("[SMS]", "Phone number is blacklisted by Africa's Talking:", to)
+      return false
+    }
+    if (text.includes("Sent to 0/")) {
+      console.error("[SMS]", "SMS not delivered:", text)
       return false
     }
 
