@@ -85,13 +85,19 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
 
 router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
-    const user = await prisma.user.findUnique({ where: { id: String(req.params.id) } })
+    const userId = String(req.params.id)
+    const user = await prisma.user.findUnique({ where: { id: userId } })
     if (!user) { res.status(404).json({ error: "User not found" }); return }
-    await prisma.user.update({
-      where: { id: String(req.params.id) },
-      data: { deletedAt: new Date(), email: `deleted-${user.id}@${user.email?.split("@")[1] || "deleted.com"}` },
+
+    await prisma.$transaction(async (tx) => {
+      await tx.property.deleteMany({ where: { agentId: userId } })
+      if (user.aplAgentId) {
+        await tx.aplAgent.delete({ where: { id: user.aplAgentId } })
+      }
+      await tx.user.delete({ where: { id: userId } })
     })
-    await prisma.auditLog.create({ data: { action: "DELETE", entityType: "USER", entityId: String(req.params.id), newData: { deletedBy: req.adminId, deletedByEmail: req.adminEmail } } })
+
+    await prisma.auditLog.create({ data: { action: "DELETE", entityType: "USER", entityId: userId, newData: { deletedBy: req.adminId, deletedByEmail: req.adminEmail } } })
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/USERS]", "User delete error:", error instanceof Error ? error.message : error)
@@ -129,10 +135,16 @@ router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
 
     switch (action) {
       case "delete":
-        await prisma.$transaction(ids.map((id) => prisma.user.updateMany({
-          where: { id, deletedAt: null },
-          data: { deletedAt: new Date(), email: { set: `deleted-${id}@deleted.com` } },
-        })))
+        await prisma.$transaction(async (tx) => {
+          const users = await tx.user.findMany({ where: { id: { in: ids }, deletedAt: null }, select: { id: true, aplAgentId: true } })
+          const userIds = users.map(u => u.id)
+          const agentIds = users.map(u => u.aplAgentId).filter(Boolean) as string[]
+          await tx.property.deleteMany({ where: { agentId: { in: userIds } } })
+          if (agentIds.length > 0) {
+            await tx.aplAgent.deleteMany({ where: { id: { in: agentIds } } })
+          }
+          await tx.user.deleteMany({ where: { id: { in: userIds } } })
+        })
         break
       case "suspend":
         await prisma.user.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { accountStatus: "SUSPENDED", lockedUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) } })
