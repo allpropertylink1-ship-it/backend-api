@@ -112,7 +112,11 @@ router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "s
         <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
       `))
     } else if (type === "PHONE_VERIFICATION") {
-      await sendSms(identifier, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
+      const smsDelivered = await sendSms(identifier, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
+      if (!smsDelivered) {
+        res.status(500).json({ error: "Failed to send SMS. Please try again later." })
+        return
+      }
     }
 
     res.json({ success: true, expiresIn: OTP_EXPIRY_MS / 1000, retryAfter: OTP_COOLDOWN_MS / 1000 })
@@ -486,7 +490,11 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
         <p style="margin:0;font-size:13px;color:#75716B">If you didn't create an account, please ignore this email.</p>
       `))
     } else {
-      await sendSms(phone!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
+      const smsDelivered = await sendSms(phone!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
+      if (!smsDelivered) {
+        res.status(500).json({ error: "Failed to send SMS verification code. Please try again or use email instead." })
+        return
+      }
     }
 
     res.status(201).json({
@@ -505,15 +513,17 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
 
 router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "login" }), async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body
-    if (!email || !password) {
-      res.status(400).json({ error: "Missing email or password" })
+    const { email, phone, password } = req.body
+    if ((!email && !phone) || !password) {
+      res.status(400).json({ error: "Missing email/phone or password" })
       return
     }
 
-    const user = await prisma.user.findUnique({ where: { email } })
+    const user = email
+      ? await prisma.user.findUnique({ where: { email } })
+      : await prisma.user.findFirst({ where: { phone } })
     if (!user || !user.passwordHash || user.deletedAt) {
-      res.status(401).json({ error: "Invalid email or password" })
+      res.status(401).json({ error: "Invalid email/phone or password" })
       return
     }
     if (user.accountStatus !== "ACTIVE" && user.role !== "ADMIN") {
@@ -537,7 +547,7 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
           lockedUntil: newAttempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : undefined,
         },
       })
-      res.status(401).json({ error: "Invalid email or password" })
+      res.status(401).json({ error: "Invalid email/phone or password" })
       return
     }
 
@@ -546,8 +556,9 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
       data: { failedLoginAttempts: 0, lockedUntil: null, lastLogin: new Date() },
     })
 
-    const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
-    const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
+    const jwtEmail = user.email || user.phone || ""
+    const accessToken = signAccessToken({ userId: user.id, email: jwtEmail, role: user.role, authMethod: "user" })
+    const refreshToken = signRefreshToken({ userId: user.id, email: jwtEmail, role: user.role, authMethod: "user" })
 
     await prisma.refreshToken.create({
       data: {
@@ -601,7 +612,11 @@ router.post("/phone-login", rateLimitMiddleware({ max: 3, windowMs: 60000, name:
       data: { identifier: phone, token: hashedCode, type: "PHONE_VERIFICATION", expiresAt },
     })
 
-    await sendSms(phone, `Your All Property Link login code is: ${code}. It expires in 10 minutes.`)
+    const smsDelivered = await sendSms(phone, `Your All Property Link login code is: ${code}. It expires in 10 minutes.`)
+    if (!smsDelivered) {
+      res.status(500).json({ error: "Failed to send SMS. Please try again or use email/password login." })
+      return
+    }
 
     res.json({ success: true, expiresIn: OTP_EXPIRY_MS / 1000, retryAfter: OTP_COOLDOWN_MS / 1000 })
   } catch (error) {
