@@ -36,6 +36,7 @@ export const config = {
   africastalking: {
     apiKey: process.env.AT_API_KEY || "",
     username: process.env.AT_USERNAME || "",
+    from: process.env.AT_SENDER_ID || "",
   },
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID || "",

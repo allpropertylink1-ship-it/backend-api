@@ -426,7 +426,24 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     if (phone) {
       const existing = await prisma.user.findFirst({ where: { phone, deletedAt: null } })
       if (existing) {
-        res.status(409).json({ error: "Phone number already registered" })
+        if (existing.phoneVerified) {
+          res.status(409).json({ error: "Phone number already registered" })
+          return
+        }
+        const passwordHash = await bcrypt.hash(password, 12)
+        await prisma.user.update({
+          where: { id: existing.id },
+          data: { passwordHash, firstName, lastName, ...(userType ? { userTypes: [userType], primaryUserType: userType } : {}), referredByAgentCode: undefined },
+        })
+        const identifier = phone
+        const otpType: "PHONE_VERIFICATION" = "PHONE_VERIFICATION"
+        const code = generateOtp()
+        const expiresAt = new Date(Date.now() + OTP_EXPIRY_MS)
+        const hashedCode = crypto.createHash("sha256").update(code).digest("hex")
+        await prisma.otpToken.create({ data: { identifier, token: hashedCode, type: otpType, expiresAt } })
+        const smsDelivered = await sendSms(phone, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
+        if (!smsDelivered) { res.status(500).json({ error: "Failed to send SMS verification code. Please try again or use email instead." }); return }
+        res.status(201).json({ otpSent: true, otpDestination: identifier, identifier, type: otpType, expiresIn: OTP_EXPIRY_MS / 1000, retryAfter: OTP_COOLDOWN_MS / 1000 })
         return
       }
     }

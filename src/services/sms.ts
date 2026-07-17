@@ -13,6 +13,7 @@ export async function sendSms(to: string, message: string): Promise<boolean> {
       username: config.africastalking.username,
       to,
       message,
+      ...(config.africastalking.from ? { from: config.africastalking.from } : {}),
     })
 
     const res = await fetch(AT_API, {
