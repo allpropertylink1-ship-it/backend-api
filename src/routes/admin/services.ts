@@ -33,6 +33,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
     const moderationStatus = (req.query.moderationStatus as string) || ""
     const category = (req.query.category as string) || ""
     const city = (req.query.city as string) || ""
+    const userType = (req.query.userType as string) || ""
     const page = Math.max(1, parseInt(req.query.page as string) || 1)
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
 
@@ -41,6 +42,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
     if (queryStatus) where.moderationStatus = queryStatus
     if (category) where.categoryId = category
     if (city) where.city = city
+    if (userType) where.user = { userTypes: { has: userType } }
     if (search) {
       where.OR = [
         { title: { contains: search, mode: "insensitive" } },
@@ -79,6 +81,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
               lastName: true,
               email: true,
               companyName: true,
+              userTypes: true,
             },
           },
           category: {

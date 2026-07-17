@@ -1,0 +1,84 @@
+import { Router, Request, Response } from "express"
+import bcrypt from "bcryptjs"
+import { prisma } from "../../lib/prisma"
+import { requireAdmin } from "../../middleware/admin"
+
+const router = Router()
+
+router.get("/", requireAdmin, async (_req: Request, res: Response) => {
+  try {
+    const admins = await prisma.admin.findMany({
+      orderBy: { createdAt: "desc" },
+      select: { id: true, email: true, fullName: true, role: true, createdAt: true, updatedAt: true },
+    })
+    res.json({ admins })
+  } catch (error) {
+    console.error("[ADMIN/ADMINS]", "List error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { email, fullName, password, role } = req.body as {
+      email?: string; fullName?: string; password?: string; role?: string
+    }
+    if (!email || !fullName || !password) {
+      res.status(400).json({ error: "email, fullName, and password are required" })
+      return
+    }
+    if (password.length < 8) {
+      res.status(400).json({ error: "Password must be at least 8 characters" })
+      return
+    }
+    const existing = await prisma.admin.findUnique({ where: { email } })
+    if (existing) {
+      res.status(409).json({ error: "An admin with this email already exists" })
+      return
+    }
+    const passwordHash = await bcrypt.hash(password, 12)
+    const admin = await prisma.admin.create({
+      data: { email, fullName, passwordHash, role: role || "SUPER_ADMIN" },
+      select: { id: true, email: true, fullName: true, role: true, createdAt: true },
+    })
+    res.status(201).json({ admin })
+  } catch (error) {
+    console.error("[ADMIN/ADMINS]", "Create error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const data: Record<string, unknown> = {}
+    if (req.body.fullName) data.fullName = req.body.fullName
+    if (req.body.email) data.email = req.body.email
+    if (req.body.password) {
+      if (String(req.body.password).length < 8) {
+        res.status(400).json({ error: "Password must be at least 8 characters" })
+        return
+      }
+      data.passwordHash = await bcrypt.hash(String(req.body.password), 12)
+    }
+    if (req.body.role) data.role = req.body.role
+    await prisma.admin.update({ where: { id: String(req.params.id) }, data })
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[ADMIN/ADMINS]", "Update error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const admin = await prisma.admin.findUnique({ where: { id: String(req.params.id) } })
+    if (!admin) { res.status(404).json({ error: "Admin not found" }); return }
+    await prisma.admin.delete({ where: { id: String(req.params.id) } })
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[ADMIN/ADMINS]", "Delete error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+export default router

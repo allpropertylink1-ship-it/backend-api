@@ -31,6 +31,7 @@ import aplAgentClaimsRoutes from "./routes/agent/claims"
 import servicesRoutes from "./routes/services"
 import reviewsRoutes from "./routes/reviews"
 import adminServicesRoutes from "./routes/admin/services"
+import adminAdminsRoutes from "./routes/admin/admins"
 
 const app = express()
 
@@ -76,6 +77,7 @@ app.use("/api/claims", aplAgentClaimsRoutes)
 app.use("/api/services", servicesRoutes)
 app.use("/api/reviews", reviewsRoutes)
 app.use("/api/admin/services", adminServicesRoutes)
+app.use("/api/admin/admins", adminAdminsRoutes)
 app.use("/api/admin/migrate", adminMigrateRoutes)
 
 app.use(errorHandler)

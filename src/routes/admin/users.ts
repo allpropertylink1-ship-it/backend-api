@@ -9,6 +9,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
     const search = (req.query.search as string) || ""
     const role = (req.query.role as string) || ""
     const status = (req.query.status as string) || ""
+    const userType = (req.query.userType as string) || ""
     const page = Math.max(1, parseInt(req.query.page as string) || 1)
     const pageSize = Math.min(100, Math.max(1, parseInt(req.query.pageSize as string) || 20))
 
@@ -16,11 +17,12 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
     if (search) where.OR = [{ firstName: { contains: search, mode: "insensitive" } }, { lastName: { contains: search, mode: "insensitive" } }, { email: { contains: search, mode: "insensitive" } }, { companyName: { contains: search, mode: "insensitive" } }]
     if (role) where.role = role
     if (status) where.accountStatus = status
+    if (userType) where.userTypes = { has: userType }
 
     const [users, total] = await Promise.all([
       prisma.user.findMany({
         where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize,
-        select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, accountStatus: true, kycStatus: true, isAgent: true, aplAgentId: true, companyName: true, category: true, location: true, city: true, avatar: true, createdAt: true, approvedAt: true, lastLogin: true, kycDocuments: { select: { id: true, documentType: true, status: true } }, _count: { select: { properties: true } } },
+        select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, accountStatus: true, kycStatus: true, isAgent: true, aplAgentId: true, companyName: true, category: true, userTypes: true, primaryUserType: true, location: true, city: true, avatar: true, createdAt: true, approvedAt: true, lastLogin: true, kycDocuments: { select: { id: true, documentType: true, status: true } }, _count: { select: { properties: true, serviceListings: true } } },
       }),
       prisma.user.count({ where: where as any }),
     ])
@@ -37,7 +39,7 @@ router.get("/pending", requireAdmin, async (_req: Request, res: Response) => {
     const users = await prisma.user.findMany({
       where: { accountStatus: "PENDING_APPROVAL", deletedAt: null },
       orderBy: { createdAt: "desc" },
-      select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, accountStatus: true, kycStatus: true, aplAgentId: true, companyName: true, contactPerson: true, category: true, specialties: true, location: true, estateSubLocation: true, website: true, businessLogo: true, businessProfilePhoto: true, avatar: true, createdAt: true, kycDocuments: { orderBy: { createdAt: "desc" }, select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, rejectionReason: true, createdAt: true } } },
+      select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, userTypes: true, accountStatus: true, kycStatus: true, aplAgentId: true, companyName: true, contactPerson: true, category: true, specialties: true, location: true, estateSubLocation: true, website: true, businessLogo: true, businessProfilePhoto: true, avatar: true, createdAt: true, kycDocuments: { orderBy: { createdAt: "desc" }, select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, rejectionReason: true, createdAt: true } } },
     })
     res.json({ users })
   } catch (error) {
@@ -50,7 +52,7 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: String(req.params.id) },
-      select: { id: true, email: true, emailVerified: true, firstName: true, lastName: true, role: true, phone: true, phoneVerified: true, avatar: true, failedLoginAttempts: true, lockedUntil: true, lastLogin: true, lastActivity: true, twoFactorEnabled: true, location: true, propertyInterest: true, isAgent: true, agentLicense: true, agencyName: true, notificationPrefs: true, onboardingComplete: true, kycStatus: true, accountStatus: true, approvedAt: true, approvedBy: true, companyName: true, contactPerson: true, category: true, specialties: true, website: true, businessLogo: true, businessProfilePhoto: true, estateSubLocation: true, address: true, city: true, postalCode: true, createdAt: true, updatedAt: true, deletedAt: true, aplAgentId: true, aplAgent: { select: { id: true, fullName: true, agentCode: true, phone: true } }, kycDocuments: { orderBy: { createdAt: "desc" }, select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, rejectionReason: true, verifiedAt: true, createdAt: true } }, _count: { select: { properties: true } } },
+      select: { id: true, email: true, emailVerified: true, firstName: true, lastName: true, role: true, phone: true, phoneVerified: true, avatar: true, failedLoginAttempts: true, lockedUntil: true, lastLogin: true, lastActivity: true, twoFactorEnabled: true, location: true, propertyInterest: true, isAgent: true, agentLicense: true, agencyName: true, notificationPrefs: true, onboardingComplete: true, kycStatus: true, accountStatus: true, approvedAt: true, approvedBy: true, companyName: true, contactPerson: true, category: true, specialties: true, userTypes: true, primaryUserType: true, website: true, businessLogo: true, businessProfilePhoto: true, estateSubLocation: true, address: true, city: true, postalCode: true, createdAt: true, updatedAt: true, deletedAt: true, aplAgentId: true, aplAgent: { select: { id: true, fullName: true, agentCode: true, phone: true } }, kycDocuments: { orderBy: { createdAt: "desc" }, select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, rejectionReason: true, verifiedAt: true, createdAt: true } }, properties: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, slug: true, title: true, price: true, propertyType: true, listingPurpose: true, moderationStatus: true, city: true, createdAt: true, images: true } }, serviceListings: { orderBy: { createdAt: "desc" }, take: 20, select: { id: true, title: true, price: true, moderationStatus: true, city: true, createdAt: true, images: true } }, _count: { select: { properties: true, serviceListings: true } } },
     })
     if (!user) { res.status(404).json({ error: "User not found" }); return }
     res.json({ user })

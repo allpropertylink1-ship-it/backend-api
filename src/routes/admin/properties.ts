@@ -11,6 +11,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
     const search = (req.query.search as string) || ""
     const status = (req.query.status as string) || ""
     const type = (req.query.type as string) || ""
+    const listingPurpose = (req.query.listingPurpose as string) || ""
     const city = (req.query.city as string) || ""
     const page = Math.max(1, parseInt(req.query.page as string) || 1)
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
@@ -19,12 +20,13 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
     if (search) where.OR = [{ title: { contains: search, mode: "insensitive" } }, { description: { contains: search, mode: "insensitive" } }, { address: { contains: search, mode: "insensitive" } }]
     if (status) where.moderationStatus = status
     if (type) where.propertyType = type
+    if (listingPurpose) where.listingPurpose = listingPurpose
     if (city) where.city = city
 
     const [properties, total, cities] = await Promise.all([
       prisma.property.findMany({
         where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
-        select: { id: true, slug: true, title: true, price: true, currency: true, propertyType: true, status: true, moderationStatus: true, city: true, region: true, country: true, bedrooms: true, bathrooms: true, area: true, isPublished: true, isFeatured: true, viewCount: true, createdAt: true, updatedAt: true, publishedAt: true, images: true, agent: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true } } },
+        select: { id: true, slug: true, title: true, price: true, currency: true, propertyType: true, listingPurpose: true, status: true, moderationStatus: true, city: true, region: true, country: true, bedrooms: true, bathrooms: true, area: true, isPublished: true, isFeatured: true, viewCount: true, createdAt: true, updatedAt: true, publishedAt: true, images: true, agent: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true } } },
       }),
       prisma.property.count({ where: where as any }),
       prisma.property.findMany({ where: { deletedAt: null }, select: { city: true }, distinct: ["city"], orderBy: { city: "asc" } }),
