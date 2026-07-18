@@ -33,10 +33,10 @@ export const config = {
     apiKey: process.env.CLOUDINARY_API_KEY || "",
     apiSecret: process.env.CLOUDINARY_API_SECRET || "",
   },
-  twilio: {
-    accountSid: process.env.TWILIO_ACCOUNT_SID || "",
-    authToken: process.env.TWILIO_AUTH_TOKEN || "",
-    from: process.env.TWILIO_PHONE_NUMBER || "",
+  africastalking: {
+    apiKey: process.env.AT_API_KEY || "",
+    username: process.env.AT_USERNAME || "",
+    from: process.env.AT_SENDER_ID || "",
   },
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID || "",

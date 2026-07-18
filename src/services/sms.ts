@@ -1,23 +1,44 @@
-import twilio from "twilio"
 import { config } from "../config"
-
-const client = twilio(config.twilio.accountSid, config.twilio.authToken)
 
 export async function sendSms(to: string, message: string): Promise<boolean> {
   try {
-    if (!config.twilio.accountSid || !config.twilio.authToken || !config.twilio.from) {
-      console.warn("Twilio not configured — skipping SMS")
+    const { apiKey, username } = config.africastalking
+    if (!apiKey || !username) {
+      console.warn("AT_API_KEY or AT_USERNAME not configured — skipping SMS")
       return false
     }
 
-    const result = await client.messages.create({
-      from: config.twilio.from,
+    const isSandbox = username === "sandbox"
+    const baseUrl = isSandbox ? "https://api.sandbox.africastalking.com" : "https://api.africastalking.com"
+
+    const formData = new URLSearchParams({
+      username,
       to,
-      body: message,
+      message,
+      ...(config.africastalking.from ? { from: config.africastalking.from } : {}),
     })
 
-    if (result.errorCode || result.status === "failed" || result.status === "undelivered") {
-      console.error("[SMS]", "Twilio error:", result.errorCode, result.errorMessage)
+    const res = await fetch(`${baseUrl}/version1/messaging`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        apiKey,
+      },
+      body: formData.toString(),
+    })
+
+    const text = await res.text()
+    if (!res.ok) {
+      console.error("[SMS]", "Africa's Talking error:", res.status, text)
+      return false
+    }
+
+    if (text.includes("UserInBlacklist")) {
+      console.error("[SMS]", "Phone number is blacklisted:", to)
+      return false
+    }
+    if (text.includes("Sent to 0/")) {
+      console.error("[SMS]", "SMS not delivered:", text)
       return false
     }
 
