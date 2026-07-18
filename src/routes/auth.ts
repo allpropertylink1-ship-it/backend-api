@@ -144,26 +144,39 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
       return
     }
 
+    const metadata = otpRecord.metadata as Record<string, unknown> | null
+
     await prisma.otpToken.update({
       where: { id: otpRecord.id },
       data: { usedAt: new Date() },
     })
 
-    if (type === "EMAIL_VERIFICATION") {
-      await prisma.user.updateMany({
-        where: { email: identifier },
-        data: { emailVerified: new Date(), accountStatus: "ACTIVE" },
-      })
-    } else if (type === "PHONE_VERIFICATION") {
-      await prisma.user.updateMany({
-        where: { phone: identifier },
-        data: { phoneVerified: true, accountStatus: "ACTIVE" },
-      })
-    }
-
-    const user = await prisma.user.findFirst({
+    let user = await prisma.user.findFirst({
       where: type === "EMAIL_VERIFICATION" ? { email: identifier } : { phone: identifier },
     })
+
+    if (!user && metadata) {
+      const userType = metadata.userType as string | null
+      const data: Record<string, unknown> = {
+        ...(metadata.email ? { email: metadata.email as string } : {}),
+        ...(metadata.phone ? { phone: metadata.phone as string } : {}),
+        passwordHash: metadata.passwordHash as string,
+        firstName: metadata.firstName as string,
+        lastName: metadata.lastName as string,
+        ...(userType ? { userTypes: [userType], primaryUserType: userType } : {}),
+        ...(metadata.referredByAgentCode ? { referredByAgentCode: metadata.referredByAgentCode as string } : {}),
+        accountStatus: "ACTIVE",
+        ...(type === "EMAIL_VERIFICATION" ? { emailVerified: new Date() } : { phoneVerified: true }),
+      }
+      user = await prisma.user.create({ data: data as any })
+    } else if (user) {
+      if (type === "EMAIL_VERIFICATION") {
+        await prisma.user.update({ where: { id: user.id }, data: { emailVerified: new Date(), accountStatus: "ACTIVE" } })
+      } else {
+        await prisma.user.update({ where: { id: user.id }, data: { phoneVerified: true, accountStatus: "ACTIVE" } })
+      }
+    }
+
     if (user) {
       const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
       const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
@@ -425,25 +438,8 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     }
     if (phone) {
       const existing = await prisma.user.findFirst({ where: { phone, deletedAt: null } })
-      if (existing) {
-        if (existing.phoneVerified) {
-          res.status(409).json({ error: "Phone number already registered" })
-          return
-        }
-        const passwordHash = await bcrypt.hash(password, 12)
-        await prisma.user.update({
-          where: { id: existing.id },
-          data: { passwordHash, firstName, lastName, ...(userType ? { userTypes: [userType], primaryUserType: userType } : {}), referredByAgentCode: undefined },
-        })
-        const identifier = phone
-        const otpType: "PHONE_VERIFICATION" = "PHONE_VERIFICATION"
-        const code = generateOtp()
-        const expiresAt = new Date(Date.now() + OTP_EXPIRY_MS)
-        const hashedCode = crypto.createHash("sha256").update(code).digest("hex")
-        await prisma.otpToken.create({ data: { identifier, token: hashedCode, type: otpType, expiresAt } })
-        const smsDelivered = await sendSms(phone, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
-        if (!smsDelivered) { res.status(500).json({ error: "Failed to send SMS verification code. Please try again or use email instead." }); return }
-        res.status(201).json({ otpSent: true, otpDestination: identifier, identifier, type: otpType, expiresIn: OTP_EXPIRY_MS / 1000, retryAfter: OTP_COOLDOWN_MS / 1000 })
+      if (existing && existing.phoneVerified) {
+        res.status(409).json({ error: "Phone number already registered" })
         return
       }
     }
@@ -463,16 +459,6 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     }
 
     const passwordHash = await bcrypt.hash(password, 12)
-    const user = await prisma.user.create({
-      data: {
-        ...(email ? { email } : {}),
-        ...(phone ? { phone } : {}),
-        passwordHash, firstName, lastName,
-        referredByAgentCode,
-        ...(userType ? { userTypes: [userType], primaryUserType: userType } : {}),
-      },
-    })
-
     const isEmail = !!email
     const identifier = email || phone!
     const otpType = isEmail ? "EMAIL_VERIFICATION" : "PHONE_VERIFICATION"
@@ -481,22 +467,13 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     const expiresAt = new Date(Date.now() + OTP_EXPIRY_MS)
     const hashedCode = crypto.createHash("sha256").update(code).digest("hex")
 
+    const metadata: Record<string, unknown> = { firstName, lastName, passwordHash, phone: phone || null, email: email || null, referredByAgentCode: referredByAgentCode || null, userType: userType || null }
+
     await prisma.otpToken.create({
-      data: { identifier, token: hashedCode, type: otpType, expiresAt },
+      data: { identifier, token: hashedCode, type: otpType, expiresAt, metadata: metadata as any },
     })
 
     if (isEmail) {
-      await sendEmail(email, "Welcome to All Property Link!", baseEmailHtml(`
-        <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Welcome to All Property Link, ${firstName}!</h2>
-        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">We&rsquo;re excited to have you join Kenya&rsquo;s most reliable marketplace.</p>
-        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Browse properties across Kenya and contact agents directly.</p>
-        <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
-          <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
-            <a href="${FRONTEND_URL}/properties" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Browse Properties</a>
-          </td></tr>
-        </table>
-        <p style="margin:0;font-size:13px;color:#75716B">If you didn't create this account, please ignore this email.</p>
-      `))
       await sendEmail(email, "Verify your email - All Property Link", baseEmailHtml(`
         <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Verify your email</h2>
         <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Use the code below to verify your email address on All Property Link.</p>
@@ -504,7 +481,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
           <span style="font-family:monospace;font-size:32px;font-weight:700;color:#286255;letter-spacing:8px">${code}</span>
         </div>
         <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in 10 minutes.</p>
-        <p style="margin:0;font-size:13px;color:#75716B">If you didn't create an account, please ignore this email.</p>
+        <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
       `))
     } else {
       const smsDelivered = await sendSms(phone!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
@@ -544,42 +521,40 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
       return
     }
 
-    const user = await prisma.user.findFirst({
-      where: {
-        OR: [{ email: oldIdentifier }, { phone: oldIdentifier }],
-        deletedAt: null,
-      },
+    const existingOtp = await prisma.otpToken.findFirst({
+      where: { identifier: oldIdentifier, type: { in: ["EMAIL_VERIFICATION", "PHONE_VERIFICATION"] }, usedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
     })
-    if (!user) {
+    if (!existingOtp) {
       res.status(404).json({ error: "Registration not found. Please start over." })
       return
     }
-    if (user.emailVerified || user.phoneVerified) {
-      res.status(400).json({ error: "This account is already verified. Please log in." })
+    if (!existingOtp.metadata) {
+      res.status(404).json({ error: "Registration not found. Please start over." })
       return
     }
 
     if (email && email !== oldIdentifier) {
       const existing = await prisma.user.findUnique({ where: { email } })
-      if (existing && existing.id !== user.id) {
+      if (existing) {
         res.status(409).json({ error: "Email already registered" })
         return
       }
     }
     if (phone && phone !== oldIdentifier) {
-      const existing = await prisma.user.findFirst({ where: { phone, deletedAt: null, id: { not: user.id } } })
-      if (existing) {
+      const existing = await prisma.user.findFirst({ where: { phone, deletedAt: null } })
+      if (existing && existing.phoneVerified) {
         res.status(409).json({ error: "Phone number already registered" })
         return
       }
     }
 
-    const updateData: Record<string, unknown> = {}
-    if (email) updateData.email = email
-    if (phone) updateData.phone = phone
-    if (firstName) updateData.firstName = firstName
-    if (lastName) updateData.lastName = lastName
-    await prisma.user.update({ where: { id: user.id }, data: updateData })
+    const meta = existingOtp.metadata as Record<string, unknown>
+    const updatedMeta: Record<string, unknown> = { ...meta }
+    if (email) updatedMeta.email = email
+    if (phone) updatedMeta.phone = phone
+    if (firstName) updatedMeta.firstName = firstName
+    if (lastName) updatedMeta.lastName = lastName
 
     const isEmail = !!email
     const newIdentifier = email || phone!
@@ -590,7 +565,7 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
     const hashedCode = crypto.createHash("sha256").update(code).digest("hex")
 
     await prisma.otpToken.create({
-      data: { identifier: newIdentifier, token: hashedCode, type: otpType, expiresAt },
+      data: { identifier: newIdentifier, token: hashedCode, type: otpType, expiresAt, metadata: updatedMeta as any },
     })
 
     if (isEmail) {
@@ -601,7 +576,7 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
           <span style="font-family:monospace;font-size:32px;font-weight:700;color:#286255;letter-spacing:8px">${code}</span>
         </div>
         <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in 10 minutes.</p>
-        <p style="margin:0;font-size:13px;color:#75716B">If you didn't create an account, please ignore this email.</p>
+        <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
       `))
     } else {
       const smsDelivered = await sendSms(phone!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)

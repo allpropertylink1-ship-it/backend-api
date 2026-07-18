@@ -550,6 +550,7 @@ model OtpToken {
   type       OtpType
   expiresAt  DateTime
   usedAt     DateTime?
+  metadata   Json?
   createdAt  DateTime @default(now())
 
   @@index([identifier, type])
