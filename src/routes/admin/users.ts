@@ -91,9 +91,6 @@ router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
 
     await prisma.$transaction(async (tx) => {
       await tx.property.deleteMany({ where: { agentId: userId } })
-      if (user.aplAgentId) {
-        await tx.aplAgent.delete({ where: { id: user.aplAgentId } })
-      }
       await tx.user.delete({ where: { id: userId } })
     })
 
@@ -136,13 +133,9 @@ router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
     switch (action) {
       case "delete":
         await prisma.$transaction(async (tx) => {
-          const users = await tx.user.findMany({ where: { id: { in: ids }, deletedAt: null }, select: { id: true, aplAgentId: true } })
+          const users = await tx.user.findMany({ where: { id: { in: ids }, deletedAt: null }, select: { id: true } })
           const userIds = users.map(u => u.id)
-          const agentIds = users.map(u => u.aplAgentId).filter(Boolean) as string[]
           await tx.property.deleteMany({ where: { agentId: { in: userIds } } })
-          if (agentIds.length > 0) {
-            await tx.aplAgent.deleteMany({ where: { id: { in: agentIds } } })
-          }
           await tx.user.deleteMany({ where: { id: { in: userIds } } })
         })
         break
