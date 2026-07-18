@@ -59,6 +59,10 @@ router.get("/", async (req: Request, res: Response) => {
       ]
     }
     if (city) where.city = city
+    const userType = searchParams.get("type") || ""
+    if (userType === "FUNDI" || userType === "SERVICE_PROVIDER") {
+      where.user = { userTypes: { has: userType } }
+    }
     if (category) {
       where.category = {
         OR: [
