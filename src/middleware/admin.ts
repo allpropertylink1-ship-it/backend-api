@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express"
+import { Permissions } from "../lib/permissions"
 import { verifyAccessToken } from "../lib/jwt"
 
 declare global {
@@ -7,6 +8,7 @@ declare global {
       adminId?: string
       adminEmail?: string
       adminRole?: string
+      adminPermissions?: Permissions
     }
   }
 }
@@ -27,6 +29,7 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
     req.adminId = payload.adminId
     req.adminEmail = payload.email
     req.adminRole = payload.role
+    req.adminPermissions = payload.permissions as Permissions | undefined
     next()
   } catch {
     res.status(401).json({ error: "Invalid or expired token" })

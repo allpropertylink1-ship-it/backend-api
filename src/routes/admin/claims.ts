@@ -1,10 +1,11 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
+import { requirePermission } from "../../middleware/permission"
 
 const router = Router()
 
-router.get("/", requireAdmin, async (req: Request, res: Response) => {
+router.get("/", requireAdmin, requirePermission("claims", "read"), async (req: Request, res: Response) => {
   try {
     const search = (req.query.search as string) || ""
     const status = (req.query.status as string) || ""
@@ -37,7 +38,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/stats", requireAdmin, async (req: Request, res: Response) => {
+router.get("/stats", requireAdmin, requirePermission("claims", "read"), async (req: Request, res: Response) => {
   try {
     const [total, pending, approved, rejected] = await Promise.all([
       prisma.paymentClaim.count(),
@@ -52,7 +53,7 @@ router.get("/stats", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.get("/:id", requireAdmin, requirePermission("claims", "read"), async (req: Request, res: Response) => {
   try {
     const claim = await prisma.paymentClaim.findUnique({
       where: { id: String(req.params.id) },
@@ -68,7 +69,7 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.patch("/:id", requireAdmin, requirePermission("claims", "write"), async (req: Request, res: Response) => {
   try {
     const { status, adminNotes } = req.body
     if (!status || !["APPROVED", "REJECTED"].includes(status)) {
@@ -101,7 +102,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
+router.post("/bulk", requireAdmin, requirePermission("claims", "write"), async (req: Request, res: Response) => {
   try {
     const { ids, action, adminNotes } = req.body as { ids?: string[]; action?: string; adminNotes?: string }
     if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }

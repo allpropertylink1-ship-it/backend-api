@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs"
 import crypto from "crypto"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
+import { requirePermission } from "../../middleware/permission"
 import { sendEmail } from "../../services/email"
 import { config } from "../../config"
 
@@ -19,7 +20,7 @@ function generateAgentCode(fullName: string, count: number): string {
   return `APL-${first3}-${seq}-${mm}/${yy}`
 }
 
-router.get("/", requireAdmin, async (req: Request, res: Response) => {
+router.get("/", requireAdmin, requirePermission("agents", "read"), async (req: Request, res: Response) => {
   try {
     const search = (req.query.search as string) || ""
     const status = (req.query.status as string) || ""
@@ -50,7 +51,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.post("/", requireAdmin, async (req: Request, res: Response) => {
+router.post("/", requireAdmin, requirePermission("agents", "write"), async (req: Request, res: Response) => {
   try {
     const { fullName, email, phone, commissionRate, commissionType, commissionCap } = req.body
     if (!fullName || !email || !phone) {
@@ -145,7 +146,7 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.get("/:id", requireAdmin, requirePermission("agents", "read"), async (req: Request, res: Response) => {
   try {
     const agent = await prisma.aplAgent.findUnique({
       where: { id: String(req.params.id) },
@@ -196,7 +197,7 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.patch("/:id", requireAdmin, requirePermission("agents", "write"), async (req: Request, res: Response) => {
   try {
     const { fullName, email, phone, commissionRate, commissionType, commissionCap } = req.body
     if (!fullName && !email && !phone && commissionRate === undefined && commissionType === undefined && commissionCap === undefined) {
@@ -221,7 +222,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.delete("/:id", requireAdmin, requirePermission("agents", "write"), async (req: Request, res: Response) => {
   try {
     const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.params.id) } })
     if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
@@ -234,7 +235,7 @@ router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.post("/:id/suspend", requireAdmin, async (req: Request, res: Response) => {
+router.post("/:id/suspend", requireAdmin, requirePermission("agents", "write"), async (req: Request, res: Response) => {
   try {
     const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.params.id) } })
     if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
@@ -250,7 +251,7 @@ router.post("/:id/suspend", requireAdmin, async (req: Request, res: Response) =>
   }
 })
 
-router.post("/:id/reactivate", requireAdmin, async (req: Request, res: Response) => {
+router.post("/:id/reactivate", requireAdmin, requirePermission("agents", "write"), async (req: Request, res: Response) => {
   try {
     const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.params.id) } })
     if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
@@ -266,7 +267,7 @@ router.post("/:id/reactivate", requireAdmin, async (req: Request, res: Response)
   }
 })
 
-router.post("/:id/reset-password", requireAdmin, async (req: Request, res: Response) => {
+router.post("/:id/reset-password", requireAdmin, requirePermission("agents", "write"), async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
 
@@ -330,7 +331,7 @@ router.post("/:id/reset-password", requireAdmin, async (req: Request, res: Respo
   }
 });
 
-router.post("/:id/change-email", requireAdmin, async (req: Request, res: Response) => {
+router.post("/:id/change-email", requireAdmin, requirePermission("agents", "write"), async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id)
     const { newEmail } = req.body
@@ -415,7 +416,7 @@ router.post("/:id/change-email", requireAdmin, async (req: Request, res: Respons
   }
 })
 
-router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
+router.post("/bulk", requireAdmin, requirePermission("agents", "write"), async (req: Request, res: Response) => {
   try {
     const { ids, action } = req.body as { ids?: string[]; action?: string }
     if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }

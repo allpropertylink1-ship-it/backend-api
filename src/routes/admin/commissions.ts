@@ -1,10 +1,11 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
+import { requirePermission } from "../../middleware/permission"
 
 const router = Router()
 
-router.get("/", requireAdmin, async (req: Request, res: Response) => {
+router.get("/", requireAdmin, requirePermission("commissions", "read"), async (req: Request, res: Response) => {
   try {
     const search = (req.query.search as string) || ""
     const status = (req.query.status as string) || ""
@@ -46,7 +47,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/stats", requireAdmin, async (req: Request, res: Response) => {
+router.get("/stats", requireAdmin, requirePermission("commissions", "read"), async (req: Request, res: Response) => {
   try {
     const [total, pending, paid, paidAgg] = await Promise.all([
       prisma.commission.count(),
@@ -61,7 +62,7 @@ router.get("/stats", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/agents/:agentId/commissions", requireAdmin, async (req: Request, res: Response) => {
+router.get("/agents/:agentId/commissions", requireAdmin, requirePermission("commissions", "read"), async (req: Request, res: Response) => {
   try {
     const agentId = String(req.params.agentId)
     const commissions = await prisma.commission.findMany({
@@ -79,7 +80,7 @@ router.get("/agents/:agentId/commissions", requireAdmin, async (req: Request, re
   }
 })
 
-router.get("/agents/:agentId/referrals", requireAdmin, async (req: Request, res: Response) => {
+router.get("/agents/:agentId/referrals", requireAdmin, requirePermission("commissions", "read"), async (req: Request, res: Response) => {
   try {
     const agentId = String(req.params.agentId)
     const users = await prisma.user.findMany({
@@ -102,7 +103,7 @@ router.get("/agents/:agentId/referrals", requireAdmin, async (req: Request, res:
   }
 })
 
-router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.get("/:id", requireAdmin, requirePermission("commissions", "read"), async (req: Request, res: Response) => {
   try {
     const commission = await prisma.commission.findUnique({
       where: { id: String(req.params.id) },
@@ -120,7 +121,7 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.patch("/:id", requireAdmin, requirePermission("commissions", "write"), async (req: Request, res: Response) => {
   try {
     const data: Record<string, unknown> = {}
     if (req.body.amount !== undefined) data.amount = req.body.amount
@@ -149,7 +150,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.post("/:id/mark-paid", requireAdmin, async (req: Request, res: Response) => {
+router.post("/:id/mark-paid", requireAdmin, requirePermission("commissions", "write"), async (req: Request, res: Response) => {
   try {
     const commission = await prisma.commission.update({
       where: { id: String(req.params.id) },
@@ -167,7 +168,7 @@ router.post("/:id/mark-paid", requireAdmin, async (req: Request, res: Response) 
   }
 })
 
-router.post("/:id/mark-unpaid", requireAdmin, async (req: Request, res: Response) => {
+router.post("/:id/mark-unpaid", requireAdmin, requirePermission("commissions", "write"), async (req: Request, res: Response) => {
   try {
     const commission = await prisma.commission.update({
       where: { id: String(req.params.id) },
@@ -185,7 +186,7 @@ router.post("/:id/mark-unpaid", requireAdmin, async (req: Request, res: Response
   }
 })
 
-router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
+router.post("/bulk", requireAdmin, requirePermission("commissions", "write"), async (req: Request, res: Response) => {
   try {
     const { ids, action } = req.body as { ids?: string[]; action?: string }
     if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }

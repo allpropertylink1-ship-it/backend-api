@@ -1,10 +1,11 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
+import { requirePermission } from "../../middleware/permission"
 
 const router = Router()
 
-router.get("/stats", requireAdmin, async (req: Request, res: Response) => {
+router.get("/stats", requireAdmin, requirePermission("disputes", "read"), async (req: Request, res: Response) => {
   try {
     const [total, pending, underReview, resolved, rejected] = await Promise.all([
       prisma.dispute.count(),
@@ -20,7 +21,7 @@ router.get("/stats", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/", requireAdmin, async (req: Request, res: Response) => {
+router.get("/", requireAdmin, requirePermission("disputes", "read"), async (req: Request, res: Response) => {
   try {
     const status = (req.query.status as string) || ""
     const page = Math.max(1, parseInt(req.query.page as string) || 1)
@@ -50,7 +51,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.get("/:id", requireAdmin, requirePermission("disputes", "read"), async (req: Request, res: Response) => {
   try {
     const dispute = await prisma.dispute.findUnique({
       where: { id: String(req.params.id) },
@@ -74,7 +75,7 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.patch("/:id", requireAdmin, requirePermission("disputes", "write"), async (req: Request, res: Response) => {
   try {
     const { status, resolution } = req.body
     if (!status) {
@@ -104,7 +105,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
+router.post("/bulk", requireAdmin, requirePermission("disputes", "write"), async (req: Request, res: Response) => {
   try {
     const { ids, action, resolution } = req.body as { ids?: string[]; action?: string; resolution?: string }
     if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }

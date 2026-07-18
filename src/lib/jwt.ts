@@ -8,6 +8,7 @@ export interface JwtPayload {
   email: string
   role: string
   authMethod: "user" | "agent" | "admin"
+  permissions?: Record<string, { read: boolean; write: boolean }>
 }
 
 export function signAccessToken(payload: JwtPayload): string {

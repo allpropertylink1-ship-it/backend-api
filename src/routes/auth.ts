@@ -736,8 +736,9 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
         res.status(401).json({ error: "Admin account no longer exists" })
         return
       }
-      const accessToken = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
-      const refreshToken = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
+      const permissions = admin.permissions as Record<string, { read: boolean; write: boolean }> | undefined
+      const accessToken = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
+      const refreshToken = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
       setTokenCookies(res, accessToken, refreshToken)
       res.json({ success: true })
       return
@@ -819,8 +820,9 @@ router.get("/me", async (req: Request, res: Response) => {
             if (authMethod === "admin" && adminId) {
               const admin = await prisma.admin.findUnique({ where: { id: adminId } })
               if (admin) {
-                newAccess = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
-                newRefresh = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
+                const perms = admin.permissions as Record<string, { read: boolean; write: boolean }> | undefined
+                newAccess = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions: perms })
+                newRefresh = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions: perms })
                 setTokenCookies(res, newAccess, newRefresh)
               }
             } else if (userId) {
@@ -848,9 +850,9 @@ router.get("/me", async (req: Request, res: Response) => {
     if (authMethod === "admin" && adminId) {
       const admin = await prisma.admin.findUnique({
         where: { id: adminId },
-        select: { id: true, email: true, fullName: true, role: true, lastLogin: true },
+        select: { id: true, email: true, fullName: true, role: true, lastLogin: true, permissions: true },
       })
-      res.json({ user: admin ? { ...admin, authMethod } : null })
+      res.json({ user: admin ? { ...admin, authMethod, permissions: admin.permissions } : null })
       return
     }
 
@@ -1271,12 +1273,14 @@ router.post("/admin-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
       data: { lastLogin: new Date() },
     })
 
-    const accessToken = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
-    const refreshToken = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin" })
+    const permissions = admin.permissions as Record<string, { read: boolean; write: boolean }> | undefined
+
+    const accessToken = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
+    const refreshToken = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
 
     setTokenCookies(res, accessToken, refreshToken)
     res.json({
-      user: { id: admin.id, email: admin.email, fullName: admin.fullName, role: admin.role, authMethod: "admin" },
+      user: { id: admin.id, email: admin.email, fullName: admin.fullName, role: admin.role, authMethod: "admin", permissions },
     })
   } catch (error) {
     console.error("[AUTH]", "Admin login error:", error instanceof Error ? error.message : error)

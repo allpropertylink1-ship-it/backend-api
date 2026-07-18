@@ -1,10 +1,11 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
+import { requirePermission } from "../../middleware/permission"
 
 const router = Router()
 
-router.get("/", requireAdmin, async (req: Request, res: Response) => {
+router.get("/", requireAdmin, requirePermission("payouts", "read"), async (req: Request, res: Response) => {
   try {
     const search = (req.query.search as string) || ""
     const status = (req.query.status as string) || ""
@@ -49,7 +50,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/stats", requireAdmin, async (req: Request, res: Response) => {
+router.get("/stats", requireAdmin, requirePermission("payouts", "read"), async (req: Request, res: Response) => {
   try {
     const [total, pending, paid, paidAgg] = await Promise.all([
       prisma.payout.count(),
@@ -64,7 +65,7 @@ router.get("/stats", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/available-properties/:agentId", requireAdmin, async (req: Request, res: Response) => {
+router.get("/available-properties/:agentId", requireAdmin, requirePermission("payouts", "read"), async (req: Request, res: Response) => {
   try {
     const referedUserIds = await prisma.user.findMany({
       where: { aplAgentId: req.params.agentId as string, deletedAt: null },
@@ -88,7 +89,7 @@ router.get("/available-properties/:agentId", requireAdmin, async (req: Request, 
   }
 })
 
-router.post("/", requireAdmin, async (req: Request, res: Response) => {
+router.post("/", requireAdmin, requirePermission("payouts", "write"), async (req: Request, res: Response) => {
   try {
     const { aplAgentId, amount, currency, method, reference, notes, propertyIds } = req.body
     if (!aplAgentId || amount === undefined) {
@@ -126,7 +127,7 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.post("/batch", requireAdmin, async (req: Request, res: Response) => {
+router.post("/batch", requireAdmin, requirePermission("payouts", "write"), async (req: Request, res: Response) => {
   try {
     const { payouts } = req.body
     if (!Array.isArray(payouts) || payouts.length === 0) {
@@ -165,7 +166,7 @@ router.post("/batch", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.patch("/:id", requireAdmin, requirePermission("payouts", "write"), async (req: Request, res: Response) => {
   try {
     const existing = await prisma.payout.findUnique({ where: { id: String(req.params.id) } })
     if (!existing) { res.status(404).json({ error: "Payout not found" }); return }
@@ -196,7 +197,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.post("/:id/mark-paid", requireAdmin, async (req: Request, res: Response) => {
+router.post("/:id/mark-paid", requireAdmin, requirePermission("payouts", "write"), async (req: Request, res: Response) => {
   try {
     const payout = await prisma.payout.update({
       where: { id: String(req.params.id) },
@@ -217,7 +218,7 @@ router.post("/:id/mark-paid", requireAdmin, async (req: Request, res: Response) 
   }
 })
 
-router.post("/:id/cancel", requireAdmin, async (req: Request, res: Response) => {
+router.post("/:id/cancel", requireAdmin, requirePermission("payouts", "write"), async (req: Request, res: Response) => {
   try {
     const existing = await prisma.payout.findUnique({ where: { id: String(req.params.id) } })
     if (!existing) { res.status(404).json({ error: "Payout not found" }); return }
@@ -242,7 +243,7 @@ router.post("/:id/cancel", requireAdmin, async (req: Request, res: Response) => 
   }
 })
 
-router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.delete("/:id", requireAdmin, requirePermission("payouts", "write"), async (req: Request, res: Response) => {
   try {
     const existing = await prisma.payout.findUnique({ where: { id: String(req.params.id) } })
     if (!existing) { res.status(404).json({ error: "Payout not found" }); return }
@@ -256,7 +257,7 @@ router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
+router.post("/bulk", requireAdmin, requirePermission("payouts", "write"), async (req: Request, res: Response) => {
   try {
     const { ids, action } = req.body as { ids?: string[]; action?: string }
     if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }

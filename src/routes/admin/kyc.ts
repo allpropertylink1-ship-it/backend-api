@@ -1,11 +1,12 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
+import { requirePermission } from "../../middleware/permission"
 import { createNotification } from "../../services/notification"
 
 const router = Router()
 
-router.get("/", requireAdmin, async (req: Request, res: Response) => {
+router.get("/", requireAdmin, requirePermission("kyc", "read"), async (req: Request, res: Response) => {
   try {
     const status = (req.query.status as string) || "all"
     const page = Math.max(1, parseInt(req.query.page as string) || 1)
@@ -27,7 +28,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/user/:userId", requireAdmin, async (req: Request, res: Response) => {
+router.get("/user/:userId", requireAdmin, requirePermission("kyc", "read"), async (req: Request, res: Response) => {
   try {
     const userId = String(req.params.userId)
     const documents = await prisma.kycDocument.findMany({

@@ -1,10 +1,11 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
+import { requirePermission } from "../../middleware/permission"
 
 const router = Router()
 
-router.post("/", requireAdmin, async (_req: Request, res: Response) => {
+router.post("/", requireAdmin, (req, res, next) => { if (req.adminRole !== "SUPER_ADMIN") { res.status(403).json({ error: "Only super admins can run migrations" }); return }; next() }, async (_req: Request, res: Response) => {
   try {
     const result = await prisma.$executeRawUnsafe(`
       DO $$ DECLARE

@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express"
 import { v2 as cloudinary } from "cloudinary"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
+import { requirePermission } from "../../middleware/permission"
 import { config } from "../../config"
 import { Role } from "@prisma/client"
 
@@ -27,7 +28,7 @@ function extractPublicId(url: string): string | null {
 
 const router = Router()
 
-router.get("/", requireAdmin, async (req: Request, res: Response) => {
+router.get("/", requireAdmin, requirePermission("users", "read"), async (req: Request, res: Response) => {
   try {
     const search = (req.query.search as string) || ""
     const role = (req.query.role as string) || ""
@@ -58,7 +59,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/pending", requireAdmin, async (_req: Request, res: Response) => {
+router.get("/pending", requireAdmin, requirePermission("users", "read"), async (_req: Request, res: Response) => {
   try {
     const users = await prisma.user.findMany({
       where: { accountStatus: "PENDING_APPROVAL", deletedAt: null },
@@ -72,7 +73,7 @@ router.get("/pending", requireAdmin, async (_req: Request, res: Response) => {
   }
 })
 
-router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.get("/:id", requireAdmin, requirePermission("users", "read"), async (req: Request, res: Response) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: String(req.params.id) },
@@ -86,7 +87,7 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.patch("/:id", requireAdmin, requirePermission("users", "write"), async (req: Request, res: Response) => {
   try {
     const data: Record<string, unknown> = {}
     if (req.body.role) data.role = req.body.role
@@ -106,7 +107,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.delete("/:id", requireAdmin, requirePermission("users", "write"), async (req: Request, res: Response) => {
   try {
     const userId = String(req.params.id)
 
@@ -218,7 +219,7 @@ router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.post("/:id/approve", requireAdmin, async (req: Request, res: Response) => {
+router.post("/:id/approve", requireAdmin, requirePermission("users", "write"), async (req: Request, res: Response) => {
   try {
     const reject = req.body?.reject === true
     const reason = req.body?.reason || ""
@@ -241,7 +242,7 @@ router.post("/:id/approve", requireAdmin, async (req: Request, res: Response) =>
   }
 })
 
-router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
+router.post("/bulk", requireAdmin, requirePermission("users", "write"), async (req: Request, res: Response) => {
   try {
     const { ids, action, role } = req.body as { ids?: string[]; action?: string; role?: string }
     if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }

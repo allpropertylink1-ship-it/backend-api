@@ -1,9 +1,11 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
+import { requirePermission } from "../../middleware/permission"
 import { generateExcel } from "../../lib/excel-export"
 
 const router = Router()
+const requireAnyRead = (req: any, res: any, next: any) => { const { permissions } = req; if (req.adminRole === "SUPER_ADMIN" || !permissions || Object.values(permissions).some((p: any) => p?.read)) return next(); res.status(403).json({ error: "Insufficient permissions" }) }
 
 function toPlain(obj: unknown): Record<string, unknown> {
   return JSON.parse(JSON.stringify(obj, (_key, value) => (typeof value === "bigint" ? Number(value) : value)))

@@ -32,6 +32,7 @@ import servicesRoutes from "./routes/services"
 import reviewsRoutes from "./routes/reviews"
 import adminServicesRoutes from "./routes/admin/services"
 import adminAdminsRoutes from "./routes/admin/admins"
+import adminInviteRoutes from "./routes/admin/invite"
 
 const app = express()
 
@@ -80,6 +81,7 @@ app.use("/api/reviews", reviewsRoutes)
 app.use("/api/admin/services", adminServicesRoutes)
 app.use("/api/admin/admins", adminAdminsRoutes)
 app.use("/api/admin/migrate", adminMigrateRoutes)
+app.use("/api/admin/invite", adminInviteRoutes)
 
 app.use(errorHandler)
 

@@ -1,15 +1,25 @@
-import { Router, Request, Response } from "express"
+import { Router, Request, Response, NextFunction } from "express"
 import bcrypt from "bcryptjs"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 
 const router = Router()
 
-router.get("/", requireAdmin, async (_req: Request, res: Response) => {
+router.use(requireAdmin)
+
+router.use((req: Request, res: Response, next: NextFunction) => {
+  if (req.adminRole !== "SUPER_ADMIN") {
+    res.status(403).json({ error: "Only super admins can manage admin accounts" })
+    return
+  }
+  next()
+})
+
+router.get("/", async (_req: Request, res: Response) => {
   try {
     const admins = await prisma.admin.findMany({
       orderBy: { createdAt: "desc" },
-      select: { id: true, email: true, fullName: true, role: true, createdAt: true, updatedAt: true },
+      select: { id: true, email: true, fullName: true, role: true, permissions: true, createdAt: true, updatedAt: true },
     })
     res.json({ admins })
   } catch (error) {
@@ -18,10 +28,10 @@ router.get("/", requireAdmin, async (_req: Request, res: Response) => {
   }
 })
 
-router.post("/", requireAdmin, async (req: Request, res: Response) => {
+router.post("/", async (req: Request, res: Response) => {
   try {
-    const { email, fullName, password, role } = req.body as {
-      email?: string; fullName?: string; password?: string; role?: string
+    const { email, fullName, password, role, permissions } = req.body as {
+      email?: string; fullName?: string; password?: string; role?: string; permissions?: Record<string, { read: boolean; write: boolean }>
     }
     if (!email || !fullName || !password) {
       res.status(400).json({ error: "email, fullName, and password are required" })
@@ -38,8 +48,8 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
     }
     const passwordHash = await bcrypt.hash(password, 12)
     const admin = await prisma.admin.create({
-      data: { email, fullName, passwordHash, role: role || "SUPER_ADMIN" },
-      select: { id: true, email: true, fullName: true, role: true, createdAt: true },
+      data: { email, fullName, passwordHash, role: role || "ADMIN", permissions: permissions || {} },
+      select: { id: true, email: true, fullName: true, role: true, permissions: true, createdAt: true },
     })
     res.status(201).json({ admin })
   } catch (error) {
@@ -48,7 +58,7 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.patch("/:id", async (req: Request, res: Response) => {
   try {
     const data: Record<string, unknown> = {}
     if (req.body.fullName) data.fullName = req.body.fullName
@@ -61,6 +71,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
       data.passwordHash = await bcrypt.hash(String(req.body.password), 12)
     }
     if (req.body.role) data.role = req.body.role
+    if (req.body.permissions) data.permissions = req.body.permissions
     await prisma.admin.update({ where: { id: String(req.params.id) }, data })
     res.json({ success: true })
   } catch (error) {
@@ -69,7 +80,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.delete("/:id", async (req: Request, res: Response) => {
   try {
     if (req.adminId === String(req.params.id)) {
       res.status(400).json({ error: "You cannot delete your own admin account" })
@@ -85,7 +96,7 @@ router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
+router.post("/bulk", async (req: Request, res: Response) => {
   try {
     const { ids, action } = req.body as { ids?: string[]; action?: string }
     if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }
