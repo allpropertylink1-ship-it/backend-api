@@ -89,9 +89,9 @@ router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
     const user = await prisma.user.findUnique({ where: { id: userId } })
     if (!user) { res.status(404).json({ error: "User not found" }); return }
 
-    await prisma.$transaction(async (tx) => {
-      await tx.property.deleteMany({ where: { agentId: userId } })
-      await tx.user.delete({ where: { id: userId } })
+    await prisma.user.update({
+      where: { id: userId },
+      data: { deletedAt: new Date(), email: null, phone: null, passwordHash: null },
     })
 
     await prisma.auditLog.create({ data: { action: "DELETE", entityType: "USER", entityId: userId, newData: { deletedBy: req.adminId, deletedByEmail: req.adminEmail } } })
@@ -132,11 +132,9 @@ router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
 
     switch (action) {
       case "delete":
-        await prisma.$transaction(async (tx) => {
-          const users = await tx.user.findMany({ where: { id: { in: ids }, deletedAt: null }, select: { id: true } })
-          const userIds = users.map(u => u.id)
-          await tx.property.deleteMany({ where: { agentId: { in: userIds } } })
-          await tx.user.deleteMany({ where: { id: { in: userIds } } })
+        await prisma.user.updateMany({
+          where: { id: { in: ids }, deletedAt: null },
+          data: { deletedAt: new Date(), email: null, phone: null, passwordHash: null },
         })
         break
       case "suspend":

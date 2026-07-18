@@ -223,7 +223,10 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
 
 router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
+    const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.params.id) } })
+    if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
     await prisma.aplAgent.delete({ where: { id: String(req.params.id) } })
+    await prisma.auditLog.create({ data: { action: "DELETE", entityType: "APL_AGENT", entityId: String(req.params.id), newData: { deletedBy: req.adminId, deletedByEmail: req.adminEmail, name: agent.fullName } } })
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/APL-AGENTS]", "Delete error:", error instanceof Error ? error.message : error)
@@ -420,6 +423,7 @@ router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
     switch (action) {
       case "delete":
         await prisma.aplAgent.deleteMany({ where: { id: { in: ids } } })
+        await prisma.auditLog.create({ data: { action: "BULK_DELETE", entityType: "APL_AGENT", entityId: ids.join(","), newData: { deletedBy: req.adminId, deletedByEmail: req.adminEmail, count: ids.length } } })
         break
       case "suspend":
         await prisma.aplAgent.updateMany({ where: { id: { in: ids } }, data: { status: "SUSPENDED", suspendedAt: new Date() } })

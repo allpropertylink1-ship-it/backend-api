@@ -71,6 +71,10 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
 
 router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
+    if (req.adminId === String(req.params.id)) {
+      res.status(400).json({ error: "You cannot delete your own admin account" })
+      return
+    }
     const admin = await prisma.admin.findUnique({ where: { id: String(req.params.id) } })
     if (!admin) { res.status(404).json({ error: "Admin not found" }); return }
     await prisma.admin.delete({ where: { id: String(req.params.id) } })
@@ -88,7 +92,15 @@ router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
 
     switch (action) {
       case "delete":
-        await prisma.admin.deleteMany({ where: { id: { in: ids } } })
+        const filtered = ids.filter(id => id !== req.adminId)
+        if (filtered.length === 0) {
+          res.status(400).json({ error: "You cannot delete your own admin account" })
+          return
+        }
+        if (filtered.length < ids.length) {
+          console.warn("[ADMIN/ADMINS]", "Admin attempted self-deletion in bulk — skipped self")
+        }
+        await prisma.admin.deleteMany({ where: { id: { in: filtered } } })
         break
       default:
         res.status(400).json({ error: `Unknown action: ${action}` }); return

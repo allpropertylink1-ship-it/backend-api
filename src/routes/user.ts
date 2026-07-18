@@ -162,20 +162,15 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
 
     await Promise.allSettled(cloudinaryDeletions)
 
-    // Hard delete properties (onDelete: SetNull on Property, so we delete explicitly)
-    if (user.properties.length > 0) {
-      await prisma.property.deleteMany({ where: { agentId: user.id } })
-    }
-
-    // Hard delete the user — cascades to accounts, sessions,
-    // notifications, refreshTokens, kycDocuments
-    await prisma.user.delete({ where: { id: user.id } })
+    // Soft-delete the user — sets deletedAt so the account can be recovered.
+    // Properties survive (agentId is automatically set to null by schema's onDelete: SetNull).
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { deletedAt: new Date(), email: null, phone: null, passwordHash: null },
+    })
 
     // Notify admins
-    const admins = await prisma.user.findMany({
-      where: { role: "ADMIN" },
-      select: { email: true },
-    })
+    const admins = await prisma.admin.findMany({ select: { email: true } })
     const adminEmails = admins.map(a => a.email).filter(Boolean) as string[]
     if (adminEmails.length > 0) {
       sendEmail(
