@@ -152,12 +152,12 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
     if (type === "EMAIL_VERIFICATION") {
       await prisma.user.updateMany({
         where: { email: identifier },
-        data: { emailVerified: new Date() },
+        data: { emailVerified: new Date(), accountStatus: "ACTIVE" },
       })
     } else if (type === "PHONE_VERIFICATION") {
       await prisma.user.updateMany({
         where: { phone: identifier },
-        data: { phoneVerified: true },
+        data: { phoneVerified: true, accountStatus: "ACTIVE" },
       })
     }
 
@@ -468,7 +468,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
         ...(email ? { email } : {}),
         ...(phone ? { phone } : {}),
         passwordHash, firstName, lastName,
-        accountStatus: "ACTIVE", referredByAgentCode,
+        referredByAgentCode,
         ...(userType ? { userTypes: [userType], primaryUserType: userType } : {}),
       },
     })

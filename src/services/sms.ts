@@ -42,6 +42,7 @@ export async function sendSms(to: string, message: string): Promise<boolean> {
       return false
     }
 
+    console.log("[SMS]", "Sent successfully via AT")
     return true
   } catch (error) {
     console.error("[SMS]", "Failed to send SMS:", error instanceof Error ? error.message : error)
