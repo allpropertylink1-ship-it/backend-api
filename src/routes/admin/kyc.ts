@@ -185,7 +185,7 @@ router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
     switch (action) {
       case "approve":
         await prisma.kycDocument.updateMany({ where: { id: { in: kycIds } }, data: { status: "VERIFIED", verifiedAt: new Date(), verifiedBy: req.adminId } })
-        await prisma.user.updateMany({ where: { id: { in: userIds } }, data: { kycStatus: "VERIFIED" } })
+        await prisma.user.updateMany({ where: { id: { in: userIds } }, data: { kycStatus: "VERIFIED", accountStatus: "ACTIVE" } })
         break
       case "reject":
         await prisma.kycDocument.updateMany({ where: { id: { in: kycIds } }, data: { status: "REJECTED", verifiedAt: new Date(), verifiedBy: req.adminId } })

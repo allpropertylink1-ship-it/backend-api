@@ -152,19 +152,35 @@ async function main() {
     const userTypes = [u.userType]
     if (u.userType === "PROPERTY_OWNER") userTypes.push("AGENT")
 
-    const user = await prisma.user.upsert({
-      where: { email: u.email },
-      update: { phoneVerified: true, userTypes, kycStatus: "VERIFIED", accountStatus: "ACTIVE" },
-      create: {
-        email: u.email, phone: u.phone, passwordHash: HASH, firstName: u.firstName, lastName: u.lastName,
-        role: isFundi || isService ? "APPLICANT" : "AGENT",
-        userTypes, phoneVerified: true, kycStatus: "VERIFIED", accountStatus: "ACTIVE",
-        isAgent: !isFundi && !isService,
-        companyName: u.companyName, category: u.category, specialties: u.specialties || [],
-        approvedAt: new Date(), approvedBy: adminId,
-        onboardingComplete: true,
-      },
-    })
+    const baseData = {
+      phone: u.phone, passwordHash: HASH, firstName: u.firstName, lastName: u.lastName,
+      role: isFundi || isService ? "APPLICANT" : "AGENT",
+      userTypes, phoneVerified: true, kycStatus: "VERIFIED", accountStatus: "ACTIVE",
+      isAgent: !isFundi && !isService,
+      companyName: u.companyName, category: u.category, specialties: u.specialties || [],
+      approvedAt: new Date(), approvedBy: adminId,
+      onboardingComplete: true,
+    }
+
+    let user = await prisma.user.findFirst({ where: { email: u.email, deletedAt: null } })
+    if (!user) {
+      const existing = await prisma.user.findFirst({ where: { email: u.email } })
+      if (existing) {
+        user = await prisma.user.update({
+          where: { id: existing.id },
+          data: { ...baseData, deletedAt: null, email: u.email },
+        })
+      } else {
+        user = await prisma.user.create({
+          data: { ...baseData, email: u.email },
+        })
+      }
+    } else {
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: { phoneVerified: true, userTypes, kycStatus: "VERIFIED", accountStatus: "ACTIVE" },
+      })
+    }
     createdUsers[u.email] = user.id
 
     // Link referrals
@@ -207,7 +223,7 @@ async function main() {
     const slug = p.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
     const images = [img(`${p.imgBase}-1`), img(`${p.imgBase}-2`), img(`${p.imgBase}-3`)]
 
-    const existing = await prisma.property.findUnique({ where: { slug } })
+    const existing = await prisma.property.findFirst({ where: { slug, deletedAt: null } })
     if (!existing) {
       await prisma.property.create({
         data: {
