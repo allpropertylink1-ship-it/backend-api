@@ -30,6 +30,7 @@ export async function sendSms(to: string, message: string): Promise<boolean> {
     const text = await res.text()
     if (!res.ok) {
       console.error("[SMS]", "Africa's Talking error:", res.status, text)
+      console.log("[SMS_DEBUG] Request URL:", baseUrl, "username:", username, "to:", to)
       return false
     }
 
