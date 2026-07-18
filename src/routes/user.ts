@@ -109,8 +109,10 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
       return
     }
 
+    const userId = req.user!.userId
+
     const user = await prisma.user.findUnique({
-      where: { id: req.user!.userId },
+      where: { id: userId },
       include: {
         kycDocuments: { select: { frontImage: true, backImage: true, businessPermit: true } },
         properties: { select: { id: true, images: true } },
@@ -134,6 +136,16 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
 
     if (user.passportPhoto) {
       const pid = extractPublicId(user.passportPhoto)
+      if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+    }
+
+    if (user.businessLogo) {
+      const pid = extractPublicId(user.businessLogo)
+      if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+    }
+
+    if (user.businessProfilePhoto) {
+      const pid = extractPublicId(user.businessProfilePhoto)
       if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
     }
 
@@ -162,11 +174,49 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
 
     await Promise.allSettled(cloudinaryDeletions)
 
-    // Soft-delete the user — sets deletedAt so the account can be recovered.
-    // Properties survive (agentId is automatically set to null by schema's onDelete: SetNull).
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { deletedAt: new Date(), email: null, phone: null, passwordHash: null },
+    // Hard-delete child records and anonymize user in a single transaction
+    await prisma.$transaction(async (tx) => {
+      await tx.property.deleteMany({ where: { agentId: userId } })
+      await tx.serviceListing.deleteMany({ where: { userId } })
+      await tx.kycDocument.deleteMany({ where: { userId } })
+      await tx.review.deleteMany({ where: { userId } })
+      await tx.notification.deleteMany({ where: { userId } })
+      await tx.refreshToken.deleteMany({ where: { userId } })
+      await tx.pdfFile.deleteMany({ where: { userId } })
+      await tx.commission.deleteMany({ where: { userId } })
+      await tx.account.deleteMany({ where: { userId } })
+      await tx.session.deleteMany({ where: { userId } })
+
+      await tx.auditLog.updateMany({ where: { userId }, data: { userId: null } })
+
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          passwordHash: null,
+          avatar: null,
+          businessLogo: null,
+          businessProfilePhoto: null,
+          companyName: null,
+          contactPerson: null,
+          category: null,
+          specialties: [],
+          location: null,
+          city: null,
+          address: null,
+          postalCode: null,
+          website: null,
+          estateSubLocation: null,
+          kycStatus: "NONE",
+          accountStatus: "DELETED",
+          deletedAt: new Date(),
+          isAgent: false,
+          agentLicense: null,
+          agencyName: null,
+          onboardingComplete: false,
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+        },
+      })
     })
 
     // Notify admins

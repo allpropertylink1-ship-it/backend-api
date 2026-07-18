@@ -188,7 +188,13 @@ router.get("/referrals", authenticate, requireAgent(async (req: Request, res: Re
   const page = Math.max(1, parseInt(req.query.page as string) || 1)
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
   const search = (req.query.search as string) || ""
-  const where: Record<string, unknown> = { aplAgentId: agentId, deletedAt: null }
+  const status = (req.query.status as string) || "ACTIVE"
+  const where: Record<string, unknown> = { aplAgentId: agentId }
+  if (status === "DELETED") {
+    where.deletedAt = { not: null }
+  } else {
+    where.deletedAt = null
+  }
   if (search) {
     where.OR = [
       { firstName: { contains: search, mode: "insensitive" } },
@@ -200,12 +206,12 @@ router.get("/referrals", authenticate, requireAgent(async (req: Request, res: Re
   const [referrals, total] = await Promise.all([
     prisma.user.findMany({
       where: where as any,
-      orderBy: { createdAt: "desc" },
+      orderBy: status === "DELETED" ? { deletedAt: "desc" } : { createdAt: "desc" },
       skip: (page - 1) * limit,
       take: limit,
       select: {
         id: true, firstName: true, lastName: true, email: true, phone: true,
-        category: true, accountStatus: true, createdAt: true,
+        category: true, accountStatus: true, createdAt: true, deletedAt: true,
         _count: { select: { properties: true } },
       },
     }),
@@ -220,7 +226,7 @@ router.get("/referrals/:id", authenticate, requireAgent(async (req: Request, res
   const referralId = String(req.params.id)
 
   const referral = await prisma.user.findFirst({
-    where: { id: referralId, aplAgentId: agentId, deletedAt: null },
+    where: { id: referralId, aplAgentId: agentId },
     select: {
       id: true, firstName: true, lastName: true, email: true, phone: true,
       category: true, kycStatus: true, accountStatus: true, createdAt: true,

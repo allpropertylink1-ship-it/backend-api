@@ -1,7 +1,29 @@
 import { Router, Request, Response } from "express"
+import { v2 as cloudinary } from "cloudinary"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
+import { config } from "../../config"
 import { Role } from "@prisma/client"
+
+if (config.cloudinary.cloudName) {
+  cloudinary.config({
+    cloud_name: config.cloudinary.cloudName,
+    api_key: config.cloudinary.apiKey,
+    api_secret: config.cloudinary.apiSecret,
+  })
+}
+
+function extractPublicId(url: string): string | null {
+  if (!url) return null
+  try {
+    const parts = new URL(url).pathname.split("/")
+    const uploadIndex = parts.indexOf("upload")
+    if (uploadIndex === -1) return null
+    return parts.slice(uploadIndex + 2).join("/").replace(/\.[^.]+$/, "")
+  } catch {
+    return null
+  }
+}
 
 const router = Router()
 
@@ -14,7 +36,8 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
     const page = Math.max(1, parseInt(req.query.page as string) || 1)
     const pageSize = Math.min(100, Math.max(1, parseInt(req.query.pageSize as string) || 20))
 
-    const where: Record<string, unknown> = { deletedAt: null }
+    const where: Record<string, unknown> = {}
+    if (status !== "DELETED") where.deletedAt = null
     if (search) where.OR = [{ firstName: { contains: search, mode: "insensitive" } }, { lastName: { contains: search, mode: "insensitive" } }, { email: { contains: search, mode: "insensitive" } }, { companyName: { contains: search, mode: "insensitive" } }]
     if (role) where.role = role
     if (status) where.accountStatus = status
@@ -23,7 +46,7 @@ router.get("/", requireAdmin, async (req: Request, res: Response) => {
     const [users, total] = await Promise.all([
       prisma.user.findMany({
         where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize,
-        select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, accountStatus: true, kycStatus: true, isAgent: true, aplAgentId: true, companyName: true, category: true, userTypes: true, primaryUserType: true, location: true, city: true, avatar: true, createdAt: true, approvedAt: true, lastLogin: true, kycDocuments: { select: { id: true, documentType: true, status: true } }, _count: { select: { properties: true, serviceListings: true } } },
+        select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, accountStatus: true, kycStatus: true, isAgent: true, aplAgentId: true, companyName: true, category: true, userTypes: true, primaryUserType: true, location: true, city: true, avatar: true, createdAt: true, approvedAt: true, lastLogin: true, deletedAt: true, kycDocuments: { select: { id: true, documentType: true, status: true } }, _count: { select: { properties: true, serviceListings: true } } },
       }),
       prisma.user.count({ where: where as any }),
     ])
@@ -86,12 +109,105 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
 router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
   try {
     const userId = String(req.params.id)
-    const user = await prisma.user.findUnique({ where: { id: userId } })
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        kycDocuments: { select: { frontImage: true, backImage: true, businessPermit: true } },
+        properties: { select: { id: true, images: true } },
+      },
+    })
     if (!user) { res.status(404).json({ error: "User not found" }); return }
 
-    await prisma.user.update({
-      where: { id: userId },
-      data: { deletedAt: new Date(), email: null, phone: null, passwordHash: null },
+    const cloudinaryDeletions: Promise<unknown>[] = []
+
+    if (user.avatar) {
+      const pid = extractPublicId(user.avatar)
+      if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+    }
+
+    if (user.passportPhoto) {
+      const pid = extractPublicId(user.passportPhoto)
+      if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+    }
+
+    if (user.businessLogo) {
+      const pid = extractPublicId(user.businessLogo)
+      if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+    }
+
+    if (user.businessProfilePhoto) {
+      const pid = extractPublicId(user.businessProfilePhoto)
+      if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+    }
+
+    for (const doc of user.kycDocuments) {
+      if (doc.frontImage) {
+        const pid = extractPublicId(doc.frontImage)
+        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+      }
+      if (doc.backImage) {
+        const pid = extractPublicId(doc.backImage)
+        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+      }
+      if (doc.businessPermit) {
+        const pid = extractPublicId(doc.businessPermit)
+        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+      }
+    }
+
+    for (const prop of user.properties) {
+      const images: string[] = typeof prop.images === "string" ? JSON.parse(prop.images) : prop.images || []
+      for (const img of images) {
+        const pid = extractPublicId(img)
+        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
+      }
+    }
+
+    await Promise.allSettled(cloudinaryDeletions)
+
+    await prisma.$transaction(async (tx) => {
+      await tx.property.deleteMany({ where: { agentId: userId } })
+      await tx.serviceListing.deleteMany({ where: { userId } })
+      await tx.kycDocument.deleteMany({ where: { userId } })
+      await tx.review.deleteMany({ where: { userId } })
+      await tx.notification.deleteMany({ where: { userId } })
+      await tx.refreshToken.deleteMany({ where: { userId } })
+      await tx.pdfFile.deleteMany({ where: { userId } })
+      await tx.commission.deleteMany({ where: { userId } })
+      await tx.account.deleteMany({ where: { userId } })
+      await tx.session.deleteMany({ where: { userId } })
+
+      await tx.auditLog.updateMany({ where: { userId }, data: { userId: null } })
+
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          passwordHash: null,
+          avatar: null,
+          businessLogo: null,
+          businessProfilePhoto: null,
+          companyName: null,
+          contactPerson: null,
+          category: null,
+          specialties: [],
+          location: null,
+          city: null,
+          address: null,
+          postalCode: null,
+          website: null,
+          estateSubLocation: null,
+          kycStatus: "NONE",
+          accountStatus: "DELETED",
+          deletedAt: new Date(),
+          isAgent: false,
+          agentLicense: null,
+          agencyName: null,
+          onboardingComplete: false,
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+        },
+      })
     })
 
     await prisma.auditLog.create({ data: { action: "DELETE", entityType: "USER", entityId: userId, newData: { deletedBy: req.adminId, deletedByEmail: req.adminEmail } } })
