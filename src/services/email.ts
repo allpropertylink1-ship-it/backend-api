@@ -1,32 +1,31 @@
 import { config } from "../config"
 
-const BREVO_API = "https://api.brevo.com/v3/smtp/email"
+const RESEND_API = "https://api.resend.com/emails"
 
 export async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
   try {
-    if (!config.brevo.apiKey) {
-      console.warn("BREVO_API_KEY not configured — skipping email")
+    if (!config.resend.apiKey) {
+      console.warn("RESEND_API_KEY not configured — skipping email")
       return false
     }
 
-    const res = await fetch(BREVO_API, {
+    const res = await fetch(RESEND_API, {
       method: "POST",
       headers: {
-        "accept": "application/json",
-        "api-key": config.brevo.apiKey,
+        "Authorization": `Bearer ${config.resend.apiKey}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        sender: { email: "allpropertylink1@gmail.com", name: "All Property Link" },
-        to: [{ email: to }],
+        from: "All Property Link <onboarding@resend.dev>",
+        to: [to],
         subject,
-        htmlContent: html,
+        html,
       }),
     })
 
     if (!res.ok) {
       const body = await res.text()
-      console.error("[EMAIL]", "Brevo error:", res.status, body)
+      console.error("[EMAIL]", "Resend error:", res.status, body)
       return false
     }
 

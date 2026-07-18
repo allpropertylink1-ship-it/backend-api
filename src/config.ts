@@ -25,8 +25,8 @@ export const config = {
   cors: {
     origins: (process.env.CORS_ORIGINS || "http://localhost:3000").split(",").map(s => s.trim()),
   },
-  brevo: {
-    apiKey: process.env.BREVO_API_KEY || "",
+  resend: {
+    apiKey: process.env.RESEND_API_KEY || "",
   },
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME || "",
