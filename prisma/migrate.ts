@@ -2,9 +2,23 @@ import { PrismaClient, Prisma } from "@prisma/client"
 import bcrypt from "bcryptjs"
 import * as fs from "fs"
 import * as path from "path"
+import { v2 as cloudinary } from "cloudinary"
 
 const prisma = new PrismaClient()
 const HASH = bcrypt.hashSync("Migrate@123", 12)
+
+// Init Cloudinary if configured
+const CLOUDINARY_CONFIGURED = !!(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET)
+if (CLOUDINARY_CONFIGURED) {
+  cloudinary.config({
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME!,
+    api_key: process.env.CLOUDINARY_API_KEY!,
+    api_secret: process.env.CLOUDINARY_API_SECRET!,
+  })
+}
+
+const OLD_SITE = "https://allpropertylink.com"
+const MIGRATE_IMAGES = process.env.MIGRATE_IMAGES === "true"
 
 const DATA_DIR = path.resolve(__dirname, "../../scraped-data")
 
@@ -470,6 +484,110 @@ async function main() {
     await prisma.serviceListing.createMany({ data: batch as any, skipDuplicates: true })
   }
   console.log(`  ${fundiSvcCount} fundi service listings created`)
+
+  // ── 8. Migrate images to Cloudinary ─────────────────────────
+  if (MIGRATE_IMAGES) {
+    console.log("\n[8] Migrating images to Cloudinary...")
+    if (!CLOUDINARY_CONFIGURED) {
+      console.log("  SKIPPED — Cloudinary not configured (set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET)")
+    } else {
+      let imgTotal = 0; let imgOk = 0; let imgFail = 0
+
+      function absUrl(url: string): string {
+        if (!url || url.startsWith("https://res.cloudinary.com")) return ""
+        if (url.startsWith("https://") || url.startsWith("http://")) return url
+        if (url.startsWith("//")) return `https:${url}`
+        if (url.startsWith("/")) return `${OLD_SITE}${url}`
+        return `${OLD_SITE}/${url}`
+      }
+
+      async function downloadUpload(url: string, folder: string): Promise<string | null> {
+        const abs = absUrl(url)
+        if (!abs || abs.includes("placeholder")) return null
+        try {
+          const resp = await fetch(abs, { signal: AbortSignal.timeout(15000) })
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+          const buf = Buffer.from(await resp.arrayBuffer())
+          const b64 = buf.toString("base64")
+          const mime = resp.headers.get("content-type") || "image/jpeg"
+          const dataUri = `data:${mime};base64,${b64}`
+          const result = await cloudinary.uploader.upload(dataUri, {
+            folder: `allpropertylink/${folder}`,
+            resource_type: "auto",
+          })
+          return result.secure_url
+        } catch (e: any) {
+          console.error(`  FAILED: ${abs.substring(0, 80)} — ${e.message}`)
+          return null
+        }
+      }
+
+      // 8a. KYC documents
+      console.log("\n  8a. KYC documents...")
+      const kycs = await prisma.kycDocument.findMany({ where: { frontImage: { not: { startsWith: "https://res.cloudinary" } } } })
+      for (const kyc of kycs) {
+        const newFront = await downloadUpload(kyc.frontImage, "kyc")
+        if (newFront) {
+          await prisma.kycDocument.update({ where: { id: kyc.id }, data: { frontImage: newFront } })
+          imgOk++
+        } else { imgFail++ }
+        imgTotal++
+        if (kyc.backImage) {
+          imgTotal++
+          const newBack = await downloadUpload(kyc.backImage, "kyc")
+          if (newBack) {
+            await prisma.kycDocument.update({ where: { id: kyc.id }, data: { backImage: newBack } })
+            imgOk++
+          } else { imgFail++ }
+        }
+        if (imgTotal % 20 === 0) console.log(`    ${imgTotal} processed, ${imgOk} ok, ${imgFail} failed`)
+      }
+      console.log(`    KYC done: ${imgOk} uploaded, ${imgFail} failed`)
+
+      // 8b. Property images
+      console.log("\n  8b. Property images...")
+      const props = await prisma.property.findMany()
+      for (const prop of props) {
+        const imgs: string[] = typeof prop.images === "string" ? JSON.parse(prop.images) : prop.images as any
+        const newImgs: string[] = []
+        for (const img of imgs) {
+          if (img.startsWith("https://res.cloudinary")) { newImgs.push(img); continue }
+          imgTotal++
+          const newUrl = await downloadUpload(img, "property-listings")
+          if (newUrl) { newImgs.push(newUrl); imgOk++ }
+          else { newImgs.push(img); imgFail++ }
+        }
+        if (newImgs.some((u, i) => u !== imgs[i])) {
+          await prisma.property.update({ where: { id: prop.id }, data: { images: newImgs } })
+        }
+      }
+      console.log(`    Properties done: ${imgOk} total uploaded so far`)
+
+      // 8c. Service images
+      console.log("\n  8c. Service images...")
+      const svcs = await prisma.serviceListing.findMany()
+      for (const svc of svcs) {
+        if (!svc.images) continue
+        const imgs: string[] = typeof svc.images === "string" ? JSON.parse(svc.images) : svc.images as any
+        const newImgs: string[] = []
+        for (const img of imgs) {
+          if (img.startsWith("https://res.cloudinary") || img.includes("placeholder")) { newImgs.push(img); continue }
+          imgTotal++
+          const newUrl = await downloadUpload(img, "service-listings")
+          if (newUrl) { newImgs.push(newUrl); imgOk++ }
+          else { newImgs.push(img); imgFail++ }
+        }
+        if (newImgs.some((u, i) => u !== imgs[i])) {
+          await prisma.serviceListing.update({ where: { id: svc.id }, data: { images: newImgs } })
+        }
+      }
+      console.log(`    Services done: ${imgOk} total uploaded so far`)
+
+      console.log(`\n  Image migration complete: ${imgOk} uploaded, ${imgFail} failed`)
+    }
+  } else {
+    console.log("\n[8] Image migration SKIPPED — set MIGRATE_IMAGES=true to migrate images to Cloudinary")
+  }
 
   // ── Summary ─────────────────────────────────────────────────
   console.log("\n=== Migration Summary ===")
