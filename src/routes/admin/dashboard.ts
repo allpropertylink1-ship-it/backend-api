@@ -10,7 +10,7 @@ router.get("/", requireAdmin, requirePermission("dashboard", "read"), async (_re
     const now = new Date()
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
 
-    const [totalUsers, pendingApprovals, activeProperties, pendingReviews, kycPending, totalAgents, recentRegistrations, userRegistrations, topCities, commissionStats, commissionPaidAgg] = await Promise.all([
+    const [totalUsers, pendingApprovals, activeProperties, pendingReviews, kycPending, totalAgents, recentRegistrations, userRegistrations, topCities] = await Promise.all([
       prisma.user.count({ where: { deletedAt: null } }),
       prisma.user.count({ where: { accountStatus: "PENDING_APPROVAL", deletedAt: null } }),
       prisma.property.count({ where: { moderationStatus: "APPROVED", isPublished: true, deletedAt: null } }),
@@ -20,8 +20,6 @@ router.get("/", requireAdmin, requirePermission("dashboard", "read"), async (_re
       prisma.user.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, firstName: true, lastName: true, email: true, role: true, accountStatus: true, createdAt: true, avatar: true } }),
       prisma.user.findMany({ where: { deletedAt: null, createdAt: { gte: thirtyDaysAgo } }, select: { createdAt: true } }),
       prisma.property.groupBy({ by: ["city"], _count: { city: true }, where: { deletedAt: null }, orderBy: { _count: { city: "desc" } }, take: 10 }),
-      prisma.commission.groupBy({ by: ["status"], _count: true }),
-      prisma.commission.aggregate({ where: { status: "PAID" }, _sum: { amount: true } }),
     ])
 
     const registrationsByDay: { date: string; count: number }[] = []
@@ -32,17 +30,12 @@ router.get("/", requireAdmin, requirePermission("dashboard", "read"), async (_re
       cursor.setDate(cursor.getDate() + 1)
     }
 
-    const totalCommissions = commissionStats.reduce((s, c) => s + c._count, 0)
-    const pendingCommissions = commissionStats.find(c => c.status === "PENDING")?._count || 0
-    const paidCommissions = commissionStats.find(c => c.status === "PAID")?._count || 0
-
     res.json({
       totalUsers, pendingApprovals, activeProperties, pendingReviews,
       kycPending, totalAgents,
       recentRegistrations,
       topCities: topCities.map((c) => ({ city: c.city, count: c._count.city })),
       registrationsByDay,
-      commissions: { total: totalCommissions, pending: pendingCommissions, paid: paidCommissions, totalPaidAmount: commissionPaidAgg._sum.amount || 0 },
     })
   } catch (error) {
     console.error("[ADMIN/DASHBOARD]", "Dashboard API error:", error instanceof Error ? error.message : error)

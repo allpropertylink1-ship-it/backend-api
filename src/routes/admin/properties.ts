@@ -1,5 +1,4 @@
 import { Router, Request, Response } from "express"
-import { Prisma } from "@prisma/client"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
@@ -75,42 +74,6 @@ router.patch("/:id", requireAdmin, requirePermission("properties", "write"), asy
     await prisma.property.update({ where: { id: String(req.params.id) }, data })
 
     if (property.agentId && req.body.moderationStatus === "APPROVED") {
-      const owner = await prisma.user.findUnique({
-        where: { id: property.agentId },
-        select: { aplAgentId: true },
-      })
-      if (owner?.aplAgentId) {
-        const existing = await prisma.commission.findFirst({
-          where: { propertyId: property.id, aplAgentId: owner.aplAgentId },
-        })
-        if (!existing) {
-          const agent = await prisma.aplAgent.findUnique({
-            where: { id: owner.aplAgentId },
-            select: { commissionRate: true, commissionType: true, commissionCap: true },
-          })
-          let amount = new Prisma.Decimal(0)
-          if (agent) {
-            const price = new Prisma.Decimal(Number(property.price))
-            if (agent.commissionType === "PERCENTAGE") {
-              amount = price.mul(agent.commissionRate).div(100)
-            } else {
-              amount = new Prisma.Decimal(Number(agent.commissionRate))
-            }
-            if (agent.commissionCap && amount.greaterThan(agent.commissionCap)) {
-              amount = new Prisma.Decimal(Number(agent.commissionCap))
-            }
-          }
-          await prisma.commission.create({
-            data: {
-              aplAgentId: owner.aplAgentId,
-              propertyId: property.id,
-              userId: property.agentId,
-              amount,
-              currency: property.currency || "KES",
-            },
-          })
-        }
-      }
       await createNotification({ userId: property.agentId, title: "Property Approved", message: `Your listing "${property.title}" has been approved and published.`, type: "LISTING_APPROVED", link: "/dashboard/listings" })
     }
     if (property.agentId && req.body.moderationStatus === "REJECTED") {

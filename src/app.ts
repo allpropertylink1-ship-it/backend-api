@@ -20,9 +20,7 @@ import adminKycRoutes from "./routes/admin/kyc"
 import adminAgentsRoutes from "./routes/admin/agents"
 import adminAuditRoutes from "./routes/admin/audit"
 import adminSettingsRoutes from "./routes/admin/settings"
-import adminCommissionsRoutes from "./routes/admin/commissions"
 import aplAgentDashboardRoutes from "./routes/agent/dashboard"
-import adminPayoutsRoutes from "./routes/admin/payouts"
 import adminDisputesRoutes from "./routes/admin/disputes"
 import adminClaimsRoutes from "./routes/admin/claims"
 import adminExportRoutes from "./routes/admin/exports"
@@ -69,8 +67,7 @@ app.use("/api/admin/kyc", adminKycRoutes)
 app.use("/api/admin/agents", adminAgentsRoutes)
 app.use("/api/admin/audit", adminAuditRoutes)
 app.use("/api/admin/settings", adminSettingsRoutes)
-app.use("/api/admin/commissions", adminCommissionsRoutes)
-app.use("/api/admin/payouts", adminPayoutsRoutes)
+
 app.use("/api/agent", aplAgentDashboardRoutes)
 app.use("/api/referral-partner", aplAgentDashboardRoutes)
 app.use("/api/admin/claims", adminClaimsRoutes)

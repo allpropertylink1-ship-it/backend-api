@@ -35,7 +35,7 @@ function requireAgent(fn: (req: Request, res: Response) => Promise<void>) {
 
 router.post("/", authenticate, requireAgent(async (req: Request, res: Response) => {
   const agentId = (req as any).aplAgentId
-  const { amount, currency, periodLabel, notes } = req.body
+  const { propertyId, amount, currency, agentNotes } = req.body
 
   if (amount === undefined || amount <= 0) {
     res.status(400).json({ error: "Amount must be greater than 0" }); return
@@ -45,18 +45,52 @@ router.post("/", authenticate, requireAgent(async (req: Request, res: Response) 
   if (!agent) { res.status(404).json({ error: "Agent not found" }); return }
   if (agent.status !== "ACTIVE") { res.status(403).json({ error: "Account is not active" }); return }
 
+  if (propertyId) {
+    const property = await prisma.property.findUnique({ where: { id: propertyId } })
+    if (!property) { res.status(404).json({ error: "Property not found" }); return }
+    if (property.isClaimed) { res.status(400).json({ error: "This listing has already been claimed" }); return }
+  }
+
   const claim = await prisma.paymentClaim.create({
     data: {
       aplAgentId: agentId,
+      propertyId: propertyId || null,
       amount,
       currency: currency || "KES",
-      periodLabel: periodLabel || null,
-      notes: notes || null,
+      agentNotes: agentNotes || null,
       status: "PENDING",
     },
   })
 
   res.status(201).json({ claim })
+}))
+
+router.get("/available-listings", authenticate, requireAgent(async (req: Request, res: Response) => {
+  const agentId = (req as any).aplAgentId
+
+  const referredUsers = await prisma.user.findMany({
+    where: { aplAgentId: agentId, deletedAt: null },
+    select: { id: true },
+  })
+  const userIds = referredUsers.map((u) => u.id)
+
+  if (userIds.length === 0) { res.json({ listings: [] }); return }
+
+  const listings = await prisma.property.findMany({
+    where: {
+      agentId: { in: userIds },
+      deletedAt: null,
+      isClaimed: false,
+      moderationStatus: "APPROVED",
+    },
+    select: {
+      id: true, title: true, slug: true, price: true, currency: true,
+      city: true, propertyType: true, createdAt: true,
+    },
+    orderBy: { createdAt: "desc" },
+  })
+
+  res.json({ listings })
 }))
 
 router.get("/", authenticate, requireAgent(async (req: Request, res: Response) => {
@@ -74,6 +108,9 @@ router.get("/", authenticate, requireAgent(async (req: Request, res: Response) =
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * limit,
       take: limit,
+      include: {
+        property: { select: { id: true, title: true, slug: true, city: true, price: true } },
+      },
     }),
     prisma.paymentClaim.count({ where: where as any }),
   ])
@@ -86,11 +123,61 @@ router.get("/:id", authenticate, requireAgent(async (req: Request, res: Response
 
   const claim = await prisma.paymentClaim.findFirst({
     where: { id: String(req.params.id), aplAgentId: agentId },
+    include: {
+      property: { select: { id: true, title: true, slug: true, city: true, price: true } },
+    },
   })
 
   if (!claim) { res.status(404).json({ error: "Claim not found" }); return }
 
   res.json({ claim })
+}))
+
+router.patch("/:id/accept-modified", authenticate, requireAgent(async (req: Request, res: Response) => {
+  const agentId = (req as any).aplAgentId
+
+  const claim = await prisma.paymentClaim.findFirst({
+    where: { id: String(req.params.id), aplAgentId: agentId },
+  })
+
+  if (!claim) { res.status(404).json({ error: "Claim not found" }); return }
+  if (claim.status !== "AWAITING_AGENT_ACCEPTANCE") {
+    res.status(400).json({ error: "Claim is not awaiting your acceptance" }); return
+  }
+  if (!claim.adminModifiedAmount) {
+    res.status(400).json({ error: "No modified amount found" }); return
+  }
+
+  await prisma.paymentClaim.update({
+    where: { id: claim.id },
+    data: { status: "PAID", paidAt: new Date(), amount: claim.adminModifiedAmount },
+  })
+
+  if (claim.propertyId) {
+    await prisma.property.update({ where: { id: claim.propertyId }, data: { isClaimed: true, claimedAt: new Date() } })
+  }
+
+  res.json({ success: true })
+}))
+
+router.patch("/:id/reject-modified", authenticate, requireAgent(async (req: Request, res: Response) => {
+  const agentId = (req as any).aplAgentId
+
+  const claim = await prisma.paymentClaim.findFirst({
+    where: { id: String(req.params.id), aplAgentId: agentId },
+  })
+
+  if (!claim) { res.status(404).json({ error: "Claim not found" }); return }
+  if (claim.status !== "AWAITING_AGENT_ACCEPTANCE") {
+    res.status(400).json({ error: "Claim is not awaiting your acceptance" }); return
+  }
+
+  await prisma.paymentClaim.update({
+    where: { id: claim.id },
+    data: { status: "REJECTED" },
+  })
+
+  res.json({ success: true })
 }))
 
 export default router

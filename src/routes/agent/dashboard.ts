@@ -48,18 +48,13 @@ function requireAgent(fn: (req: Request, res: Response) => Promise<void>) {
 router.get("/dashboard", authenticate, requireAgent(async (req: Request, res: Response) => {
   const agentId = (req as any).aplAgentId
 
-  const [agent, totalReferrals, totalProperties, pendingCommissions, paidCommissions, totalEarnedAgg, pendingPayoutsAgg, totalPaidOutAgg, recentReferrals, recentCommissions, recentPayouts] = await Promise.all([
+  const [agent, totalReferrals, totalProperties, recentReferrals, recentClaims, claimsStats] = await Promise.all([
     prisma.aplAgent.findUnique({
       where: { id: agentId },
-      select: { id: true, fullName: true, email: true, phone: true, agentCode: true, commissionRate: true, commissionType: true, createdAt: true },
+      select: { id: true, fullName: true, email: true, phone: true, agentCode: true, createdAt: true },
     }),
     prisma.user.count({ where: { aplAgentId: agentId, deletedAt: null } }),
     prisma.property.count({ where: { agent: { aplAgentId: agentId }, deletedAt: null } }),
-    prisma.commission.count({ where: { aplAgentId: agentId, status: "PENDING" } }),
-    prisma.commission.count({ where: { aplAgentId: agentId, status: "PAID" } }),
-    prisma.commission.aggregate({ where: { aplAgentId: agentId, status: "PAID" }, _sum: { amount: true } }),
-    prisma.payout.count({ where: { aplAgentId: agentId, status: "PENDING" } }),
-    prisma.payout.aggregate({ where: { aplAgentId: agentId, status: "PAID" }, _sum: { amount: true } }),
     prisma.user.findMany({
       where: { aplAgentId: agentId, deletedAt: null },
       orderBy: { createdAt: "desc" },
@@ -69,19 +64,19 @@ router.get("/dashboard", authenticate, requireAgent(async (req: Request, res: Re
         properties: { select: { id: true, title: true, status: true }, take: 3 },
       },
     }),
-    prisma.commission.findMany({
+    prisma.paymentClaim.findMany({
       where: { aplAgentId: agentId },
       orderBy: { createdAt: "desc" },
       take: 5,
       include: {
         property: { select: { title: true } },
-        user: { select: { firstName: true, lastName: true } },
       },
     }),
-    prisma.payout.findMany({
+    prisma.paymentClaim.groupBy({
+      by: ["status"],
       where: { aplAgentId: agentId },
-      orderBy: { createdAt: "desc" },
-      take: 5,
+      _count: true,
+      _sum: { amount: true },
     }),
   ])
 
@@ -90,6 +85,10 @@ router.get("/dashboard", authenticate, requireAgent(async (req: Request, res: Re
     return
   }
 
+  const pendingClaims = claimsStats.find(c => c.status === "PENDING")?._count || 0
+  const paidClaims = claimsStats.find(c => c.status === "PAID")?._count || 0
+  const totalPaid = claimsStats.find(c => c.status === "PAID")?._sum.amount || 0
+
   res.json({
     agent: {
       id: agent.id,
@@ -97,18 +96,14 @@ router.get("/dashboard", authenticate, requireAgent(async (req: Request, res: Re
       email: agent.email,
       phone: agent.phone,
       agentCode: agent.agentCode,
-      commissionRate: Number(agent.commissionRate),
-      commissionType: agent.commissionType,
       createdAt: agent.createdAt,
     },
     stats: {
       totalReferrals,
       totalProperties,
-      pendingCommissions,
-      paidCommissions,
-      totalEarned: Number(totalEarnedAgg._sum.amount) || 0,
-      pendingPayouts: pendingPayoutsAgg,
-      totalPaidOut: Number(totalPaidOutAgg._sum.amount) || 0,
+      pendingClaims,
+      paidClaims,
+      totalPaid: Number(totalPaid) || 0,
     },
     recentReferrals: recentReferrals.map((r) => ({
       id: r.id,
@@ -118,69 +113,15 @@ router.get("/dashboard", authenticate, requireAgent(async (req: Request, res: Re
       createdAt: r.createdAt,
       properties: r.properties.map((p) => ({ id: p.id, title: p.title, status: p.status })),
     })),
-    recentCommissions: recentCommissions.map((c) => ({
+    recentClaims: recentClaims.map((c) => ({
       id: c.id,
       amount: Number(c.amount),
       status: c.status,
       paidAt: c.paidAt,
       property: c.property,
-      user: c.user,
-    })),
-    recentPayouts: recentPayouts.map((p) => ({
-      id: p.id,
-      amount: Number(p.amount),
-      method: p.method,
-      reference: p.reference,
-      status: p.status,
-      paidAt: p.paidAt,
+      adminModifiedAmount: c.adminModifiedAmount ? Number(c.adminModifiedAmount) : null,
     })),
   })
-}))
-
-router.get("/commissions", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
-  const page = Math.max(1, parseInt(req.query.page as string) || 1)
-  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
-  const status = (req.query.status as string) || ""
-  const where: Record<string, unknown> = { aplAgentId: agentId }
-  if (status) where.status = status
-
-  const [commissions, total] = await Promise.all([
-    prisma.commission.findMany({
-      where: where as any,
-      orderBy: { createdAt: "desc" },
-      skip: (page - 1) * limit,
-      take: limit,
-      include: {
-        property: { select: { id: true, title: true, slug: true, price: true, currency: true } },
-        user: { select: { id: true, firstName: true, lastName: true, email: true } },
-      },
-    }),
-    prisma.commission.count({ where: where as any }),
-  ])
-
-  res.json({ commissions, total, page, totalPages: Math.ceil(total / limit) })
-}))
-
-router.get("/payouts", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
-  const page = Math.max(1, parseInt(req.query.page as string) || 1)
-  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
-  const status = (req.query.status as string) || ""
-  const where: Record<string, unknown> = { aplAgentId: agentId }
-  if (status) where.status = status
-
-  const [payouts, total] = await Promise.all([
-    prisma.payout.findMany({
-      where: where as any,
-      orderBy: { createdAt: "desc" },
-      skip: (page - 1) * limit,
-      take: limit,
-    }),
-    prisma.payout.count({ where: where as any }),
-  ])
-
-  res.json({ payouts, total, page, totalPages: Math.ceil(total / limit) })
 }))
 
 router.get("/referrals", authenticate, requireAgent(async (req: Request, res: Response) => {
@@ -252,7 +193,7 @@ router.get("/referrals/:id", authenticate, requireAgent(async (req: Request, res
 
 router.post("/disputes", authenticate, requireAgent(async (req: Request, res: Response) => {
   const agentId = (req as any).aplAgentId
-  const { commissionId, payoutId, title, description, amount } = req.body
+  const { claimId, title, description, amount } = req.body
 
   if (!title || !description) {
     res.status(400).json({ error: "title and description are required" })
@@ -262,8 +203,7 @@ router.post("/disputes", authenticate, requireAgent(async (req: Request, res: Re
   const dispute = await prisma.dispute.create({
     data: {
       aplAgentId: agentId,
-      commissionId: commissionId || null,
-      payoutId: payoutId || null,
+      claimId: claimId || null,
       title,
       description,
       amount: amount !== undefined ? amount : 0,

@@ -134,12 +134,12 @@ async function main() {
   const rep1 = await prisma.aplAgent.upsert({
     where: { email: "joseph.mutua@apl.co.ke" },
     update: {},
-    create: { fullName: "Joseph Mutua", email: "joseph.mutua@apl.co.ke", phone: "+254722100001", agentCode: "APL-REP-001", passwordHash: HASH, mustChangePassword: false, commissionRate: 10, commissionType: "PERCENTAGE", status: "ACTIVE" },
+    create: { fullName: "Joseph Mutua", email: "joseph.mutua@apl.co.ke", phone: "+254722100001", agentCode: "APL-REP-001", passwordHash: HASH, mustChangePassword: false, status: "ACTIVE" },
   })
   const rep2 = await prisma.aplAgent.upsert({
     where: { email: "alice.njeri@apl.co.ke" },
     update: {},
-    create: { fullName: "Alice Njeri", email: "alice.njeri@apl.co.ke", phone: "+254722100002", agentCode: "APL-REP-002", passwordHash: HASH, mustChangePassword: false, commissionRate: 10, commissionType: "PERCENTAGE", status: "ACTIVE" },
+    create: { fullName: "Alice Njeri", email: "alice.njeri@apl.co.ke", phone: "+254722100002", agentCode: "APL-REP-002", passwordHash: HASH, mustChangePassword: false, status: "ACTIVE" },
   })
   console.log(`  ${rep1.fullName} (${rep1.agentCode}), ${rep2.fullName} (${rep2.agentCode})`)
 

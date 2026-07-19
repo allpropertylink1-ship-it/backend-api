@@ -145,8 +145,6 @@ model User {
   refreshTokens      RefreshToken[]
   kycDocuments       KycDocument[]
   pdfFiles           PdfFile[]
-  commissions        Commission[]
-
   @@map("users")
 }
 
@@ -176,9 +174,6 @@ model AplAgent {
   pendingEmail        String?
   emailChangeToken    String?
   emailChangeTokenExpiry DateTime?
-  commissionRate      Decimal   @default(0) @db.Decimal(5, 2)
-  commissionType      String    @default("PERCENTAGE")
-  commissionCap       Decimal?  @db.Decimal(12, 2)
   status              String    @default("ACTIVE")
   suspendedAt         DateTime?
   suspendedReason     String?
@@ -186,76 +181,16 @@ model AplAgent {
   updatedAt           DateTime  @updatedAt
 
   users User[]
-  commissions Commission[]
-  payouts Payout[]
   disputes Dispute[]
   paymentClaims PaymentClaim[]
 
   @@map("apl_agents")
 }
 
-model Commission {
-  id                String    @id @default(uuid())
-  aplAgentId String?
-  propertyId        String
-  userId            String
-  amount            Decimal   @default(0) @db.Decimal(12, 2)
-  currency          String    @default("KES")
-  status            String    @default("PENDING")
-  paidAt            DateTime?
-  notes             String?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
-
-  aplAgent AplAgent? @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
-  property        Property        @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  disputes        Dispute[]
-
-  @@index([aplAgentId])
-  @@index([propertyId])
-  @@index([userId])
-  @@index([status])
-  @@map("commissions")
-}
-
-model Payout {
-  id                String    @id @default(uuid())
-  aplAgentId String?
-  amount            Decimal   @db.Decimal(12, 2)
-  currency          String    @default("KES")
-  method            String    @default("MPESA")
-  reference         String?
-  status            String    @default("PENDING")
-  notes             String?
-  paidAt            DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
-
-  aplAgent AplAgent? @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
-  properties      PayoutProperty[]
-  disputes        Dispute[]
-
-  @@index([aplAgentId])
-  @@index([status])
-  @@map("payouts")
-}
-
-model PayoutProperty {
-  payoutId   String
-  propertyId String
-  payout     Payout   @relation(fields: [payoutId], references: [id], onDelete: Cascade)
-  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-
-  @@id([payoutId, propertyId])
-  @@map("payout_properties")
-}
-
 model Dispute {
   id                String    @id @default(uuid())
   aplAgentId String?
-  commissionId      String?
-  payoutId          String?
+  claimId           String?
   title             String
   description       String
   amount            Decimal   @default(0) @db.Decimal(12, 2)
@@ -268,8 +203,7 @@ model Dispute {
   updatedAt         DateTime  @updatedAt
 
   aplAgent AplAgent? @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
-  commission      Commission?     @relation(fields: [commissionId], references: [id], onDelete: SetNull)
-  payout          Payout?         @relation(fields: [payoutId], references: [id], onDelete: SetNull)
+  claim   PaymentClaim? @relation(fields: [claimId], references: [id], onDelete: SetNull)
 
   @@index([aplAgentId])
   @@index([status])
@@ -381,13 +315,15 @@ model Property {
   publishedAt   DateTime?
   deletedAt     DateTime?
 
+  isClaimed Boolean  @default(false)
+  claimedAt DateTime?
+
   agent     User?   @relation(fields: [agentId], references: [id], onDelete: SetNull)
   agentId   String?
 
-  @@index([agentId])
-  commissions Commission[]
-  payouts PayoutProperty[]
+  claims PaymentClaim[]
 
+  @@index([agentId])
   @@index([city, propertyType, moderationStatus])
   @@index([isPublished, status, createdAt])
   @@index([city, isPublished, price])
@@ -561,20 +497,25 @@ model OtpToken {
 model PaymentClaim {
   id                String    @id @default(uuid())
   aplAgentId String?
+  propertyId        String?
   amount            Decimal   @db.Decimal(12, 2)
   currency          String    @default("KES")
-  periodLabel       String?
-  notes             String?
+  adminModifiedAmount Decimal? @db.Decimal(12, 2)
   status            String    @default("PENDING")
   adminNotes        String?
+  agentNotes        String?
   reviewedById      String?
   reviewedAt        DateTime?
+  paidAt            DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  aplAgent AplAgent? @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
+  aplAgent AplAgent?  @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
+  property Property?  @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  disputes  Dispute[]
 
   @@index([aplAgentId])
+  @@index([propertyId])
   @@index([status])
   @@map("payment_claims")
 }

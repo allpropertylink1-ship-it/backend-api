@@ -53,7 +53,7 @@ router.get("/", requireAdmin, requirePermission("agents", "read"), async (req: R
 
 router.post("/", requireAdmin, requirePermission("agents", "write"), async (req: Request, res: Response) => {
   try {
-    const { fullName, email, phone, commissionRate, commissionType, commissionCap } = req.body
+    const { fullName, email, phone } = req.body
     if (!fullName || !email || !phone) {
       res.status(400).json({ error: "fullName, email, and phone are required" }); return
     }
@@ -80,9 +80,6 @@ router.post("/", requireAdmin, requirePermission("agents", "write"), async (req:
         data: {
           fullName, email, phone, agentCode,
           passwordChangedAt: new Date(),
-          commissionRate: commissionRate !== undefined ? commissionRate : 0,
-          commissionType: commissionType || "PERCENTAGE",
-          commissionCap: commissionCap !== undefined ? commissionCap : null,
         },
         include: { _count: { select: { users: true } } },
       })
@@ -160,37 +157,7 @@ router.get("/:id", requireAdmin, requirePermission("agents", "read"), async (req
     })
     if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
 
-    const [commissionCounts, commissionAgg, payoutsData] = await Promise.all([
-      prisma.commission.groupBy({
-        by: ["status"],
-        where: { aplAgentId: agent.id },
-        _count: true,
-        _sum: { amount: true },
-      }),
-      prisma.commission.aggregate({
-        where: { aplAgentId: agent.id, status: "PAID" },
-        _sum: { amount: true },
-      }),
-      prisma.payout.findMany({
-        where: { aplAgentId: agent.id },
-        select: { amount: true, status: true },
-      }),
-    ])
-
-    const totalCommissions = commissionCounts.reduce((s, c) => s + c._count, 0)
-    const pendingCommissions = commissionCounts.find(c => c.status === "PENDING")?._count || 0
-    const paidCommissions = commissionCounts.find(c => c.status === "PAID")?._count || 0
-    const totalPaidAmount = commissionAgg._sum.amount || 0
-
-    const payoutPendingCount = payoutsData.filter(p => p.status === "PENDING").length
-    const payoutPaidCount = payoutsData.filter(p => p.status === "PAID").length
-    const totalPayoutPaidAmount = payoutsData.filter(p => p.status === "PAID").reduce((s, p) => s + Number(p.amount), 0)
-
-    res.json({ agent: {
-      ...agent,
-      _commissionCounts: { total: totalCommissions, pending: pendingCommissions, paid: paidCommissions, totalPaid: totalPaidAmount },
-      _payoutCounts: { pending: payoutPendingCount, paid: payoutPaidCount, totalPaidAmount: totalPayoutPaidAmount },
-    } })
+    res.json({ agent })
   } catch (error) {
     console.error("[ADMIN/APL-AGENTS]", "Get error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -199,17 +166,14 @@ router.get("/:id", requireAdmin, requirePermission("agents", "read"), async (req
 
 router.patch("/:id", requireAdmin, requirePermission("agents", "write"), async (req: Request, res: Response) => {
   try {
-    const { fullName, email, phone, commissionRate, commissionType, commissionCap } = req.body
-    if (!fullName && !email && !phone && commissionRate === undefined && commissionType === undefined && commissionCap === undefined) {
+    const { fullName, email, phone } = req.body
+    if (!fullName && !email && !phone) {
       res.status(400).json({ error: "At least one field must be provided" }); return
     }
     const data: Record<string, unknown> = {}
     if (fullName) data.fullName = fullName
     if (email) data.email = email
     if (phone) data.phone = phone
-    if (commissionRate !== undefined) data.commissionRate = commissionRate
-    if (commissionType) data.commissionType = commissionType
-    if (commissionCap !== undefined) data.commissionCap = commissionCap
     const agent = await prisma.aplAgent.update({
       where: { id: String(req.params.id) },
       data,

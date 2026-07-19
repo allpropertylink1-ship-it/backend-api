@@ -11,114 +11,6 @@ function toPlain(obj: unknown): Record<string, unknown> {
   return JSON.parse(JSON.stringify(obj, (_key, value) => (typeof value === "bigint" ? Number(value) : value)))
 }
 
-router.get("/commissions", requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const status = (req.query.status as string) || ""
-    const agentId = (req.query.agentId as string) || ""
-    const where: Record<string, unknown> = {}
-    if (status) where.status = status
-    if (agentId) where.aplAgentId = agentId
-
-    const commissions = await prisma.commission.findMany({
-      where: where as any,
-      orderBy: { createdAt: "desc" },
-      include: {
-        aplAgent: { select: { fullName: true, agentCode: true } },
-        property: { select: { title: true, city: true } },
-        user: { select: { firstName: true, lastName: true, email: true } },
-      },
-    })
-
-    const data = commissions.map((c) => toPlain({
-      "APL Rep Name": c.aplAgent?.fullName ?? "",
-      "APL Rep Code": c.aplAgent?.agentCode ?? "",
-      "Property": c.property.title,
-      "City": c.property.city,
-      "Referred User": `${c.user.firstName} ${c.user.lastName}`,
-      "User Email": c.user.email,
-      "Amount": Number(c.amount),
-      "Currency": c.currency,
-      "Status": c.status,
-      "Paid At": c.paidAt ? new Date(c.paidAt).toISOString().split("T")[0] : "",
-      "Created At": new Date(c.createdAt).toISOString().split("T")[0],
-      "Notes": c.notes || "",
-    }))
-
-    const buf = await generateExcel([
-      { header: "APL Rep Name", key: "APL Rep Name", width: 25 },
-      { header: "APL Rep Code", key: "APL Rep Code", width: 18 },
-      { header: "Property", key: "Property", width: 35 },
-      { header: "City", key: "City", width: 18 },
-      { header: "Referred User", key: "Referred User", width: 25 },
-      { header: "User Email", key: "User Email", width: 30 },
-      { header: "Amount", key: "Amount", width: 15, format: '#,##0.00' },
-      { header: "Currency", key: "Currency", width: 10 },
-      { header: "Status", key: "Status", width: 12 },
-      { header: "Paid At", key: "Paid At", width: 15 },
-      { header: "Created At", key: "Created At", width: 15 },
-      { header: "Notes", key: "Notes", width: 30 },
-    ], data, "Commissions")
-
-    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    res.setHeader("Content-Disposition", `attachment; filename="commissions-${new Date().toISOString().split("T")[0]}.xlsx"`)
-    res.send(buf)
-  } catch (error) {
-    console.error("[ADMIN/EXPORTS]", "Commissions export error:", error instanceof Error ? error.message : error)
-    res.status(500).json({ error: "Export failed" })
-  }
-})
-
-router.get("/payouts", requireAdmin, async (req: Request, res: Response) => {
-  try {
-    const status = (req.query.status as string) || ""
-    const agentId = (req.query.agentId as string) || ""
-    const where: Record<string, unknown> = {}
-    if (status) where.status = status
-    if (agentId) where.aplAgentId = agentId
-
-    const payouts = await prisma.payout.findMany({
-      where: where as any,
-      orderBy: { createdAt: "desc" },
-      include: {
-        aplAgent: { select: { fullName: true, agentCode: true } },
-      },
-    })
-
-    const data = payouts.map((p) => toPlain({
-      "APL Rep Name": p.aplAgent?.fullName ?? "",
-      "APL Rep Code": p.aplAgent?.agentCode ?? "",
-      "Amount": Number(p.amount),
-      "Currency": p.currency,
-      "Method": p.method,
-      "Reference": p.reference || "",
-      "Status": p.status,
-      "Paid At": p.paidAt ? new Date(p.paidAt).toISOString().split("T")[0] : "",
-      "Created At": new Date(p.createdAt).toISOString().split("T")[0],
-      "Notes": p.notes || "",
-    }))
-
-    const buf = await generateExcel([
-      { header: "APL Rep Name", key: "APL Rep Name", width: 25 },
-      { header: "APL Rep Code", key: "APL Rep Code", width: 18 },
-      { header: "Amount", key: "Amount", width: 15, format: '#,##0.00' },
-      { header: "Currency", key: "Currency", width: 10 },
-      { header: "Method", key: "Method", width: 12 },
-      { header: "Reference", key: "Reference", width: 25 },
-      { header: "Status", key: "Status", width: 12 },
-      { header: "Paid At", key: "Paid At", width: 15 },
-      { header: "Created At", key: "Created At", width: 15 },
-      { header: "Notes", key: "Notes", width: 30 },
-    ], data, "Payouts")
-
-    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    res.setHeader("Content-Disposition", `attachment; filename="payouts-${new Date().toISOString().split("T")[0]}.xlsx"`)
-    res.send(buf)
-  } catch (error) {
-    console.error("[ADMIN/EXPORTS]", "Payouts export error:", error instanceof Error ? error.message : error)
-    res.status(500).json({ error: "Export failed" })
-  }
-})
-
 router.get("/claims", requireAdmin, async (req: Request, res: Response) => {
   try {
     const status = (req.query.status as string) || ""
@@ -130,6 +22,7 @@ router.get("/claims", requireAdmin, async (req: Request, res: Response) => {
       orderBy: { createdAt: "desc" },
       include: {
         aplAgent: { select: { fullName: true, agentCode: true, email: true } },
+        property: { select: { title: true } },
       },
     })
 
@@ -138,11 +31,13 @@ router.get("/claims", requireAdmin, async (req: Request, res: Response) => {
       "APL Rep Code": c.aplAgent?.agentCode ?? "",
       "APL Rep Email": c.aplAgent?.email ?? "",
       "Amount": Number(c.amount),
+      "Admin Modified Amount": c.adminModifiedAmount ? Number(c.adminModifiedAmount) : "",
       "Currency": c.currency,
-      "Period": c.periodLabel || "",
+      "Property": c.property?.title ?? "",
       "Status": c.status,
-      "APL Rep Notes": c.notes || "",
+      "APL Rep Notes": c.agentNotes || "",
       "Admin Notes": c.adminNotes || "",
+      "Paid At": c.paidAt ? new Date(c.paidAt).toISOString().split("T")[0] : "",
       "Reviewed At": c.reviewedAt ? new Date(c.reviewedAt).toISOString().split("T")[0] : "",
       "Created At": new Date(c.createdAt).toISOString().split("T")[0],
     }))
@@ -152,11 +47,13 @@ router.get("/claims", requireAdmin, async (req: Request, res: Response) => {
       { header: "APL Rep Code", key: "APL Rep Code", width: 18 },
       { header: "APL Rep Email", key: "APL Rep Email", width: 30 },
       { header: "Amount", key: "Amount", width: 15, format: '#,##0.00' },
+      { header: "Admin Modified Amount", key: "Admin Modified Amount", width: 18, format: '#,##0.00' },
       { header: "Currency", key: "Currency", width: 10 },
-      { header: "Period", key: "Period", width: 15 },
+      { header: "Property", key: "Property", width: 35 },
       { header: "Status", key: "Status", width: 12 },
       { header: "APL Rep Notes", key: "APL Rep Notes", width: 30 },
       { header: "Admin Notes", key: "Admin Notes", width: 30 },
+      { header: "Paid At", key: "Paid At", width: 15 },
       { header: "Reviewed At", key: "Reviewed At", width: 15 },
       { header: "Created At", key: "Created At", width: 15 },
     ], data, "Claims")

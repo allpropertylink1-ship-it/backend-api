@@ -4,8 +4,6 @@ export const PERMISSION_SECTIONS = {
   properties: { label: "Properties", readOnly: false },
   services: { label: "Services", readOnly: false },
   agents: { label: "APL Representatives", readOnly: false },
-  commissions: { label: "Commissions", readOnly: false },
-  payouts: { label: "Payouts", readOnly: false },
   claims: { label: "Claims", readOnly: false },
   disputes: { label: "Disputes", readOnly: false },
   kyc: { label: "KYC Verification", readOnly: false },

@@ -37,8 +37,7 @@ router.get("/", requireAdmin, requirePermission("disputes", "read"), async (req:
         take: limit,
         include: {
           aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
-          commission: { select: { id: true, amount: true, status: true, property: { select: { title: true } } } },
-          payout: { select: { id: true, amount: true, status: true } },
+          claim: { select: { id: true, amount: true, status: true, property: { select: { title: true } } } },
         },
       }),
       prisma.dispute.count({ where: where as any }),
@@ -57,14 +56,12 @@ router.get("/:id", requireAdmin, requirePermission("disputes", "read"), async (r
       where: { id: String(req.params.id) },
       include: {
         aplAgent: { select: { id: true, fullName: true, email: true, phone: true, agentCode: true } },
-        commission: {
+        claim: {
           select: {
             id: true, amount: true, status: true, paidAt: true, createdAt: true,
             property: { select: { id: true, title: true, slug: true, price: true } },
-            user: { select: { id: true, firstName: true, lastName: true, email: true } },
           },
         },
-        payout: { select: { id: true, amount: true, status: true, method: true, reference: true, paidAt: true, createdAt: true } },
       },
     })
     if (!dispute) { res.status(404).json({ error: "Dispute not found" }); return }

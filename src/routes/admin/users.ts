@@ -175,7 +175,6 @@ router.delete("/:id", requireAdmin, requirePermission("users", "write"), async (
       await tx.notification.deleteMany({ where: { userId } })
       await tx.refreshToken.deleteMany({ where: { userId } })
       await tx.pdfFile.deleteMany({ where: { userId } })
-      await tx.commission.deleteMany({ where: { userId } })
       await tx.account.deleteMany({ where: { userId } })
       await tx.session.deleteMany({ where: { userId } })
 
