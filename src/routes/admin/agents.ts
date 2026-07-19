@@ -37,14 +37,15 @@ router.get("/", requireAdmin, requirePermission("agents", "read"), async (req: R
     if (status) {
       where.status = status
     }
-    const [agents, total] = await Promise.all([
-      prisma.aplAgent.findMany({
-        where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
-        include: { _count: { select: { users: true } } },
-      }),
-      prisma.aplAgent.count({ where: where as any }),
-    ])
-    res.json({ agents, total, page, totalPages: Math.ceil(total / limit) })
+    const agents = await prisma.aplAgent.findMany({
+      where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
+      include: { _count: { select: { users: true } } },
+    })
+    const agentsWithActivation = agents.map((a) => ({
+      ...a, hasActivated: a.passwordHash !== null,
+    }))
+    const total = await prisma.aplAgent.count({ where: where as any })
+    res.json({ agents: agentsWithActivation, total, page, totalPages: Math.ceil(total / limit) })
   } catch (error) {
     console.error("[ADMIN/APL-AGENTS]", "List error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -376,6 +377,61 @@ router.post("/:id/change-email", requireAdmin, requirePermission("agents", "writ
     res.json({ success: true, message: "Verification email sent to the new address. A notification was sent to the current address." })
   } catch (error) {
     console.error("[ADMIN/APL-AGENTS]", "Change email error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/:id/resend-invite", requireAdmin, requirePermission("agents", "write"), async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id)
+    const agent = await prisma.aplAgent.findUnique({ where: { id } })
+    if (!agent) {
+      res.status(404).json({ error: "APL Representative not found" }); return
+    }
+    if (agent.passwordHash) {
+      res.status(400).json({ error: "This representative has already activated their account" }); return
+    }
+
+    const activationToken = crypto.randomBytes(32).toString("hex")
+    const hashedToken = crypto.createHash("sha256").update(activationToken).digest("hex")
+
+    await prisma.passwordResetToken.create({
+      data: { email: agent.email, token: hashedToken, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) },
+    })
+
+    let emailStatus = "sent"
+    try {
+      const delivered = await sendEmail(
+        agent.email,
+        "Invitation Reminder: Activate Your APL Representative Account - All Property Link",
+        `
+          <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
+            <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Welcome to All Property Link</h2>
+            <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Your APL Representative account has been created. Please activate it to get started.</p>
+            <p style="margin:0 0 4px;font-size:14px;color:#2D2A25"><strong>Your APL Representative Code:</strong></p>
+            <div style="background:#f3f4f6;padding:12px 16px;border-radius:8px;font-size:18px;font-weight:bold;text-align:center;letter-spacing:2px;font-family:monospace;margin-bottom:20px">${agent.agentCode}</div>
+            <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to set your password and activate your account.</p>
+            <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
+              <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
+                <a href="${FRONTEND_URL}/auth/agent-activate?token=${activationToken}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Activate Account</a>
+              </td></tr>
+            </table>
+            <p style="margin:0;font-size:13px;color:#75716B">This link expires in 7 days. If you didn't request this, please ignore this email.</p>
+          </div>
+        `,
+      )
+      if (!delivered) {
+        emailStatus = "failed"
+        console.error("[ADMIN/APL-AGENTS]", `Resend invite email delivery failed for ${agent.email}`)
+      }
+    } catch (err) {
+      emailStatus = "failed"
+      console.error("[ADMIN/APL-AGENTS]", `Resend invite email threw for ${agent.email}:`, err instanceof Error ? err.message : err)
+    }
+
+    res.json({ success: true, message: "Invitation email resent", emailStatus })
+  } catch (error) {
+    console.error("[ADMIN/APL-AGENTS]", "Resend invite error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
