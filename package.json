@@ -9,7 +9,7 @@
     "migrate": "tsx prisma/migrate.ts",
     "dev": "tsx watch src/index.ts",
     "build": "prisma generate && tsc",
-    "start": "if [ \"$MIGRATE_IMAGES\" = \"true\" ]; then npx tsx prisma/migrate-images.ts; fi && npx prisma db push --accept-data-loss && npx prisma db seed && node dist/index.js",
+    "start": "npx prisma db push --accept-data-loss && npx prisma db seed && node dist/index.js",
     "postinstall": "prisma generate"
   },
   "dependencies": {
