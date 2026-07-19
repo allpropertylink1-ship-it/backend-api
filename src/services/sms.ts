@@ -4,18 +4,19 @@ export async function sendSms(to: string, message: string): Promise<boolean> {
   try {
     const { apiKey, username } = config.africastalking
     if (!apiKey || !username) {
-      console.warn("AT_API_KEY or AT_USERNAME not configured — skipping SMS")
+      console.warn("[SMS] AT_API_KEY or AT_USERNAME not configured — skipping SMS")
       return false
     }
 
     const isSandbox = username === "sandbox"
     const baseUrl = isSandbox ? "https://api.sandbox.africastalking.com" : "https://api.africastalking.com"
 
+    const senderId = config.africastalking.from || username
     const formData = new URLSearchParams({
       username,
       to,
       message,
-      ...(config.africastalking.from ? { from: config.africastalking.from } : {}),
+      from: senderId,
     })
 
     const res = await fetch(`${baseUrl}/version1/messaging`, {
@@ -28,9 +29,10 @@ export async function sendSms(to: string, message: string): Promise<boolean> {
     })
 
     const text = await res.text()
+    console.log("[SMS_DEBUG] AT response:", res.status, text)
+
     if (!res.ok) {
       console.error("[SMS]", "Africa's Talking error:", res.status, text)
-      console.log("[SMS_DEBUG] Request URL:", baseUrl, "username:", username, "to:", to)
       return false
     }
 
@@ -38,12 +40,18 @@ export async function sendSms(to: string, message: string): Promise<boolean> {
       console.error("[SMS]", "Phone number is blacklisted:", to)
       return false
     }
-    if (text.includes("Sent to 0/")) {
-      console.error("[SMS]", "SMS not delivered:", text)
+
+    const responseData = JSON.parse(text)
+    const smsData = responseData?.SMSMessageData
+    const messageParts = smsData?.Message || ""
+
+    if (messageParts.includes("Sent to 0/")) {
+      console.error("[SMS]", "SMS not delivered:", messageParts)
       return false
     }
 
-    console.log("[SMS]", "Sent successfully via AT")
+    const cost = smsData?.Recipients?.[0]?.cost || "unknown"
+    console.log("[SMS]", "Sent via AT, cost:", cost, "to:", to)
     return true
   } catch (error) {
     console.error("[SMS]", "Failed to send SMS:", error instanceof Error ? error.message : error)
