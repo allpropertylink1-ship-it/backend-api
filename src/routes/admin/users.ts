@@ -4,7 +4,6 @@ import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { config } from "../../config"
-import { Role } from "@prisma/client"
 
 if (config.cloudinary.cloudName) {
   cloudinary.config({
@@ -245,7 +244,7 @@ router.post("/:id/approve", requireAdmin, requirePermission("users", "write"), a
 
 router.post("/bulk", requireAdmin, requirePermission("users", "write"), async (req: Request, res: Response) => {
   try {
-    const { ids, action, role } = req.body as { ids?: string[]; action?: string; role?: string }
+    const { ids, action } = req.body as { ids?: string[]; action?: string }
     if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }
 
     switch (action) {
@@ -260,10 +259,6 @@ router.post("/bulk", requireAdmin, requirePermission("users", "write"), async (r
         break
       case "activate":
         await prisma.user.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { accountStatus: "ACTIVE", approvedAt: new Date() } })
-        break
-      case "changeRole":
-        if (!role) { res.status(400).json({ error: "role is required" }); return }
-        await prisma.user.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { role: role as Role } })
         break
       default:
         res.status(400).json({ error: `Unknown action: ${action}` }); return
