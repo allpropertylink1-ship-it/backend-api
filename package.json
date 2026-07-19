@@ -6,6 +6,7 @@
     "seed": "tsx prisma/seed.ts"
   },
   "scripts": {
+    "migrate": "tsx prisma/migrate.ts",
     "dev": "tsx watch src/index.ts",
     "build": "prisma generate && tsc",
     "start": "npx prisma db push --accept-data-loss && npx prisma db seed && node dist/index.js",
