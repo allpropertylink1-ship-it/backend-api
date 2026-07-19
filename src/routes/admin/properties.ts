@@ -40,6 +40,22 @@ router.get("/", requireAdmin, requirePermission("properties", "read"), async (re
   }
 })
 
+router.get("/:id", requireAdmin, requirePermission("properties", "read"), async (req: Request, res: Response) => {
+  try {
+    const property = await prisma.property.findUnique({
+      where: { id: String(req.params.id) },
+      include: {
+        agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true, companyName: true } },
+      },
+    })
+    if (!property) { res.status(404).json({ error: "Property not found" }); return }
+    res.json({ property })
+  } catch (error) {
+    console.error("[ADMIN/PROPERTIES]", "Property detail error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 router.patch("/:id", requireAdmin, requirePermission("properties", "write"), async (req: Request, res: Response) => {
   try {
     const property = await prisma.property.findUnique({ where: { id: String(req.params.id) } })

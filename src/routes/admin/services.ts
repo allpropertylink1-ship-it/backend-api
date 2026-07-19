@@ -112,6 +112,23 @@ router.get("/", requireAdmin, requirePermission("services", "read"), async (req:
   }
 })
 
+router.get("/:id", requireAdmin, requirePermission("services", "read"), async (req: Request, res: Response) => {
+  try {
+    const service = await prisma.serviceListing.findUnique({
+      where: { id: String(req.params.id) },
+      include: {
+        user: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true, companyName: true, userTypes: true, location: true, city: true } },
+        category: { select: { id: true, name: true, slug: true } },
+      },
+    })
+    if (!service) { res.status(404).json({ error: "Service not found" }); return }
+    res.json({ service })
+  } catch (error) {
+    console.error("[ADMIN/SERVICES]", "Service detail error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 router.patch("/:id/moderate", requireAdmin, requirePermission("services", "write"), async (req: Request, res: Response) => {
   try {
     const service = await prisma.serviceListing.findUnique({ where: { id: String(req.params.id) } })
