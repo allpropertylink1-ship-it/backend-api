@@ -17,7 +17,7 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        sender: { email: "allpropertylink1@gmail.com", name: "All Property Link" },
+        sender: { email: "info@allpropertylink.co.ke", name: "All Property Link" },
         to: [{ email: to }],
         subject,
         htmlContent: html,
