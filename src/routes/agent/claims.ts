@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { authenticate } from "../../middleware/auth"
+import { invalidateCache } from "../../lib/cache-invalidate"
 
 const router = Router()
 
@@ -61,6 +62,8 @@ router.post("/", authenticate, requireAgent(async (req: Request, res: Response) 
       status: "PENDING",
     },
   })
+
+  await invalidateCache("claims:*")
 
   res.status(201).json({ claim })
 }))
@@ -157,6 +160,8 @@ router.patch("/:id/accept-modified", authenticate, requireAgent(async (req: Requ
     await prisma.property.update({ where: { id: claim.propertyId }, data: { isClaimed: true, claimedAt: new Date() } })
   }
 
+  await invalidateCache("claims:*")
+
   res.json({ success: true })
 }))
 
@@ -176,6 +181,8 @@ router.patch("/:id/reject-modified", authenticate, requireAgent(async (req: Requ
     where: { id: claim.id },
     data: { status: "REJECTED" },
   })
+
+  await invalidateCache("claims:*")
 
   res.json({ success: true })
 }))

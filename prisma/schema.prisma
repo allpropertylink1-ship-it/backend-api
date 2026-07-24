@@ -20,6 +20,10 @@ enum UserType {
   SERVICE_PROVIDER
 }
 
+enum AccountStatus { ACTIVE SUSPENDED BANNED PENDING_APPROVAL REJECTED DELETED }
+
+enum KycStatus { NONE PENDING VERIFIED REJECTED }
+
 enum PropertyType {
   APARTMENT
   HOUSE
@@ -109,8 +113,8 @@ model User {
   notificationPrefs Json?
   onboardingComplete Boolean @default(false)
 
-  kycStatus        String    @default("NONE")
-  accountStatus    String    @default("PENDING_APPROVAL")
+  kycStatus        KycStatus    @default(NONE)
+  accountStatus    AccountStatus @default(ACTIVE)
   approvedAt       DateTime?
   approvedBy       String?
 
@@ -145,6 +149,9 @@ model User {
   refreshTokens      RefreshToken[]
   kycDocuments       KycDocument[]
   pdfFiles           PdfFile[]
+  @@index([phone])
+  @@index([aplAgentId])
+  @@index([accountStatus])
   @@map("users")
 }
 
@@ -476,6 +483,8 @@ model AuditLog {
   user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
   userId String?
 
+  @@index([entityType])
+  @@index([action])
   @@map("audit_logs")
 }
 

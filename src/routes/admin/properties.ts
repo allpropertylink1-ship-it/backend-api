@@ -3,6 +3,7 @@ import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { createNotification } from "../../services/notification"
+import { invalidateCache } from "../../lib/cache-invalidate"
 
 const router = Router()
 
@@ -72,6 +73,7 @@ router.patch("/:id", requireAdmin, requirePermission("properties", "write"), asy
     if (typeof req.body.isFeatured === "boolean") { data.isFeatured = req.body.isFeatured; data.featuredUntil = req.body.isFeatured ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) : null }
 
     await prisma.property.update({ where: { id: String(req.params.id) }, data })
+    await invalidateCache("properties:*")
 
     if (property.agentId && req.body.moderationStatus === "APPROVED") {
       await createNotification({ userId: property.agentId, title: "Property Approved", message: `Your listing "${property.title}" has been approved and published.`, type: "LISTING_APPROVED", link: "/dashboard/listings" })
@@ -111,6 +113,8 @@ router.post("/bulk", requireAdmin, requirePermission("properties", "write"), asy
       default:
         res.status(400).json({ error: `Unknown action: ${action}` }); return
     }
+
+    await invalidateCache("properties:*")
 
     res.json({ success: true, affected: ids.length })
   } catch (error) {

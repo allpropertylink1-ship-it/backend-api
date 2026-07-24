@@ -1,30 +1,38 @@
 import { Request, Response, NextFunction } from "express"
-import { cacheGet, cacheSet } from "../lib/cache"
+import { getRedis } from "../lib/redis"
 
-interface CacheOptions {
-  ttl?: number
-  keyPrefix?: string
+async function cacheSet(key: string, body: any, ttl = 120) {
+  try {
+    const redis = getRedis()
+    if (redis) await redis.setex(key, ttl, JSON.stringify(body))
+  } catch { /* silent */ }
 }
 
-export function cacheGetResponse(options: CacheOptions = {}) {
-  const { ttl = 60, keyPrefix = "api" } = options
+export function cacheGetResponse(options: { ttl?: number; keyPrefix?: string } = {}) {
+  const { ttl = 120 } = options
   return async (req: Request, res: Response, next: NextFunction) => {
     if (req.method !== "GET") return next()
-    const key = `response:${keyPrefix}:${req.originalUrl}`
-    const cached = await cacheGet<{ body: string; status: number; type: string }>(key)
-    if (cached) {
-      res.set("X-Cache", "HIT")
-      res.set("Content-Type", cached.type)
-      res.status(cached.status).send(cached.body)
-      return
-    }
+
+    const key = `cache:${req.originalUrl}`
+
+    try {
+      const redis = getRedis()
+      if (redis) {
+        const cached = await redis.get(key)
+        if (cached) {
+          try { return res.json(JSON.parse(cached as string)) } catch { /* ignore */ }
+        }
+      }
+    } catch { /* fall through */ }
+
     const originalJson = res.json.bind(res)
-    res.json = (body: unknown) => {
-      const json = JSON.stringify(body)
-      cacheSet(key, { body: json, status: res.statusCode, type: "application/json" }, ttl)
-      res.set("X-Cache", "MISS")
+    res.json = function (this: any, body: any) {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        cacheSet(key, body)
+      }
       return originalJson(body)
     }
+
     next()
   }
 }

@@ -5,6 +5,10 @@ import { sendEmail } from "../services/email"
 
 const router = Router()
 
+function escapeHtml(str: string) {
+  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+}
+
 router.post("/", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "contact" }), async (req: Request, res: Response) => {
   try {
     const { name, email, subject, message } = req.body
@@ -13,16 +17,14 @@ router.post("/", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "contact"
       return
     }
 
-    const admins = await prisma.user.findMany({
-      where: { role: "ADMIN" },
-      select: { email: true },
-    })
+    const admins = await prisma.admin.findMany({ select: { email: true } })
+    const adminEmails = admins.map(a => a.email)
 
-    if (admins.length > 0) {
+    if (adminEmails.length > 0) {
       await sendEmail(
-        admins.map((a) => a.email!).join(","),
+        adminEmails.join(","),
         `Contact Form: ${subject || "New Message"}`,
-        `<p><strong>From:</strong> ${name} (${email})</p><p><strong>Subject:</strong> ${subject || "N/A"}</p><p><strong>Message:</strong></p><p>${message}</p>`
+        `<p><strong>From:</strong> ${escapeHtml(name)} (${escapeHtml(email)})</p><p><strong>Subject:</strong> ${escapeHtml(subject || "N/A")}</p><p><strong>Message:</strong></p><p>${escapeHtml(message)}</p>`
       )
     }
 

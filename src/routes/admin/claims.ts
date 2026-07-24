@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
+import { invalidateCache } from "../../lib/cache-invalidate"
 
 const router = Router()
 
@@ -121,6 +122,8 @@ router.patch("/:id", requireAdmin, requirePermission("claims", "write"), async (
       },
     })
 
+    await invalidateCache("claims:*")
+
     res.json({ claim })
   } catch (error) {
     console.error("[ADMIN/CLAIMS]", "Review error:", error instanceof Error ? error.message : error)
@@ -143,6 +146,8 @@ router.post("/bulk", requireAdmin, requirePermission("claims", "write"), async (
       default:
         res.status(400).json({ error: `Unknown action: ${action}` }); return
     }
+
+    await invalidateCache("claims:*")
 
     res.json({ success: true, affected: ids.length })
   } catch (error) {

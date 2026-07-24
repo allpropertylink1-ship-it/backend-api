@@ -1,8 +1,6 @@
 import { Request, Response, NextFunction } from "express"
 import crypto from "crypto"
-import { PrismaClient } from "@prisma/client"
-
-const prisma = new PrismaClient()
+import { prisma } from "../lib/prisma"
 
 const CSRF_COOKIE = "csrf-token"
 const CSRF_HEADER = "x-csrf-token"
@@ -23,6 +21,7 @@ export async function generateCsrfToken(userId?: string, adminId?: string): Prom
 
 export async function csrfProtection(req: Request, res: Response, next: NextFunction) {
   if (SAFE_METHODS.includes(req.method)) return next()
+  if (req.path.startsWith("/api/auth")) return next()
 
   const cookieToken = req.cookies?.[CSRF_COOKIE]
   const headerToken = req.headers[CSRF_HEADER] as string
@@ -38,8 +37,7 @@ export async function csrfProtection(req: Request, res: Response, next: NextFunc
     return
   }
 
-  await prisma.csrfToken.delete({ where: { id: stored.id } })
-
+  // Don't delete the token - make it reusable
   next()
 }
 

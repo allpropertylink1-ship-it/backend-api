@@ -36,6 +36,7 @@ import adminAdminsRoutes from "./routes/admin/admins"
 import adminInviteRoutes from "./routes/admin/invite"
 
 const app = express()
+app.set("trust proxy", 1)
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" }, crossOriginOpenerPolicy: false }))
 app.use(cors({
@@ -83,7 +84,6 @@ app.use("/api/admin/audit", adminAuditRoutes)
 app.use("/api/admin/settings", adminSettingsRoutes)
 
 app.use("/api/agent", aplAgentDashboardRoutes)
-app.use("/api/referral-partner", aplAgentDashboardRoutes)
 app.use("/api/admin/claims", adminClaimsRoutes)
 app.use("/api/admin/exports", adminExportRoutes)
 app.use("/api/claims", aplAgentClaimsRoutes)

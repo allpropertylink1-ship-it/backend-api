@@ -244,7 +244,7 @@ router.post("/:id/reset-password", requireAdmin, requirePermission("agents", "wr
 
     const targetEmail = agent.email;
 
-    const tempPassword = crypto.randomBytes(4).toString("hex").toUpperCase();
+    const tempPassword = crypto.randomBytes(12).toString("hex").toUpperCase();
     const hashed = await bcrypt.hash(tempPassword, 12);
 
     await prisma.aplAgent.update({

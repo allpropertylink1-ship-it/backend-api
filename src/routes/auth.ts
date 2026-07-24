@@ -244,6 +244,8 @@ router.post("/magic-link", rateLimitMiddleware({ max: 3, windowMs: 60000, name: 
 })
 
 router.get("/verify-magic-link", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "verify-magic-link" }), async (req: Request, res: Response) => {
+  res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
+  res.set("Pragma", "no-cache")
   const token = req.query.token as string
   if (!token) {
     res.status(400).json({ error: "Token required" })
@@ -937,6 +939,12 @@ router.post("/reset-password", rateLimitMiddleware({ max: 3, windowMs: 300000, n
       res.status(400).json({ error: "Token and password required" })
       return
     }
+    if (typeof password !== "string" || password.length < 8) {
+      return res.status(400).json({ error: "Password must be at least 8 characters" })
+    }
+    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+      return res.status(400).json({ error: "Password must contain uppercase, lowercase, and a number" })
+    }
 
     const hashed = crypto.createHash("sha256").update(token).digest("hex")
     const resetToken = await prisma.passwordResetToken.findUnique({ where: { token: hashed } })
@@ -1113,6 +1121,12 @@ router.post("/agent-reset-password", rateLimitMiddleware({ max: 3, windowMs: 300
       res.status(400).json({ error: "Token and password required" })
       return
     }
+    if (typeof password !== "string" || password.length < 8) {
+      return res.status(400).json({ error: "Password must be at least 8 characters" })
+    }
+    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+      return res.status(400).json({ error: "Password must contain uppercase, lowercase, and a number" })
+    }
 
     const hashed = crypto.createHash("sha256").update(token).digest("hex")
     const resetToken = await prisma.passwordResetToken.findUnique({ where: { token: hashed } })
@@ -1151,6 +1165,12 @@ router.post("/agent-activate", rateLimitMiddleware({ max: 3, windowMs: 300000, n
     if (!token || !password) {
       res.status(400).json({ error: "Token and password required" })
       return
+    }
+    if (typeof password !== "string" || password.length < 8) {
+      return res.status(400).json({ error: "Password must be at least 8 characters" })
+    }
+    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+      return res.status(400).json({ error: "Password must contain uppercase, lowercase, and a number" })
     }
 
     const hashed = crypto.createHash("sha256").update(token).digest("hex")
@@ -1385,6 +1405,12 @@ router.post("/admin-reset-password", rateLimitMiddleware({ max: 3, windowMs: 300
     if (!token || !password) {
       res.status(400).json({ error: "Token and password required" })
       return
+    }
+    if (typeof password !== "string" || password.length < 8) {
+      return res.status(400).json({ error: "Password must be at least 8 characters" })
+    }
+    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+      return res.status(400).json({ error: "Password must contain uppercase, lowercase, and a number" })
     }
 
     const hashed = crypto.createHash("sha256").update(token).digest("hex")

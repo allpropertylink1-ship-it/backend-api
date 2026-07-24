@@ -3,6 +3,7 @@ import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { createNotification } from "../../services/notification"
+import { invalidateCache } from "../../lib/cache-invalidate"
 
 const router = Router()
 
@@ -167,6 +168,8 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
       })
     }
 
+    await invalidateCache("kyc:*")
+
     res.json({ document })
   } catch (error) {
     console.error("[ADMIN/KYC]", "KYC update error:", error instanceof Error ? error.message : error)
@@ -195,6 +198,8 @@ router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
       default:
         res.status(400).json({ error: `Unknown action: ${action}` }); return
     }
+
+    await invalidateCache("kyc:*")
 
     res.json({ success: true, affected: kycIds.length })
   } catch (error) {

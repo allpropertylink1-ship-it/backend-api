@@ -4,6 +4,7 @@ import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { config } from "../../config"
+import { extractPublicId } from "../../lib/cloudinary"
 
 if (config.cloudinary.cloudName) {
   cloudinary.config({
@@ -11,18 +12,6 @@ if (config.cloudinary.cloudName) {
     api_key: config.cloudinary.apiKey,
     api_secret: config.cloudinary.apiSecret,
   })
-}
-
-function extractPublicId(url: string): string | null {
-  if (!url) return null
-  try {
-    const parts = new URL(url).pathname.split("/")
-    const uploadIndex = parts.indexOf("upload")
-    if (uploadIndex === -1) return null
-    return parts.slice(uploadIndex + 2).join("/").replace(/\.[^.]+$/, "")
-  } catch {
-    return null
-  }
 }
 
 const router = Router()

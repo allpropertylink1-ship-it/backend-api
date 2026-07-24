@@ -2,19 +2,8 @@ import { Router, Request, Response } from "express"
 import bcrypt from "bcryptjs"
 import { prisma } from "../../lib/prisma"
 import { authenticate } from "../../middleware/auth"
-import { signAccessToken, signRefreshToken } from "../../lib/jwt"
 
 const router = Router()
-
-function getAgentId(req: Request): { aplAgentId: string; userId?: string } | null {
-  if (req.user!.aplAgentId) {
-    return { aplAgentId: req.user!.aplAgentId, userId: req.user!.userId }
-  }
-  if (req.user!.userId) {
-    return null
-  }
-  return null
-}
 
 async function resolveAplAgentId(req: Request): Promise<string | null> {
   if (req.user!.aplAgentId) return req.user!.aplAgentId

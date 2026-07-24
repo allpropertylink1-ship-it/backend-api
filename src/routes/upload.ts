@@ -43,7 +43,7 @@ async function tryFetchUrl(url: string): Promise<{ buffer: Buffer; contentType: 
   } catch { return null }
 }
 
-router.get("/proxy", async (req: Request, res: Response) => {
+router.get("/proxy", authenticate, async (req: Request, res: Response) => {
   try {
     const fileUrl = req.query.url as string
     if (!fileUrl) {
