@@ -156,6 +156,8 @@ model Admin {
   role              String    @default("ADMIN")
   permissions       Json?
   lastLogin         DateTime?
+  failedLoginAttempts Int      @default(0)
+  lockedUntil         DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -433,6 +435,20 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
+model CsrfToken {
+  id        String   @id @default(cuid())
+  userId    String?
+  adminId   String?
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([adminId])
+  @@index([expiresAt])
+  @@map("csrf_tokens")
+}
+
 model PdfFile {
   id        String   @id @default(uuid())
   userId    String
@@ -531,4 +547,12 @@ model MagicLinkToken {
   @@index([email])
   @@index([token])
   @@map("magic_link_tokens")
+}
+
+model PlatformSettings {
+  id        String   @id @default("singleton")
+  settings  Json     @default("{}")
+  updatedAt DateTime @updatedAt
+
+  @@map("platform_settings")
 }

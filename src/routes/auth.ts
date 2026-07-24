@@ -5,6 +5,8 @@ import { OAuth2Client } from "google-auth-library"
 import { prisma } from "../lib/prisma"
 import { signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToken } from "../lib/jwt"
 import { authenticate } from "../middleware/auth"
+import { requireAdmin } from "../middleware/admin"
+import { generateCsrfToken } from "../middleware/csrf"
 import { rateLimitMiddleware } from "../middleware/rate-limit"
 import { sendEmail } from "../services/email"
 import { sendSms } from "../services/sms"
@@ -1248,6 +1250,39 @@ router.post("/agent-verify-email-change", rateLimitMiddleware({ max: 3, windowMs
   }
 })
 
+router.get("/csrf-token", authenticate, async (req, res) => {
+  try {
+    const userId = req.user?.userId
+    const adminId = req.user?.adminId
+    const token = await generateCsrfToken(userId, adminId)
+    res.cookie("csrf-token", token, {
+      httpOnly: false,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+      maxAge: 24 * 60 * 60 * 1000,
+    })
+    res.json({ token })
+  } catch {
+    res.status(500).json({ error: "Failed to generate CSRF token" })
+  }
+})
+
+router.get("/admin/csrf-token", requireAdmin, async (req, res) => {
+  try {
+    const adminId = req.adminId
+    const token = await generateCsrfToken(undefined, adminId)
+    res.cookie("csrf-token", token, {
+      httpOnly: false,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+      maxAge: 24 * 60 * 60 * 1000,
+    })
+    res.json({ token })
+  } catch {
+    res.status(500).json({ error: "Failed to generate CSRF token" })
+  }
+})
+
 router.post("/admin-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "admin-login" }), async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body
@@ -1258,19 +1293,35 @@ router.post("/admin-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
 
     const admin = await prisma.admin.findUnique({ where: { email } })
     if (!admin) {
-      res.status(401).json({ error: "Invalid email or password" })
+      res.status(401).json({ error: "Invalid credentials" })
+      return
+    }
+
+    // Check lockout
+    if (admin.lockedUntil && admin.lockedUntil > new Date()) {
+      const remaining = Math.ceil((admin.lockedUntil.getTime() - Date.now()) / 1000 / 60)
+      res.status(429).json({ error: `Account locked. Try again in ${remaining} minute(s).` })
       return
     }
 
     const valid = await bcrypt.compare(password, admin.passwordHash)
     if (!valid) {
-      res.status(401).json({ error: "Invalid email or password" })
+      const newAttempts = admin.failedLoginAttempts + 1
+      const lockUntil = newAttempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : undefined
+      await prisma.admin.update({
+        where: { id: admin.id },
+        data: {
+          failedLoginAttempts: newAttempts,
+          ...(lockUntil ? { lockedUntil: lockUntil } : {}),
+        },
+      })
+      res.status(401).json({ error: "Invalid credentials" })
       return
     }
 
     await prisma.admin.update({
       where: { id: admin.id },
-      data: { lastLogin: new Date() },
+      data: { lastLogin: new Date(), failedLoginAttempts: 0, lockedUntil: null },
     })
 
     const permissions = admin.permissions as Record<string, { read: boolean; write: boolean }> | undefined
