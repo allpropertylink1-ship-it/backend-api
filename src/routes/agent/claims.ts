@@ -2,40 +2,12 @@ import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { authenticate } from "../../middleware/auth"
 import { invalidateCache } from "../../lib/cache-invalidate"
+import { resolveAplAgentId } from "../../middleware/agent"
 
 const router = Router()
 
-async function resolveAplAgentId(req: Request): Promise<string | null> {
-  if (req.user!.aplAgentId) return req.user!.aplAgentId
-  if (req.user!.userId) {
-    const user = await prisma.user.findUnique({
-      where: { id: req.user!.userId },
-      select: { aplAgentId: true, isAgent: true },
-    })
-    if (user?.isAgent && user.aplAgentId) return user.aplAgentId
-  }
-  return null
-}
-
-function requireAgent(fn: (req: Request, res: Response) => Promise<void>) {
-  return async (req: Request, res: Response): Promise<void> => {
-    try {
-      const aplAgentId = await resolveAplAgentId(req)
-      if (!aplAgentId) {
-        res.status(403).json({ error: "Agent access required" })
-        return
-      }
-      ;(req as any).aplAgentId = aplAgentId
-      await fn(req, res)
-    } catch (error) {
-      console.error("[AGENT/CLAIMS]", "Error:", error instanceof Error ? error.message : error)
-      res.status(500).json({ error: "Internal server error" })
-    }
-  }
-}
-
-router.post("/", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+router.post("/", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
   const { propertyId, amount, currency, agentNotes } = req.body
 
   if (amount === undefined || amount <= 0) {
@@ -66,10 +38,10 @@ router.post("/", authenticate, requireAgent(async (req: Request, res: Response) 
   await invalidateCache("claims:*")
 
   res.status(201).json({ claim })
-}))
+})
 
-router.get("/available-listings", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+router.get("/available-listings", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
 
   const referredUsers = await prisma.user.findMany({
     where: { aplAgentId: agentId, deletedAt: null },
@@ -94,10 +66,10 @@ router.get("/available-listings", authenticate, requireAgent(async (req: Request
   })
 
   res.json({ listings })
-}))
+})
 
-router.get("/", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+router.get("/", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
   const page = Math.max(1, parseInt(req.query.page as string) || 1)
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
   const status = (req.query.status as string) || ""
@@ -119,10 +91,10 @@ router.get("/", authenticate, requireAgent(async (req: Request, res: Response) =
   ])
 
   res.json({ claims, total, page, totalPages: Math.ceil(total / limit) })
-}))
+})
 
-router.get("/:id", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+router.get("/:id", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
 
   const claim = await prisma.paymentClaim.findFirst({
     where: { id: String(req.params.id), aplAgentId: agentId },
@@ -134,10 +106,10 @@ router.get("/:id", authenticate, requireAgent(async (req: Request, res: Response
   if (!claim) { res.status(404).json({ error: "Claim not found" }); return }
 
   res.json({ claim })
-}))
+})
 
-router.patch("/:id/accept-modified", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+router.patch("/:id/accept-modified", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
 
   const claim = await prisma.paymentClaim.findFirst({
     where: { id: String(req.params.id), aplAgentId: agentId },
@@ -163,10 +135,10 @@ router.patch("/:id/accept-modified", authenticate, requireAgent(async (req: Requ
   await invalidateCache("claims:*")
 
   res.json({ success: true })
-}))
+})
 
-router.patch("/:id/reject-modified", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+router.patch("/:id/reject-modified", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
 
   const claim = await prisma.paymentClaim.findFirst({
     where: { id: String(req.params.id), aplAgentId: agentId },
@@ -185,6 +157,6 @@ router.patch("/:id/reject-modified", authenticate, requireAgent(async (req: Requ
   await invalidateCache("claims:*")
 
   res.json({ success: true })
-}))
+})
 
 export default router

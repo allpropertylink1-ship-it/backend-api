@@ -22,6 +22,9 @@ export async function generateCsrfToken(userId?: string, adminId?: string): Prom
 export async function csrfProtection(req: Request, res: Response, next: NextFunction) {
   if (SAFE_METHODS.includes(req.method)) return next()
   if (req.path.startsWith("/api/auth")) return next()
+  if (req.path === "/api/contact") return next()
+  if (req.path.startsWith("/api/upload/public")) return next()
+  if (req.path.startsWith("/api/apl-agents")) return next()
 
   const cookieToken = req.cookies?.[CSRF_COOKIE]
   const headerToken = req.headers[CSRF_HEADER] as string

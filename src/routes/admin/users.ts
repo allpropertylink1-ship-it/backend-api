@@ -48,14 +48,22 @@ router.get("/", requireAdmin, requirePermission("users", "read"), async (req: Re
   }
 })
 
-router.get("/pending", requireAdmin, requirePermission("users", "read"), async (_req: Request, res: Response) => {
+router.get("/pending", requireAdmin, requirePermission("users", "read"), async (req: Request, res: Response) => {
   try {
-    const users = await prisma.user.findMany({
-      where: { accountStatus: "PENDING_APPROVAL", deletedAt: null },
-      orderBy: { createdAt: "desc" },
-      select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, userTypes: true, accountStatus: true, kycStatus: true, aplAgentId: true, companyName: true, contactPerson: true, category: true, specialties: true, location: true, estateSubLocation: true, website: true, businessLogo: true, businessProfilePhoto: true, avatar: true, createdAt: true, kycDocuments: { orderBy: { createdAt: "desc" }, select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, rejectionReason: true, createdAt: true } } },
-    })
-    res.json({ users })
+    const page = Number.parseInt(req.query.page as string) || 1
+    const limit = Number.parseInt(req.query.limit as string) || 50
+    const skip = (page - 1) * limit
+
+    const [users, total] = await Promise.all([
+      prisma.user.findMany({
+        where: { accountStatus: "PENDING_APPROVAL", deletedAt: null },
+        orderBy: { createdAt: "desc" },
+        skip, take: limit,
+        select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, userTypes: true, accountStatus: true, kycStatus: true, aplAgentId: true, companyName: true, contactPerson: true, category: true, specialties: true, location: true, estateSubLocation: true, website: true, businessLogo: true, businessProfilePhoto: true, avatar: true, createdAt: true, kycDocuments: { orderBy: { createdAt: "desc" }, select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, rejectionReason: true, createdAt: true } } },
+      }),
+      prisma.user.count({ where: { accountStatus: "PENDING_APPROVAL", deletedAt: null } }),
+    ])
+    res.json({ users, total, page, totalPages: Math.ceil(total / limit) })
   } catch (error) {
     console.error("[ADMIN/USERS]", "Pending users error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })

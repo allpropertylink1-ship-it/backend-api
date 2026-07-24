@@ -443,7 +443,7 @@ model RefreshToken {
 }
 
 model CsrfToken {
-  id        String   @id @default(cuid())
+  id        String   @id @default(uuid())
   userId    String?
   adminId   String?
   token     String   @unique

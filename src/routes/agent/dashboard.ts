@@ -2,40 +2,12 @@ import { Router, Request, Response } from "express"
 import bcrypt from "bcryptjs"
 import { prisma } from "../../lib/prisma"
 import { authenticate } from "../../middleware/auth"
+import { resolveAplAgentId } from "../../middleware/agent"
 
 const router = Router()
 
-async function resolveAplAgentId(req: Request): Promise<string | null> {
-  if (req.user!.aplAgentId) return req.user!.aplAgentId
-  if (req.user!.userId) {
-    const user = await prisma.user.findUnique({
-      where: { id: req.user!.userId },
-      select: { aplAgentId: true, isAgent: true },
-    })
-    if (user?.isAgent && user.aplAgentId) return user.aplAgentId
-  }
-  return null
-}
-
-function requireAgent(fn: (req: Request, res: Response) => Promise<void>) {
-  return async (req: Request, res: Response): Promise<void> => {
-    try {
-      const aplAgentId = await resolveAplAgentId(req)
-      if (!aplAgentId) {
-        res.status(403).json({ error: "Agent access required" })
-        return
-      }
-      ;(req as any).aplAgentId = aplAgentId
-      await fn(req, res)
-    } catch (error) {
-      console.error("[AGENT]", "Error:", error instanceof Error ? error.message : error)
-      res.status(500).json({ error: "Internal server error" })
-    }
-  }
-}
-
-router.get("/dashboard", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+router.get("/dashboard", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
 
   const [agent, totalReferrals, totalProperties, recentReferrals, recentClaims, claimsStats] = await Promise.all([
     prisma.aplAgent.findUnique({
@@ -100,9 +72,9 @@ router.get("/dashboard", authenticate, requireAgent(async (req: Request, res: Re
       lastName: r.lastName,
       email: r.email,
       createdAt: r.createdAt,
-      properties: r.properties.map((p) => ({ id: p.id, title: p.title, status: p.status })),
-    })),
-    recentClaims: recentClaims.map((c) => ({
+       properties: r.properties.map((p) => ({ id: p.id, title: p.title, status: p.status })),
+     })),
+     recentClaims: recentClaims.map((c) => ({
       id: c.id,
       amount: Number(c.amount),
       status: c.status,
@@ -111,10 +83,10 @@ router.get("/dashboard", authenticate, requireAgent(async (req: Request, res: Re
       adminModifiedAmount: c.adminModifiedAmount ? Number(c.adminModifiedAmount) : null,
     })),
   })
-}))
+})
 
-router.get("/referrals", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+router.get("/referrals", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
   const page = Math.max(1, parseInt(req.query.page as string) || 1)
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
   const search = (req.query.search as string) || ""
@@ -149,10 +121,10 @@ router.get("/referrals", authenticate, requireAgent(async (req: Request, res: Re
   ])
 
   res.json({ referrals, total, page, totalPages: Math.ceil(total / limit) })
-}))
+})
 
-router.get("/referrals/:id", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+router.get("/referrals/:id", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
   const referralId = String(req.params.id)
 
   const referral = await prisma.user.findFirst({
@@ -178,10 +150,10 @@ router.get("/referrals/:id", authenticate, requireAgent(async (req: Request, res
   }
 
   res.json({ referral })
-}))
+})
 
-router.post("/disputes", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+router.post("/disputes", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
   const { claimId, title, description, amount } = req.body
 
   if (!title || !description) {
@@ -202,10 +174,10 @@ router.post("/disputes", authenticate, requireAgent(async (req: Request, res: Re
   })
 
   res.status(201).json({ dispute })
-}))
+})
 
-router.get("/disputes", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+router.get("/disputes", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
   const page = Math.max(1, parseInt(req.query.page as string) || 1)
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
   const status = (req.query.status as string) || ""
@@ -223,10 +195,10 @@ router.get("/disputes", authenticate, requireAgent(async (req: Request, res: Res
   ])
 
   res.json({ disputes, total, page, totalPages: Math.ceil(total / limit) })
-}))
+})
 
-router.get("/disputes/:id", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+router.get("/disputes/:id", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
 
   const dispute = await prisma.dispute.findFirst({
     where: { id: String(req.params.id), aplAgentId: agentId },
@@ -238,10 +210,10 @@ router.get("/disputes/:id", authenticate, requireAgent(async (req: Request, res:
   }
 
   res.json({ dispute })
-}))
+})
 
-router.patch("/profile", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+router.patch("/profile", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
   const { fullName, phone } = req.body
   const data: Record<string, unknown> = {}
   if (fullName) data.fullName = fullName
@@ -259,10 +231,10 @@ router.patch("/profile", authenticate, requireAgent(async (req: Request, res: Re
   })
 
   res.json({ agent })
-}))
+})
 
-router.post("/change-password", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+router.post("/change-password", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
   const { currentPassword, newPassword } = req.body
 
   if (!currentPassword || !newPassword) {
@@ -294,10 +266,10 @@ router.post("/change-password", authenticate, requireAgent(async (req: Request, 
   })
 
   res.json({ success: true })
-}))
+})
 
-router.post("/first-password-change", authenticate, requireAgent(async (req: Request, res: Response) => {
-  const agentId = (req as any).aplAgentId
+router.post("/first-password-change", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
   const { newPassword } = req.body
 
   if (!newPassword) {
@@ -323,6 +295,6 @@ router.post("/first-password-change", authenticate, requireAgent(async (req: Req
   })
 
   res.json({ success: true })
-}))
+})
 
 export default router

@@ -44,7 +44,7 @@ router.get("/user/:userId", requireAdmin, requirePermission("kyc", "read"), asyn
   }
 })
 
-router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.get("/:id", requireAdmin, requirePermission("kyc", "read"), async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id)
     const document = await prisma.kycDocument.findUnique({
@@ -62,7 +62,7 @@ router.get("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
+router.patch("/:id", requireAdmin, requirePermission("kyc", "write"), async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id)
     const { status, rejectionReason, adminNotes } = req.body
@@ -177,7 +177,7 @@ router.patch("/:id", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.post("/bulk", requireAdmin, async (req: Request, res: Response) => {
+router.post("/bulk", requireAdmin, requirePermission("kyc", "write"), async (req: Request, res: Response) => {
   try {
     const { ids, action, rejectionReason } = req.body as { ids?: string[]; action?: string; rejectionReason?: string }
     if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }

@@ -137,9 +137,22 @@ router.post("/bulk", requireAdmin, requirePermission("claims", "write"), async (
     if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }
 
     switch (action) {
-      case "approve":
-        await prisma.paymentClaim.updateMany({ where: { id: { in: ids }, status: { in: ["PENDING", "AWAITING_AGENT_ACCEPTANCE"] } }, data: { status: "PAID", paidAt: new Date(), adminNotes: adminNotes || null, reviewedAt: new Date() } })
+      case "approve": {
+        const approvedClaims = await prisma.paymentClaim.findMany({
+          where: { id: { in: ids }, status: { in: ["PENDING", "AWAITING_AGENT_ACCEPTANCE"] } },
+          select: { id: true, propertyId: true },
+        })
+        const approvedIds = approvedClaims.map(c => c.id)
+        await prisma.paymentClaim.updateMany({ where: { id: { in: approvedIds } }, data: { status: "PAID", paidAt: new Date(), adminNotes: adminNotes || null, reviewedAt: new Date() } })
+        const claimPropertyIds = approvedClaims.map(c => c.propertyId).filter(Boolean) as string[]
+        if (claimPropertyIds.length > 0) {
+          await prisma.property.updateMany({
+            where: { id: { in: claimPropertyIds } },
+            data: { isClaimed: true, claimedAt: new Date() },
+          })
+        }
         break
+      }
       case "reject":
         await prisma.paymentClaim.updateMany({ where: { id: { in: ids }, status: "PENDING" }, data: { status: "REJECTED", reviewedAt: new Date(), adminNotes: adminNotes || null } })
         break
