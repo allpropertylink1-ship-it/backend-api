@@ -99,7 +99,7 @@ router.patch("/:id", requireAdmin, requirePermission("kyc", "write"), async (req
       const hasPending = remainingDocs.some((d) => d.status === "PENDING")
       const hasRejected = remainingDocs.some((d) => d.status === "REJECTED")
 
-      let newKycStatus: string
+      let newKycStatus: "NONE" | "PENDING" | "VERIFIED" | "REJECTED"
       if (hasVerified) newKycStatus = "VERIFIED"
       else if (hasPending) newKycStatus = "PENDING"
       else if (hasRejected) newKycStatus = "REJECTED"
