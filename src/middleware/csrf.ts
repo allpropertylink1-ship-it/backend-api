@@ -25,6 +25,7 @@ export async function csrfProtection(req: Request, res: Response, next: NextFunc
   if (req.path === "/api/contact") return next()
   if (req.path.startsWith("/api/upload/public")) return next()
   if (req.path.startsWith("/api/apl-agents")) return next()
+  if (req.path.startsWith("/api/admin/cleanup")) return next()
 
   const cookieToken = req.cookies?.[CSRF_COOKIE]
   const headerToken = req.headers[CSRF_HEADER] as string
