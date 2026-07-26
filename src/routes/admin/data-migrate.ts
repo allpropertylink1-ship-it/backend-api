@@ -189,7 +189,7 @@ router.post("/", requireAdmin, async (_req: Request, res: Response) => {
     for (const p of propsData) {
       const slug = `migrated-prop-${p.id}-${Date.now()}-${propCount}`
       const purpose = p.type === "rent" ? "FOR_RENT_LONG_TERM" : "FOR_SALE"
-      const images = p.image ? [absUrl(p.image)] : []
+      const images = p.imageUrl ? [absUrl(p.imageUrl)] : []
       allProps.push({
         slug, title: p.title || `Property #${p.id}`, description: p.title || "",
         price: purpose === "FOR_RENT_LONG_TERM" ? new Prisma.Decimal(50000) : new Prisma.Decimal(5000000),
