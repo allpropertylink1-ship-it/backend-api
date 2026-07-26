@@ -34,6 +34,7 @@ import { cacheHeaders } from "./middleware/cache-headers"
 import { csrfProtection } from "./middleware/csrf"
 import adminAdminsRoutes from "./routes/admin/admins"
 import adminInviteRoutes from "./routes/admin/invite"
+import adminCleanupRoutes from "./routes/admin/cleanup"
 
 const app = express()
 app.set("trust proxy", 1)
@@ -93,6 +94,7 @@ app.use("/api/admin/services", adminServicesRoutes)
 app.use("/api/admin/admins", adminAdminsRoutes)
 app.use("/api/admin/migrate", adminMigrateRoutes)
 app.use("/api/admin/invite", adminInviteRoutes)
+app.use("/api/admin/cleanup", adminCleanupRoutes)
 
 app.use(errorHandler)
 
