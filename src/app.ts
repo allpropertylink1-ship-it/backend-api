@@ -35,6 +35,7 @@ import { csrfProtection } from "./middleware/csrf"
 import adminAdminsRoutes from "./routes/admin/admins"
 import adminInviteRoutes from "./routes/admin/invite"
 import adminCleanupRoutes from "./routes/admin/cleanup"
+import adminDataMigrateRoutes from "./routes/admin/data-migrate"
 
 const app = express()
 app.set("trust proxy", 1)
@@ -95,6 +96,7 @@ app.use("/api/admin/admins", adminAdminsRoutes)
 app.use("/api/admin/migrate", adminMigrateRoutes)
 app.use("/api/admin/invite", adminInviteRoutes)
 app.use("/api/admin/cleanup", adminCleanupRoutes)
+app.use("/api/admin/data-migrate", adminDataMigrateRoutes)
 
 app.use(errorHandler)
 

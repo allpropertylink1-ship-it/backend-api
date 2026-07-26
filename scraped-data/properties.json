@@ -1,0 +1,1362 @@
+[
+  {
+    "id": 230,
+    "title": "Bedsitter, Ruiru bypass",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Ruiru",
+    "estate": "Bypass",
+    "price": "KES 7,500",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000397732-1785004132-fa3d3140.jpg"
+  },
+  {
+    "id": 229,
+    "title": "Bedsitter Kawangware",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Kawangware",
+    "estate": null,
+    "price": "KES 7,500",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000397734-1785003935-7445724b.jpg"
+  },
+  {
+    "id": 228,
+    "title": "1-bedroom, Ngara",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Ngara",
+    "estate": null,
+    "price": "KES 11,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000397728-1785003823-1a0d1bdc.jpg"
+  },
+  {
+    "id": 227,
+    "title": "Two bedroom for rent in kisii",
+    "type": "RENT",
+    "town": "Kisii",
+    "area": "Around kisii university",
+    "estate": "Kisii university",
+    "price": "KES 18,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1001863385-1785003388-40548ea7.jpg"
+  },
+  {
+    "id": 226,
+    "title": "2 bedroom to let, Umoja 2",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Umoja 2",
+    "estate": "Umoja 2",
+    "price": "KES 25,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000702679-1785001877-05685e31.jpg"
+  },
+  {
+    "id": 225,
+    "title": "2 bedroom to let,Utawala",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Utawala shopping Mall",
+    "estate": "Utawala",
+    "price": "KES 18,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000702669-1785001541-979db4f4.jpg"
+  },
+  {
+    "id": 224,
+    "title": "House for rent in kisii",
+    "type": "RENT",
+    "town": "Kisii",
+    "area": "Nyankongo",
+    "estate": "Nyankongo",
+    "price": "KES 30,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1001857877-1785000361-6c95eb51.jpg"
+  },
+  {
+    "id": 223,
+    "title": "Bedsitter to let,Fedha Estate",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Fedha",
+    "estate": "Fedha",
+    "price": "KES 16,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000702640-1784998883-377ec60a.jpg"
+  },
+  {
+    "id": 222,
+    "title": "2 bedroom Master ensuite to Let,Utawala",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Utawala",
+    "estate": "Utawala",
+    "price": "KES 30,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000702631-1784998480-bc2eee22.jpg"
+  },
+  {
+    "id": 221,
+    "title": "Elegant 4 bedroom all ensuite villas, Runda",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Runda",
+    "estate": "Runda",
+    "price": "KES 150,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000701780-1784901732-1e353f91.jpg"
+  },
+  {
+    "id": 220,
+    "title": "5 bedroom modern house,kahawa Sukari",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kahawa Sukari",
+    "estate": "Kahawa Sukari",
+    "price": "KES 43,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000701772-1784901313-aacdd877.jpg"
+  },
+  {
+    "id": 219,
+    "title": "Karen 5-bedroom, 6-bedroom",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Karen",
+    "estate": null,
+    "price": "KES 600,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000395134-1784829503-d020f8e4.jpg"
+  },
+  {
+    "id": 218,
+    "title": "Karen 4- bedroom",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Karen",
+    "estate": null,
+    "price": "KES 200,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000395113-1784829281-ea3ade70.jpg"
+  },
+  {
+    "id": 217,
+    "title": "Lavington 5-bedroom villa",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Lavington",
+    "estate": null,
+    "price": "KES 450,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000395164-1784829036-3696438a.jpg"
+  },
+  {
+    "id": 216,
+    "title": "Loresho 4-bedroom bungalow",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Loresho",
+    "estate": null,
+    "price": "KES 420,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000395171-1784828802-10da6967.jpg"
+  },
+  {
+    "id": 215,
+    "title": "Two bedroom apartment at jogoo kisii",
+    "type": "RENT",
+    "town": "Kisii",
+    "area": "Jogoo",
+    "estate": "Jogoo",
+    "price": "KES 10,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1001857868-1784799859-b96448d7.jpg"
+  },
+  {
+    "id": 214,
+    "title": "4 bedroom masionette to let, Kenyatta road",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Kenyatta road,off Thika super highway",
+    "estate": "Kenyatta road",
+    "price": "KES 120,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000700929-1784796447-ab0aaec9.jpg"
+  },
+  {
+    "id": 213,
+    "title": "Modern 3 bedroom bungalow,Ruiru",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Ruiru",
+    "estate": "Ruiru Githunguri",
+    "price": "KES 16,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000700920-1784795984-1310b8c0.jpg"
+  },
+  {
+    "id": 212,
+    "title": "One bedroom for rent in nyambera kisii",
+    "type": "RENT",
+    "town": "Kisii",
+    "area": "Nyambera",
+    "estate": "Nyambera",
+    "price": "KES 7,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1001857546-1784747075-fd23ae71.jpg"
+  },
+  {
+    "id": 211,
+    "title": "One bedroom for rent at kiogoro kisii",
+    "type": "RENT",
+    "town": "Kisii",
+    "area": "Kiogoro",
+    "estate": "Kiogoro",
+    "price": "KES 8,500",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1001857579-1784746761-472fe03f.jpg"
+  },
+  {
+    "id": 210,
+    "title": "One bedroom for rent in nyamataro kisii",
+    "type": "RENT",
+    "town": "Kisii",
+    "area": "Nyamataro",
+    "estate": "Nyamataro",
+    "price": "KES 8,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1001857581-1784745503-b813a8f3.jpg"
+  },
+  {
+    "id": 209,
+    "title": "1 bedroom to let, Githunguri Utawala",
+    "type": "RENT",
+    "town": "Utawala",
+    "area": "Githunguri",
+    "estate": "Githunguri",
+    "price": "KES 10,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/hhhhhhhhh-1784744991-832a712f.png"
+  },
+  {
+    "id": 208,
+    "title": "Maisonette for sale,Nyeri,kingongo",
+    "type": "SALE",
+    "town": "Nyeri",
+    "area": "Kingongo",
+    "estate": "Kingongo",
+    "price": "KES 350,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000700188-1784706709-f95d87f5.jpg"
+  },
+  {
+    "id": 207,
+    "title": "Flat for sale,Kamakis",
+    "type": "SALE",
+    "town": "NAIROBI",
+    "area": "Ruiru",
+    "estate": "Kamakis",
+    "price": "KES 110,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/pic_editor_40621237-1784664652-8de29ff1.jpg"
+  },
+  {
+    "id": 206,
+    "title": "Prime  Parklands Commercial Property for sale",
+    "type": "SALE",
+    "town": "NAIROBI",
+    "area": "Parklands",
+    "estate": "Parklands",
+    "price": "KES 450,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/Screenshot_2026-07-21-19-42-28-30_6012fa4d4ddec268fc5c7112cbb265e7-1784657076-58b1a2a3.jpg"
+  },
+  {
+    "id": 205,
+    "title": "3 bedroom all ensuite,Ruiru Matinga",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Ruiru",
+    "estate": "Ruiru Matangi",
+    "price": "KES 19,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000699182-1784573187-dbd27389.jpg"
+  },
+  {
+    "id": 204,
+    "title": "5 bedroom all ensuite,Donholm estate",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Donholm estate",
+    "estate": "Donholm estate",
+    "price": "KES 20,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000699172-1784572622-553c6106.jpg"
+  },
+  {
+    "id": 203,
+    "title": "Newly built apartments for sale,kirigiti, Kiambu",
+    "type": "SALE",
+    "town": "Kiambu",
+    "area": "Kirigiti",
+    "estate": "Kirigiti",
+    "price": "KES 65,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000699079-1784565682-a4ee9cf0.jpg"
+  },
+  {
+    "id": 202,
+    "title": "5 bedroom all ensuite, Ruiru",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Ruiru",
+    "estate": "Ruiru",
+    "price": "KES 25,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000699072-1784564183-24adfb9b.jpg"
+  },
+  {
+    "id": 201,
+    "title": "3 bedroom Syokimau",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Syokimau",
+    "estate": "Syokimau",
+    "price": "KES 35,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000390798-1784538899-6164dfe7.jpg"
+  },
+  {
+    "id": 200,
+    "title": "Lower-Kabete 3 bedroom",
+    "type": "RENT",
+    "town": "Kiambu",
+    "area": "Kabete",
+    "estate": "Lower-Kabete",
+    "price": "KES 40,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000390788-1784538723-924d323b.jpg"
+  },
+  {
+    "id": 199,
+    "title": "Lavington 4 Bedroom Townhouse to Let",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Lavington",
+    "estate": "Lavington",
+    "price": "KES 260,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/IMG-20260331-WA0014-1784484487-7f6a43ad.jpg"
+  },
+  {
+    "id": 198,
+    "title": "1 bedroom to let, Umoja 1",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Umoja 1",
+    "estate": "Umoja 1",
+    "price": "KES 10,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000697476-1784409524-5885032f.jpg"
+  },
+  {
+    "id": 197,
+    "title": "Bedsitter to let,Makutano",
+    "type": "RENT",
+    "town": "makutano",
+    "area": "Makutano",
+    "estate": "Makutano town",
+    "price": "KES 5,500",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000697471-1784409270-c8f5bbd7.jpg"
+  },
+  {
+    "id": 196,
+    "title": "Bedsitter to let, Kiserian town",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Kiserian",
+    "estate": "Kiserian",
+    "price": "KES 5,500",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000697467-1784408858-59d1a29c.jpg"
+  },
+  {
+    "id": 195,
+    "title": "1 bedroom to let,Kilifi",
+    "type": "RENT",
+    "town": "Kilifi",
+    "area": "Kilifi town behind Naivas",
+    "estate": "Kilifi",
+    "price": "KES 9,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000697457-1784408510-6e4308c2.jpg"
+  },
+  {
+    "id": 194,
+    "title": "4 bedroom all ensuite to let, Kenyatta road",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Kenyatta road,off Thika super highway",
+    "estate": "Kenyatta road",
+    "price": "KES 120,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000697437-1784407998-8b7c67b4.jpg"
+  },
+  {
+    "id": 193,
+    "title": "3 bedroom all ensuite Kenyatta road",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kenyatta road,off Thika super highway",
+    "estate": "Kenyatta road",
+    "price": "KES 14,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000697293-1784407514-d1d3ee5b.jpg"
+  },
+  {
+    "id": 192,
+    "title": "Single rooms for rent",
+    "type": "RENT",
+    "town": "Kisii",
+    "area": "Minyinkwa",
+    "estate": "Mwembe",
+    "price": "KES 2,500",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1001845082-1784404961-25cea409.jpg"
+  },
+  {
+    "id": 191,
+    "title": "Bedsitter to let,Skuta, Nyeri",
+    "type": "RENT",
+    "town": "Nyeri",
+    "area": "Skuta",
+    "estate": "Skuta Nyeri county",
+    "price": "KES 5,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000696952-1784364422-a39c0317.jpg"
+  },
+  {
+    "id": 190,
+    "title": "Modern and Spacious 3 bedroom house to let",
+    "type": "RENT",
+    "town": "Nyeri",
+    "area": "Skuta",
+    "estate": "Skuta",
+    "price": "KES 20,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000696946-1784364069-8e02e0f7.jpg"
+  },
+  {
+    "id": 189,
+    "title": "3 bedroom house,Chaka, Nyeri",
+    "type": "SALE",
+    "town": "Nyeri",
+    "area": "Chaka",
+    "estate": "Chaka",
+    "price": "KES 4,500,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000696925-1784363275-b92d5afc.jpg"
+  },
+  {
+    "id": 188,
+    "title": "3 bedroom house in Kericho",
+    "type": "SALE",
+    "town": "Kericho",
+    "area": "Eldoret city",
+    "estate": "Kericho Ndogo estate",
+    "price": "KES 10,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000696922-1784362823-f4ab6a58.jpg"
+  },
+  {
+    "id": 187,
+    "title": "4 bedroom , DSQ Township,Runda,Kiambu road",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Kiambu road",
+    "estate": "Runda",
+    "price": "KES 300,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000696903-1784361921-47bfbd21.jpg"
+  },
+  {
+    "id": 186,
+    "title": "Single rooms for rent",
+    "type": "RENT",
+    "town": "Kisii",
+    "area": "Mwembe",
+    "estate": "Mwembe",
+    "price": "KES 2,500",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1001845083-1784178970-940ed1fa.jpg"
+  },
+  {
+    "id": 185,
+    "title": "3bed Apt langata Rd",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Langata Rd",
+    "estate": "Freedom Heights",
+    "price": "KES 95,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/20260715_174321-1784127536-f1b4d46f.jpg"
+  },
+  {
+    "id": 184,
+    "title": "Elegant 5 bedroom Ambassadorial residence",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Lower Kabete",
+    "estate": "Lower Kabete",
+    "price": "KES 700,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000694898-1784106847-676e9440.jpg"
+  },
+  {
+    "id": 183,
+    "title": "Bedsitters for rent",
+    "type": "RENT",
+    "town": "Kisii",
+    "area": "Nyamataro",
+    "estate": "Nyamataro",
+    "price": "KES 4,500",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1001843131-1784091564-be40df0e.jpg"
+  },
+  {
+    "id": 182,
+    "title": "Apartment for rent",
+    "type": "RENT",
+    "town": "Kisii",
+    "area": "Nyakoe",
+    "estate": "Nyakoe",
+    "price": "KES 8,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1001842842-1784091321-ba50bcc3.jpg"
+  },
+  {
+    "id": 181,
+    "title": "1-bedroom, Westlands",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Westlands",
+    "estate": null,
+    "price": "KES 20,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000385103-1784051873-c06295cf.jpg"
+  },
+  {
+    "id": 180,
+    "title": "Bedsitter, Westlands",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Westlands",
+    "estate": null,
+    "price": "KES 15,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000385084-1784051749-febd691f.jpg"
+  },
+  {
+    "id": 179,
+    "title": "Runda Evergreen,5 bedroom house to let",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Runda",
+    "estate": "Evergreen",
+    "price": "KES 300,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000694526-1784040296-d8639dbb.jpg"
+  },
+  {
+    "id": 178,
+    "title": "5 bedroom modern house for sale,Karen",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Karen",
+    "estate": "Miotoni Karen",
+    "price": "KES 200,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000694501-1784039618-3eb47be0.jpg"
+  },
+  {
+    "id": 177,
+    "title": "3 bedroom Villa in Diani Beach",
+    "type": "RENT",
+    "town": "Diani",
+    "area": "Mombasa",
+    "estate": "Diani",
+    "price": "KES 10,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000694493-1784038819-b0be4534.jpg"
+  },
+  {
+    "id": 176,
+    "title": "1-bedroom Ruiru",
+    "type": "RENT",
+    "town": "Kiambu",
+    "area": "Ruiru",
+    "estate": "Ruiru",
+    "price": "KES 9,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000383726-1783965765-f33d4e8b.jpg"
+  },
+  {
+    "id": 175,
+    "title": "1-bedroom Ruiru",
+    "type": "RENT",
+    "town": "Kiambu",
+    "area": "Ruiru",
+    "estate": "Ruiru",
+    "price": "KES 15,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000377419-1783965552-fe568b14.jpg"
+  },
+  {
+    "id": 174,
+    "title": "2-bedroom apartment",
+    "type": "RENT",
+    "town": "Kiambu",
+    "area": "Ruiru",
+    "estate": "Kimbo",
+    "price": "KES 25,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000377423-1783964264-9f7aec34.jpg"
+  },
+  {
+    "id": 173,
+    "title": "3- bedroom Bungalow",
+    "type": "SALE",
+    "town": "Kiambu",
+    "area": "Juja",
+    "estate": "Kenyatta Road",
+    "price": "KES 13,500,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000383694-1783963941-c60e79c5.jpg"
+  },
+  {
+    "id": 172,
+    "title": "Two bedroom for rent",
+    "type": "RENT",
+    "town": "Kisii",
+    "area": "Keroka",
+    "estate": "Keroka town",
+    "price": "KES 15,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1001839905-1783939266-505400cd.jpg"
+  },
+  {
+    "id": 171,
+    "title": "Two bedroom apartment for rent",
+    "type": "RENT",
+    "town": "Kisii",
+    "area": "Kiogoro",
+    "estate": "Kiogoro",
+    "price": "KES 8,500",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1001839650-1783937973-efa94482.jpg"
+  },
+  {
+    "id": 170,
+    "title": "House to let, Spring valley, Westlands",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Westlands",
+    "estate": "Spring valley",
+    "price": "KES 400,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000692857-1783861913-bfe8c81f.jpg"
+  },
+  {
+    "id": 169,
+    "title": "6 bedroom house,Runda",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Runda",
+    "estate": "Runda",
+    "price": "KES 600,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000692850-1783861472-f66c2b49.jpg"
+  },
+  {
+    "id": 167,
+    "title": "5 bedroom villa for sale, Lavington",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Lavington",
+    "estate": "Lavington",
+    "price": "KES 140,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000692447-1783800089-de91a355.jpg"
+  },
+  {
+    "id": 166,
+    "title": "1 bedroom fully furnished, Riverside Square Apartment",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Riverside",
+    "estate": "Riverside Square Apartment",
+    "price": "KES 175,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000691905-1783724064-8f6cf02e.jpg"
+  },
+  {
+    "id": 165,
+    "title": "3 bedroom house for sale,Nkoroi,Ongata Rongai",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Ongata Rongai",
+    "estate": "Nkiroi",
+    "price": "KES 7,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000691899-1783723577-9792db64.jpg"
+  },
+  {
+    "id": 164,
+    "title": "4 bedroom all ensuite,ongata Rongai",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Ongata Rongai",
+    "estate": "Rimpa",
+    "price": "KES 14,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000691891-1783723122-5389cc32.jpg"
+  },
+  {
+    "id": 163,
+    "title": "5 bedroom masionette, Ruiru, Mugutha",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Ruiru",
+    "estate": "Ruiru Mugutha",
+    "price": "KES 26,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000691885-1783722586-21e5bc76.jpg"
+  },
+  {
+    "id": 162,
+    "title": "5 bedroom house,Kahawa Sukari",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Thika road",
+    "estate": "Kahawa Sukari",
+    "price": "KES 44,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000690827-1783638734-30275802.jpg"
+  },
+  {
+    "id": 161,
+    "title": "5 bedroom all ensuite,Kamangu,Kikuyu",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kikuyu",
+    "estate": "Kamangu Kikuyu",
+    "price": "KES 23,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000691108-1783638304-1bcb7e93.jpg"
+  },
+  {
+    "id": 160,
+    "title": "1 bedroom for let,Utawala",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Utawala",
+    "estate": "Utawala benedictor",
+    "price": "KES 15,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000690634-1783545701-260d14e0.jpg"
+  },
+  {
+    "id": 158,
+    "title": "3 bedroom house for sale,Ruiru",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Ruiru",
+    "estate": "Ruiru",
+    "price": "KES 10,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000690611-1783543577-1fa17df7.jpg"
+  },
+  {
+    "id": 157,
+    "title": "4 bedroom for sale, Membley estate",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Membley",
+    "estate": "Membley estate",
+    "price": "KES 27,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000690331-1783537694-67dfd1cb.jpg"
+  },
+  {
+    "id": 156,
+    "title": "4 bedroom all ensuite, Thindigua,Kiambu road",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kiambu road",
+    "estate": "Thindigua",
+    "price": "KES 90,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000688451-1783282302-1a817b53.jpg"
+  },
+  {
+    "id": 155,
+    "title": "4 bedroom all ensuite, Kiambu road",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kiambu road",
+    "estate": "Kiambu road",
+    "price": "KES 90,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000688439-1783281755-dd3c462c.jpg"
+  },
+  {
+    "id": 154,
+    "title": "A flat roof maisonette in Kenyatta road",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kenyatta road,off Thika super highway",
+    "estate": "Kenyatta road",
+    "price": "KES 30,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000688401-1783275685-df13ecf5.jpg"
+  },
+  {
+    "id": 153,
+    "title": "Elegant 4 bedroom,all ensuite, Ruiru",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Ruiru",
+    "estate": "Mugutha Estate",
+    "price": "KES 15,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000688386-1783274953-f0d2c562.jpg"
+  },
+  {
+    "id": 152,
+    "title": "4 bedroom masionette, Membley estate,Ruiru",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Ruiru",
+    "estate": "Membley estate",
+    "price": "KES 27,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000687146-1783137422-c617fef4.jpg"
+  },
+  {
+    "id": 151,
+    "title": "Ultra modern 4 bedroom Maisonette, Eldoret",
+    "type": "SALE",
+    "town": "Eldoret",
+    "area": "Elgon View",
+    "estate": "Elgon View",
+    "price": "KES 30,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000687132-1783136224-8f9b4407.jpg"
+  },
+  {
+    "id": 150,
+    "title": "Nyali",
+    "type": "RENT",
+    "town": "Mombasa",
+    "area": "Nyali",
+    "estate": "Nyali",
+    "price": "KES 350,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000370791-1782996490-65ead81a.jpg"
+  },
+  {
+    "id": 149,
+    "title": "Kimbo bedsitter",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Ruiru",
+    "estate": "Kimbo",
+    "price": "KES 6,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000370739-1782980540-4da9ef8a.jpg"
+  },
+  {
+    "id": 148,
+    "title": "Kimbo 2 or 3 bedroom",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Kimbo",
+    "estate": "Matangi",
+    "price": "KES 28,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000370731-1782980450-9ebdd6d5.jpg"
+  },
+  {
+    "id": 147,
+    "title": "Mansion for sale,Kahawa Sukari",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Thika road",
+    "estate": "Kahawa Sukari",
+    "price": "KES 45,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000685802-1782978542-d7ec4de7.jpg"
+  },
+  {
+    "id": 146,
+    "title": "4 bedroom house,Chunia estate, Kitengela",
+    "type": "SALE",
+    "town": "Kitengela",
+    "area": "Kitengela",
+    "estate": "Chunia estate Kitengela",
+    "price": "KES 30,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000685737-1782977889-0552a191.jpg"
+  },
+  {
+    "id": 145,
+    "title": "Beach house,3 bedroom,Dunga, Kisumu",
+    "type": "SALE",
+    "town": "Kisumu",
+    "area": "Dunga",
+    "estate": "Dunga Kisumu",
+    "price": "KES 65,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000685211-1782914389-693ac208.jpg"
+  },
+  {
+    "id": 144,
+    "title": "4 bedroom villa, Kamiti road,Tatu City",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kamiti road",
+    "estate": "Tatu city",
+    "price": "KES 27,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/07/1000684562-1782897131-dfcce7a0.jpg"
+  },
+  {
+    "id": 143,
+    "title": "5 bedroom house, Kahawa Sukari",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kahawa Sukari",
+    "estate": "Kahawa Sukari",
+    "price": "KES 44,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000684183-1782830389-eb2ac5f3.jpg"
+  },
+  {
+    "id": 142,
+    "title": "5 bedroom house,Mugutha,Ruiru",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Ruiru",
+    "estate": "Mugutha, Ruiru.",
+    "price": "KES 23,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000683983-1782767405-79de3410.jpg"
+  },
+  {
+    "id": 141,
+    "title": "4 bedroom masionette in Ruiru",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Ruiru",
+    "estate": "Ruiru Kimbo",
+    "price": "KES 13,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000683989-1782766874-58267fef.jpg"
+  },
+  {
+    "id": 140,
+    "title": "Maisonette, Runda",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Runda",
+    "estate": "Runda",
+    "price": "KES 400,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000367114-1782725447-fe330e69.jpg"
+  },
+  {
+    "id": 139,
+    "title": "5-bedroom Nyari, Kiambu",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kabete",
+    "estate": "Nyari",
+    "price": "KES 250,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000367134-1782724610-00d2f6db.jpg"
+  },
+  {
+    "id": 138,
+    "title": "5-bedroom, Lavington",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Lavington",
+    "estate": "Lavington",
+    "price": "KES 140,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000367040-1782718529-73ba87a1.jpg"
+  },
+  {
+    "id": 137,
+    "title": "5 bedroom, Lavington",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Lavington",
+    "estate": "Lavington",
+    "price": "KES 380,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000366346-1782665454-9e881ce8.jpg"
+  },
+  {
+    "id": 135,
+    "title": "4 bedroom luxurious Villa for rent,Runda",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Runda",
+    "estate": "Runda",
+    "price": "KES 350,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000682509-1782589822-385a6af7.jpg"
+  },
+  {
+    "id": 134,
+    "title": "5 bedroom for sale, Membley estate,ruiru",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Ruiru",
+    "estate": "Membley estate",
+    "price": "KES 50,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000682487-1782585588-731620a2.jpg"
+  },
+  {
+    "id": 133,
+    "title": "Riverside, Westlands",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Westlands",
+    "estate": "Riverside",
+    "price": "KES 120,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000364111-1782543278-8456cd0c.jpg"
+  },
+  {
+    "id": 132,
+    "title": "Orchid Residency, Westlands",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Westlands",
+    "estate": "Orchid Residency",
+    "price": "KES 12,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000364117-1782542735-34529005.jpg"
+  },
+  {
+    "id": 131,
+    "title": "I bedroom",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Kasarani",
+    "estate": "Seasons",
+    "price": "KES 25,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000362685-1782399342-666248a2.jpg"
+  },
+  {
+    "id": 130,
+    "title": "Apartment",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Kasarani",
+    "estate": "Hunters",
+    "price": "KES 20,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000362684-1782399878-a7941c77.jpg"
+  },
+  {
+    "id": 129,
+    "title": "I bd",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Allsops",
+    "estate": "Opposite Shell petrol station",
+    "price": "KES 20,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000263212-1782392130-de4f6449.jpg"
+  },
+  {
+    "id": 128,
+    "title": "Office space",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Roysambu",
+    "estate": "Homeland",
+    "price": "KES 30,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000361799-1782391832-724bb050.jpg"
+  },
+  {
+    "id": 127,
+    "title": "5 bedroom +2 bedroom dsq ,Runda",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Runda",
+    "estate": "Runda",
+    "price": "KES 350,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000680605-1782311124-6ab13b12.jpg"
+  },
+  {
+    "id": 126,
+    "title": "4 bedroom,all ensuite,Ruiru",
+    "type": "SALE",
+    "town": "Kiambu county",
+    "area": "Ruiru",
+    "estate": "Mugutha",
+    "price": "KES 24,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000680496-1782302652-f554d349.jpg"
+  },
+  {
+    "id": 125,
+    "title": "4 bedroom, All ensuite, Kamiti road",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kamiti road",
+    "estate": "Kamati road",
+    "price": "KES 29,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000679240-1782167522-a5ea17f3.jpg"
+  },
+  {
+    "id": 124,
+    "title": "4 bedroom Maisonette,Kijani Ridge,Tatu city",
+    "type": "SALE",
+    "town": "Kiambu county",
+    "area": "Ruiru",
+    "estate": "Tatu City",
+    "price": "KES 81,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000679233-1782165266-c82ad2f6.jpg"
+  },
+  {
+    "id": 123,
+    "title": "3 bedroom,all ensuite,Ruiru,Kimbo",
+    "type": "SALE",
+    "town": "Kiambu county",
+    "area": "Ruiru",
+    "estate": "Ruiru ,kimbo",
+    "price": "KES 9,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000679221-1782163626-06e51a15.jpg"
+  },
+  {
+    "id": 122,
+    "title": "4 bedroom,all ensuite,Kamiti road",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kamiti road",
+    "estate": "Kamiti road",
+    "price": "KES 32,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000679213-1782162460-821958e2.jpg"
+  },
+  {
+    "id": 121,
+    "title": "3 Bed Bungalow @ Muigai Estate,  Kitengela",
+    "type": "RENT",
+    "town": "Kitengela",
+    "area": "Off Namanga Rd",
+    "estate": "Muigai estate",
+    "price": "KES 35,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/VID-20260621-WA0072_1_-1782143714-a921a633.mp4"
+  },
+  {
+    "id": 120,
+    "title": "3 Bed Hse in Muigai Estate, Kitengela",
+    "type": "RENT",
+    "town": "Kitengela",
+    "area": "Off Namanga Rd",
+    "estate": "Muigai estate",
+    "price": "KES 44,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/IMG-20260621-WA0067-1782143202-4a2565e2.jpg"
+  },
+  {
+    "id": 119,
+    "title": "Hazina towers",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "CBD",
+    "estate": "Starehe",
+    "price": "KES 65,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000355694-1781976320-1b0da393.jpg"
+  },
+  {
+    "id": 118,
+    "title": "3 bedroom bungalow,Kiserian,Nairobi",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kiserian",
+    "estate": "Kiserian",
+    "price": "KES 6,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000675869-1781770633-402fa7f1.jpg"
+  },
+  {
+    "id": 117,
+    "title": "4 bedroom bungalow, Kiserian, Nairobi",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kiserian",
+    "estate": "Kiserian",
+    "price": "KES 10,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000675847-1781770118-cb650fe5.jpg"
+  },
+  {
+    "id": 116,
+    "title": "2 bedroom house,Umoja II, Embakasi West",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Embakasi",
+    "estate": "Umoja 2",
+    "price": "KES 22,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000673278-1781457728-1f29d87a.jpg"
+  },
+  {
+    "id": 115,
+    "title": "1 bedroom,Umoja II, Embakasi West",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Embakasi",
+    "estate": "Umoja 2",
+    "price": "KES 17,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000673489-1781463905-5fa06ffe.jpg"
+  },
+  {
+    "id": 114,
+    "title": "3 bedroom house, Kiserian",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kiserian",
+    "estate": "Orelai area",
+    "price": "KES 3,500,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000673427-1781456753-75a2c151.jpg"
+  },
+  {
+    "id": 113,
+    "title": "Six bedroom house, Orelai Kiserian",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kiserian",
+    "estate": "Orelai area",
+    "price": "KES 17,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000673403-1781456017-d8afb5b6.jpg"
+  },
+  {
+    "id": 112,
+    "title": "Four bedroom bungalow, Kiserian",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Kiserian",
+    "estate": "Orelai area",
+    "price": "KES 7,500,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/06/1000673366-1781455518-3d3606bd.jpg"
+  },
+  {
+    "id": 111,
+    "title": "2 Bed Apt in Machakos Town, Kathemboni",
+    "type": "RENT",
+    "town": "Machakos",
+    "area": "Kathemboni",
+    "estate": "Kathemboni",
+    "price": "KES 12,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/05/20260417_152218-1780077994-2cad7aa6.jpg"
+  },
+  {
+    "id": 109,
+    "title": "3Bed maisonette at Muigai Estate, Kitengela",
+    "type": "RENT",
+    "town": "Kitengela",
+    "area": "300m Off Namanga Rd",
+    "estate": "Muigai",
+    "price": "KES 40,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/05/IMG-20260517-WA0030-1779202363-fedf857a.jpg"
+  },
+  {
+    "id": 108,
+    "title": "3Bed Maisonette @ Woodley",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Ngong Road",
+    "estate": "Woodley",
+    "price": "KES 20,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/04/IMG-20260422-WA0071-1776959017-0d9987c0.jpg"
+  },
+  {
+    "id": 107,
+    "title": "5 Bed Maisonette at Muigai Estate, Kitengela",
+    "type": "RENT",
+    "town": "Kitengela",
+    "area": "Off Namanga Rd",
+    "estate": "Muigai Estate",
+    "price": "KES 50,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/04/IMG-20260423-WA0074-1776956960-4ae26330.jpg"
+  },
+  {
+    "id": 106,
+    "title": "Land at Karen hardy",
+    "type": "SALE",
+    "town": "Nairobi",
+    "area": "Karen",
+    "estate": "Hardy",
+    "price": "KES 80,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/04/20260422_172454-ANIMATION-1776868370-8ebb5420.gif"
+  },
+  {
+    "id": 103,
+    "title": "Land",
+    "type": "SALE",
+    "town": "Isinya kiserian road",
+    "area": "isinya",
+    "estate": "isinya",
+    "price": "KES 3,000,000",
+    "imageUrl": null
+  },
+  {
+    "id": 102,
+    "title": "commercial plots",
+    "type": "SALE",
+    "town": "kitengela nonkopir",
+    "area": "Nonkoprir sameri",
+    "estate": null,
+    "price": "KES 1,700,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/04/IMG-20260422-WA0003-1776841548-aeabdcaa.jpg"
+  },
+  {
+    "id": 101,
+    "title": "7 Bed maisonette in Athi River",
+    "type": "SALE",
+    "town": "Athiriver",
+    "area": "seniorstaff",
+    "estate": "seniorstaff",
+    "price": "KES 45,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/04/IMG-20250224-WA0060-1776763019-05b0d4cc.jpg"
+  },
+  {
+    "id": 97,
+    "title": "3 bed residential house, Kitengela",
+    "type": "SALE",
+    "town": "kitengela",
+    "area": "kolonpoi",
+    "estate": "kolopoi",
+    "price": "KES 5,500,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/04/IMG-20260326-WA0013-1776685129-ec1cca1b.jpg"
+  },
+  {
+    "id": 95,
+    "title": "4 acres at Malili",
+    "type": "SALE",
+    "town": "Machakos",
+    "area": "Malili",
+    "estate": "Malili",
+    "price": "KES 2,400,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/04/c1fbbf36-f95e-4663-a8ec-ee920ac89c0e-1776951954-3b679d08.jpg"
+  },
+  {
+    "id": 93,
+    "title": "land",
+    "type": "SALE",
+    "town": "isinya",
+    "area": "isinya kiserian road",
+    "estate": "isinya",
+    "price": "KES 3,000,000",
+    "imageUrl": null
+  },
+  {
+    "id": 92,
+    "title": "Seasons Residence",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "Kasarani",
+    "estate": "Seasons",
+    "price": "KES 20,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/04/IMG-20260415-WA0088-1776279110-66844ae2.jpg"
+  },
+  {
+    "id": 90,
+    "title": "Tulivu, Ngong quarter acres for sale",
+    "type": "SALE",
+    "town": "Ngong",
+    "area": "Ngong",
+    "estate": null,
+    "price": "KES 7,500,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/04/tulivu_1-1776277460-68e12eb1.jpg"
+  },
+  {
+    "id": 88,
+    "title": "100 x 100 Plot",
+    "type": "SALE",
+    "town": "Kitengela",
+    "area": "Muigai Estate",
+    "estate": null,
+    "price": "KES 4,500,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/04/20260415_162753-1776275886-88d431a4.jpg"
+  },
+  {
+    "id": 87,
+    "title": "3 bed bungalow in Muigai Estate",
+    "type": "SALE",
+    "town": "Kitengela",
+    "area": "Off Namanga Rd",
+    "estate": "Muigai estate",
+    "price": "KES 11,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/04/20260415_162935-1776275407-96f84a74.jpg"
+  },
+  {
+    "id": 86,
+    "title": "Maisonette at Muigai Estate",
+    "type": "SALE",
+    "town": "Kitengela",
+    "area": "Kitengela",
+    "estate": "Muigai estate",
+    "price": "KES 12,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/04/20260415_162554-1776274712-b1a3118e.jpg"
+  },
+  {
+    "id": 85,
+    "title": "10 acres",
+    "type": "SALE",
+    "town": "kisanju",
+    "area": "kisanju",
+    "estate": null,
+    "price": "KES 10,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/04/IMG-20260323-WA0004-1776271614-51ad003f.jpg"
+  },
+  {
+    "id": 71,
+    "title": "3 Br apt in South B.",
+    "type": "RENT",
+    "town": "Nairobi",
+    "area": "SouthB",
+    "estate": "South B",
+    "price": "KES 45",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/03/d43832c6-b701-47d4-af90-2f34eebba023-1_all_322-1772618941-d4f98940.jpg"
+  },
+  {
+    "id": 70,
+    "title": "4.5 acres at Donyo Sabuk",
+    "type": "SALE",
+    "town": "Kyanzavi",
+    "area": "Tala",
+    "estate": null,
+    "price": "KES 7,500,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2026/03/IMG_20251020_102450_598-1772623595-9ce5d720.jpg"
+  },
+  {
+    "id": 33,
+    "title": "land in Lamu",
+    "type": "SALE",
+    "town": "Lamu",
+    "area": "Mpeketoni",
+    "estate": "Mpeketoni",
+    "price": "KES 1,000,000",
+    "imageUrl": "https://allpropertylink.com/uploads/properties/2025/09/133852136872419335-85251acd88e6.jpg"
+  }
+]

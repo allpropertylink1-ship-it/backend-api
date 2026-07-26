@@ -20,7 +20,7 @@ if (CLOUDINARY_CONFIGURED) {
 const OLD_SITE = "https://allpropertylink.com"
 const MIGRATE_IMAGES = process.env.MIGRATE_IMAGES === "true"
 
-const DATA_DIR = path.resolve(__dirname, "../../scraped-data")
+const DATA_DIR = path.resolve(__dirname, "../scraped-data")
 
 function readJson(file: string) {
   const raw = fs.readFileSync(path.join(DATA_DIR, file), "utf-8")
@@ -49,10 +49,10 @@ async function main() {
 
   // ── 0. Load all scraped data ────────────────────────────────
   console.log("\n[0] Loading scraped data...")
-  const usersData = readJson("all-users.json")
+  const usersData = readJson("all-users-scraped-2026-07-26.json")
   const propsData = readJson("properties.json")
   const airData = readJson("airbnbs.json")
-  const landData = readJson("land.json")
+  const landData = readJson("land-scraped-2026-07-26.json")
   const svcData = readJson("services.json")
   const fundiData = readJson("fundis.json")
   console.log(`  Users: ${usersData.length}`)
@@ -608,6 +608,11 @@ async function main() {
   console.log("\n=== Migration complete ===")
 }
 
-main()
-  .catch((e) => { console.error("Migration failed:", e); process.exit(1) })
-  .finally(async () => { await prisma.$disconnect() })
+export { main as runMigration }
+
+// CLI entry point
+if (require.main === module) {
+  main()
+    .catch((e) => { console.error("Migration failed:", e); process.exit(1) })
+    .finally(async () => { await prisma.$disconnect() })
+}

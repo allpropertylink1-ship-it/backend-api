@@ -1,0 +1,146 @@
+[
+  {
+    "id": 57,
+    "name": "David",
+    "specialty": "Plumbing",
+    "location": "Utawala",
+    "phone": "+254727342748",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/users/2026/07/IMG-20260725-WA0000-1784996993-0b9946b4.jpg"
+  },
+  {
+    "id": 56,
+    "name": "Patrick",
+    "specialty": "Electronics Repair,Mobile Phone Repair",
+    "location": "Embakasi",
+    "phone": "+254733464954",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/users/2026/07/IMG20260717185738-1784304162-8833ac7a.jpg"
+  },
+  {
+    "id": 55,
+    "name": "Joseph kibugu",
+    "specialty": "Plumbing",
+    "location": "Utawala",
+    "phone": "+254793708070",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/users/2026/07/7403-1783061142-f278dfb8.jpg"
+  },
+  {
+    "id": 54,
+    "name": "Jackson Muya",
+    "specialty": "Fence & Gate Works",
+    "location": "Nyeri",
+    "phone": "+254711228405",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/users/2026/07/1000684782-1782894783-0c397fba.jpg"
+  },
+  {
+    "id": 53,
+    "name": "Eric Ongera",
+    "specialty": "Electronics Repair,Mobile Phone Repair",
+    "location": "Utawala",
+    "phone": "+254746624970",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/users/2026/06/IMG20260629173933-1782753096-05a0f42a.jpg"
+  },
+  {
+    "id": 52,
+    "name": "Nicholas",
+    "specialty": "Plumbing services",
+    "location": "Nairobi,",
+    "phone": "+254713181254",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/users/2026/06/IMG-20260629-WA0008-1782729453-62f20e3b.jpg"
+  },
+  {
+    "id": 51,
+    "name": "Kevin",
+    "specialty": "Welding",
+    "location": "Nyeri",
+    "phone": "+254720235396",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/users/2026/06/1000678501-1782067745-8b655ce9.jpg"
+  },
+  {
+    "id": 50,
+    "name": "Stephen njuku",
+    "specialty": "Carpentry,Ceiling Works,Roofing",
+    "location": "Nakuru",
+    "phone": "+254758805061",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/users/2026/06/1000549152-1781849299-4d5d6a63.jpg"
+  },
+  {
+    "id": 45,
+    "name": "Isaiah Morumbasi",
+    "specialty": "Car Electrician",
+    "location": "Nairobi",
+    "phone": "+254742156037",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/fundis/service_image_183_1772992414_208f4fec7a36.jpg"
+  },
+  {
+    "id": 43,
+    "name": "Mr.Ronald Masitsa",
+    "specialty": "Car Electrician,Mercedes Specialist,Mercedes Specialist and Auto Electrician",
+    "location": "Nairobi",
+    "phone": "+254715494034",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/users/2026/02/FB_IMG_1694258572866-1771604232-1cd8816e.jpg"
+  },
+  {
+    "id": 39,
+    "name": "Titus kimuyu",
+    "specialty": "Electronics Repair",
+    "location": "Nairobi",
+    "phone": "+254721515967",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/users/2026/02/17709978871207380503914939063294-1770997987-8da8f258.jpg"
+  },
+  {
+    "id": 38,
+    "name": "Evans Mulandi",
+    "specialty": "Welding",
+    "location": "Nairobi",
+    "phone": "+254721818880",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/users/2026/02/17709986538786551434062194305636-1770998839-fbffff8d.jpg"
+  },
+  {
+    "id": 37,
+    "name": "Fredrick Onyango",
+    "specialty": "Motor Vehicle Body Repair",
+    "location": "Nairobi",
+    "phone": "+254734230133",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/users/2026/02/1000299235-1770910554-d783b693.jpg"
+  },
+  {
+    "id": 35,
+    "name": "Jackson Oluoch",
+    "specialty": "Panel beating and spray painting",
+    "location": "Nairobi",
+    "phone": "+254725924473",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/users/2026/02/17708237428437737743681776472651-1770823786-405ab7b9.jpg"
+  },
+  {
+    "id": 34,
+    "name": "Maina njoroge",
+    "specialty": "General Repair",
+    "location": "Nairobi",
+    "phone": "+254720638590",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/users/2026/02/IMG_20250307_191445_170-1770131300-86581eda.jpg"
+  },
+  {
+    "id": 26,
+    "name": "Maggie Njoki",
+    "specialty": null,
+    "location": "Gilgil Nakuru County",
+    "phone": "+254798813982",
+    "email": null,
+    "image": "https://allpropertylink.com/uploads/fundis/service_image_58_1765788671_7e0dd1f1789d.jpg"
+  }
+]

@@ -1,0 +1,326 @@
+[
+  {
+    "id": 62,
+    "title": "Air bnb available in kisii nyanchwa",
+    "location": "Kisii",
+    "area": "Nyanchwa",
+    "beds": 1,
+    "price": "KES 2,500/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1001857540-1785001288-65e7ec8f.jpg"
+  },
+  {
+    "id": 61,
+    "title": "Air bnb available in kisii",
+    "location": "Kisii",
+    "area": "Keroka",
+    "beds": 1,
+    "price": "KES 2,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1001857874-1784999513-a082ecc8.jpg"
+  },
+  {
+    "id": 60,
+    "title": "Air bnb available in kisii",
+    "location": "Kisii",
+    "area": "Keroka",
+    "beds": 1,
+    "price": "KES 2,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1001857874-1784999504-5f9bd264.jpg"
+  },
+  {
+    "id": 59,
+    "title": "2 bedroom, Kilimani",
+    "location": "Nairobi",
+    "area": "Kilimani",
+    "beds": 2,
+    "price": "KES 10,500/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000702280-1784970291-c0c99e38.jpg"
+  },
+  {
+    "id": 58,
+    "title": "2 bedroom in Kileleshwa",
+    "location": "Nairobi",
+    "area": "Kileleshwa",
+    "beds": 2,
+    "price": "KES 11,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000702041-1784969722-b6fe1622.jpg"
+  },
+  {
+    "id": 57,
+    "title": "Airbnb in golden park apartments, kilimani",
+    "location": "Nairobi",
+    "area": "Kilimani",
+    "beds": 1,
+    "price": "KES 6,500/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000701630-1784888964-367efbc2.jpg"
+  },
+  {
+    "id": 56,
+    "title": "Classy 1 bedroom, kilimani,yaya center",
+    "location": "Nairobi",
+    "area": "Kilimani",
+    "beds": 1,
+    "price": "KES 6,500/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000701623-1784888519-6b98f4c8.jpg"
+  },
+  {
+    "id": 55,
+    "title": "Air bnbs at nyatieko kisii",
+    "location": "Kisii",
+    "area": "Nyatieko",
+    "beds": 1,
+    "price": "KES 2,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1001857577-1784748719-8c6a5df7.jpg"
+  },
+  {
+    "id": 54,
+    "title": "Air bnbs available at suneka kisii",
+    "location": "Kisii",
+    "area": "Suneka",
+    "beds": 1,
+    "price": "KES 3,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1001857556-1784748547-ce8c392a.jpg"
+  },
+  {
+    "id": 53,
+    "title": "Air bnbs available at keroka kisii",
+    "location": "Kisii",
+    "area": "Keroka",
+    "beds": 1,
+    "price": "KES 2,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1001857563-1784748135-0437ea51.jpg"
+  },
+  {
+    "id": 52,
+    "title": "Air bnbs available at egesa kisii",
+    "location": "Kisii",
+    "area": "Egesa",
+    "beds": 1,
+    "price": "KES 2,500/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1001857564-1784747963-85500101.jpg"
+  },
+  {
+    "id": 51,
+    "title": "Air bnbs available at minyinkwa kisii",
+    "location": "Kisii",
+    "area": "Minyinkwa",
+    "beds": 1,
+    "price": "KES 2,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1001857572-1784747611-c61da620.jpg"
+  },
+  {
+    "id": 50,
+    "title": "Air bnbs available at milimani kisii",
+    "location": "Kisii",
+    "area": "Milimani",
+    "beds": 1,
+    "price": "KES 3,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1001857574-1784747437-7fba2de2.jpg"
+  },
+  {
+    "id": 49,
+    "title": "Air bnbs available at nyamataro kisii",
+    "location": "Kisii",
+    "area": "Nyamataro",
+    "beds": 1,
+    "price": "KES 2,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1001857572-1784746306-6c1af30f.jpg"
+  },
+  {
+    "id": 48,
+    "title": "Air bnbs at Nyanchwa kisii",
+    "location": "Kisii",
+    "area": "Nyanchwa",
+    "beds": 1,
+    "price": "KES 2,500/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1001857576-1784746143-13cc25a5.jpg"
+  },
+  {
+    "id": 47,
+    "title": "Comfy Airbnb in Kilimani",
+    "location": "Nairobi",
+    "area": "Kilimani",
+    "beds": 2,
+    "price": "KES 7,500/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000392255-1784629631-1f3dc715.jpg"
+  },
+  {
+    "id": 46,
+    "title": "Elegant 1 bedroom Airbnb",
+    "location": "Nyeri",
+    "area": "Nyeri Town",
+    "beds": 1,
+    "price": "KES 2,500/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000696940-1784363503-4cc9579b.jpg"
+  },
+  {
+    "id": 45,
+    "title": "Elegant one bedroom in Kericho",
+    "location": "Kericho",
+    "area": "Kericho town",
+    "beds": 1,
+    "price": "KES 2,500/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000696914-1784362426-3b39ad12.jpg"
+  },
+  {
+    "id": 44,
+    "title": "Othaya Farm House",
+    "location": "Othaya",
+    "area": "Kiriaini",
+    "beds": 1,
+    "price": "KES 5,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000694350-1784031197-409c50e9.png"
+  },
+  {
+    "id": 43,
+    "title": "Altra Modern studio,Balozi suites, South B",
+    "location": "Nairobi",
+    "area": "South B",
+    "beds": 1,
+    "price": "KES 3,500/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000692613-1783812996-1e9b8fe6.jpg"
+  },
+  {
+    "id": 42,
+    "title": "1 bedroom Airbnb in Utawala",
+    "location": "Nairobi",
+    "area": "Utawala",
+    "beds": 1,
+    "price": "KES 2,500/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000690649-1783546412-da83684b.jpg"
+  },
+  {
+    "id": 41,
+    "title": "Shan homes",
+    "location": "Mombasa",
+    "area": "Diani",
+    "beds": 4,
+    "price": "KES 48,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000371917-1783436268-fe53c17d.jpg"
+  },
+  {
+    "id": 40,
+    "title": "1 bedroom Airbnb,Nyali road",
+    "location": "Mombasa",
+    "area": "Nyali",
+    "beds": 1,
+    "price": "KES 3,500/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000687156-1783138390-d6812a68.jpg"
+  },
+  {
+    "id": 38,
+    "title": "Stylish Airbnb, Eldoret town",
+    "location": "Eldoret",
+    "area": "Eldoret town",
+    "beds": 2,
+    "price": null,
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000687129-1783135160-fc9484e7.jpg"
+  },
+  {
+    "id": 37,
+    "title": "Comfy Airbnb",
+    "location": "Mombasa",
+    "area": "Diani",
+    "beds": 2,
+    "price": "KES 23,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000371959-1783061889-fe34cbb3.jpg"
+  },
+  {
+    "id": 36,
+    "title": "Comfy 1 bedroom Airbnb",
+    "location": "Mombasa",
+    "area": "Watamu",
+    "beds": 1,
+    "price": "KES 15,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000371831-1783061408-bcab5e64.jpg"
+  },
+  {
+    "id": 35,
+    "title": "Stylish Studio,OJ, Membley",
+    "location": "Nairobi",
+    "area": "Membley",
+    "beds": 1,
+    "price": "KES 2,500/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000685062-1782899302-af093804.jpg"
+  },
+  {
+    "id": 34,
+    "title": "Cozy 1 bedroom, Roysambu, Thika road",
+    "location": "Nairobi",
+    "area": "Roysambu",
+    "beds": 1,
+    "price": "KES 3,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/07/1000685035-1782897492-39205efc.jpg"
+  },
+  {
+    "id": 33,
+    "title": "Cozy 1 bedroom Airbnb",
+    "location": "Nairobi",
+    "area": "Kileleshwa",
+    "beds": 1,
+    "price": "KES 5,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/06/1000368415-1782833298-70e9879e.jpg"
+  },
+  {
+    "id": 32,
+    "title": "Cozy studios",
+    "location": "Nairobi",
+    "area": "Syokimau",
+    "beds": 1,
+    "price": "KES 3,500/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/06/1000359826-1782207555-43f695ca.jpg"
+  },
+  {
+    "id": 31,
+    "title": "Luxurious  1 bedroom Airbnb in Kilimani, Nairobi",
+    "location": "Nairobi",
+    "area": "Kilimani",
+    "beds": 1,
+    "price": "KES 7,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/06/1000676983-1782028999-714f5f5f.jpg"
+  },
+  {
+    "id": 30,
+    "title": "BT Homestay Airbnb",
+    "location": "Nairobi",
+    "area": "Embakasi",
+    "beds": 1,
+    "price": "KES 3,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/06/1000355888-1782028586-9d1aeee7.jpg"
+  },
+  {
+    "id": 29,
+    "title": "Cosy studio,Roysambu,Thika road",
+    "location": "Nairobi",
+    "area": "Opposite TRM",
+    "beds": 1,
+    "price": "KES 2,800/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/06/1000674644-1781622538-b6f8319d.jpg"
+  },
+  {
+    "id": 28,
+    "title": "Cosy studio in Lumumba Drive, TRM",
+    "location": "Nairobi",
+    "area": "Lumumba drive,TRM",
+    "beds": 1,
+    "price": "KES 3,200/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/06/1000674632-1781621829-48acd989.jpg"
+  },
+  {
+    "id": 27,
+    "title": "Cozy 3 bedroom",
+    "location": "Nairobi",
+    "area": "Kilimani",
+    "beds": 3,
+    "price": "KES 10,000/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/05/6244f5bd-02ff-4842-82a2-4f82d1fef7e4-1778432347-53cdc326.jpg"
+  },
+  {
+    "id": 26,
+    "title": "Cozy studio south B",
+    "location": "Nairobi",
+    "area": "South B",
+    "beds": 1,
+    "price": "KES 2,500/night",
+    "image": "https://allpropertylink.com/uploads/stays/2026/05/IMG_9381-1778431511-6e808c59.jpg"
+  }
+]
