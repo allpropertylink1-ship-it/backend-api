@@ -1,0 +1,422 @@
+[
+  {
+    "id": 259,
+    "displayName": "Kakihomes",
+    "role": "agent",
+    "status": "approved",
+    "phone": "+254728250932",
+    "email": "annenduta308@gmail.com",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-05-10 16:36:24",
+    "documents": {
+      "idFront": "/uploads/users/2026/05/IMG_6605-1778430981-c4d1d385.jpg",
+      "idBack": "/uploads/users/2026/05/IMG_6606-1778430982-92877c62.jpg",
+      "passport": "/uploads/users/2026/05/IMG_9273-1778430983-d3fb06c2.jpg"
+    }
+  },
+  {
+    "id": 258,
+    "displayName": "M&M electrical and security instalation",
+    "role": "provider",
+    "status": "approved",
+    "phone": "+254757797608",
+    "email": "",
+    "website": "",
+    "location": "Mlolongo",
+    "estate": "Mlolongo",
+    "specialty": "CCTV Installation,Electrical Installation,IT & Networking",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-04-26 10:56:05",
+    "documents": {
+      "idFront": "/uploads/users/2026/04/IMG_20260424_041214_971-1777200955-28147ef3.jpg",
+      "idBack": "/uploads/users/2026/04/IMG_20260424_041201_284-1777200958-4b1f6f45.jpg",
+      "passport": "/uploads/users/2026/04/IMG_20260422_102534_353-1777200961-4daeae69.jpg"
+    }
+  },
+  {
+    "id": 257,
+    "displayName": "Mike",
+    "role": "provider",
+    "status": "approved",
+    "phone": "+254743584256",
+    "email": "",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "Embakasi",
+    "specialty": "Plumbing Services",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "0743584256",
+    "joinedAt": "2026-04-24 16:33:03",
+    "documents": {
+      "idFront": "/uploads/users/2026/04/1000464117-1777048377-5afd8900.jpg",
+      "idBack": "/uploads/users/2026/04/1000464118-1777048379-711184c3.jpg",
+      "passport": "/uploads/users/2026/04/1000464117-1777048381-7e2d7aa6.jpg"
+    }
+  },
+  {
+    "id": 256,
+    "displayName": "Kahaki Mwihaki",
+    "role": "provider",
+    "status": "approved",
+    "phone": "+254754799005",
+    "email": "",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "South B, Plainsview",
+    "specialty": "Instruments Tutor",
+    "referee": "",
+    "aplRepName": "Gitonga",
+    "aplRepPhone": "",
+    "joinedAt": "2026-04-24 15:40:00",
+    "documents": {
+      "idFront": "/uploads/users/2026/04/1777045116414342847333520436229-1777045194-005059b3.jpg",
+      "idBack": "/uploads/users/2026/04/17770451426127718107333068632392-1777045197-06a8976c.jpg",
+      "passport": "/uploads/providers/256/passport_photo_1777045773_d82129bc20f1.jpg"
+    }
+  },
+  {
+    "id": 254,
+    "displayName": "Fortune Mwakio",
+    "role": "provider",
+    "status": "approved",
+    "phone": "+254727473003",
+    "email": "",
+    "website": "",
+    "location": "Thika Road",
+    "estate": "Kenyatta Road",
+    "specialty": "Catering Services",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-04-24 08:18:28",
+    "documents": {
+      "idFront": "/uploads/users/2026/04/26902-1777018697-59b8ffaf.jpg",
+      "idBack": "/uploads/users/2026/04/26903-1777018701-67d55fff.jpg",
+      "passport": "/uploads/users/2026/04/26905-1777018705-42776b9b.jpg"
+    }
+  },
+  {
+    "id": 251,
+    "displayName": "Robert kabuthia",
+    "role": "agent",
+    "status": "approved",
+    "phone": "+254722899288",
+    "email": "kabuthiaeric@gmail.com",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "Embakasi",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "Gitonga",
+    "aplRepPhone": "",
+    "joinedAt": "2026-04-22 12:56:00",
+    "documents": {
+      "idFront": "/uploads/users/2026/04/20260421_100216-1776862555-d6745499.jpg",
+      "idBack": "/uploads/users/2026/04/20260421_100215-1776862556-b6a79040.jpg",
+      "passport": "/uploads/users/2026/04/20260422_155519-1776862558-3afa8a39.jpg"
+    }
+  },
+  {
+    "id": 239,
+    "displayName": "Cathryn Mutunga",
+    "role": "agent",
+    "status": "approved",
+    "phone": "+254720416599",
+    "email": "katemutunga@yahoo.com",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "Westlands",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "Gitonga",
+    "aplRepPhone": "0736682428",
+    "joinedAt": "2026-04-17 13:09:02",
+    "documents": {
+      "idFront": "/uploads/users/2026/04/image-1776431332-da72fa92.jpg",
+      "idBack": "/uploads/users/2026/04/image-1776431335-e83e87fa.jpg",
+      "passport": "/uploads/users/2026/04/image-1776431338-968c9435.jpg"
+    }
+  },
+  {
+    "id": 237,
+    "displayName": "Moses ngugi nyota",
+    "role": "agent",
+    "status": "approved",
+    "phone": "+254722441928",
+    "email": "nguginyota2016@gmail.com",
+    "website": "",
+    "location": "Kitengela",
+    "estate": "Kitengela",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "Gitonga",
+    "aplRepPhone": "",
+    "joinedAt": "2026-04-15 15:12:29",
+    "documents": {
+      "idFront": "/uploads/users/2026/04/17762658684058120698726443247131-1776265946-9de443f3.jpg",
+      "idBack": "/uploads/users/2026/04/17762657311498523449312074275246-1776265947-ad0aa181.jpg",
+      "passport": "/uploads/users/2026/04/17762658928766881045817284142400-1776265948-5ae56f99.jpg"
+    }
+  },
+  {
+    "id": 236,
+    "displayName": "Brian Monari",
+    "role": "agent",
+    "status": "approved",
+    "phone": "+254795533445",
+    "email": "brianmonari01@gmail.com",
+    "website": "",
+    "location": "Nairobi, KEN",
+    "estate": "Kasarani",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-04-15 12:19:45",
+    "documents": {
+      "idFront": "/uploads/users/2026/04/IMG-20260415-WA0082-1776255584-50694e63.jpg",
+      "idBack": "/uploads/users/2026/04/IMG-20260415-WA0080-1776255585-3c565feb.jpg",
+      "passport": "/uploads/users/2026/04/IMG-20260415-WA0085_1_-1776255585-c08aaf36.jpg"
+    }
+  },
+  {
+    "id": 235,
+    "displayName": "Ian Thiga",
+    "role": "agent",
+    "status": "approved",
+    "phone": "+254721282853",
+    "email": "ithgan@gmail.com",
+    "website": "",
+    "location": "Thika",
+    "estate": "Ngoingwa",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-04-13 09:19:15",
+    "documents": {
+      "idFront": "/uploads/users/2026/04/Id_-_Ian_Thiga_Ngugi_-_Front-3d975c99f05c.pdf",
+      "idBack": "/uploads/users/2026/04/Id_-_Ian_Thiga_Ngugi_-_Back-1f076b3042b3.pdf",
+      "passport": "/uploads/users/\n235_1776354547.jpeg"
+    }
+  },
+  {
+    "id": 229,
+    "displayName": "Junelda properties ltd",
+    "role": "agent",
+    "status": "approved",
+    "phone": "+254722949801",
+    "email": "nmuriuki@gmail.com",
+    "website": "",
+    "location": "Kitengela",
+    "estate": "Kitengela",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "Gitonga",
+    "aplRepPhone": "0736682428",
+    "joinedAt": "2026-04-05 14:28:46",
+    "documents": {
+      "idFront": "/uploads/users/2026/04/20260405_172245-1775399321-ad8dce04.jpg",
+      "idBack": "/uploads/users/2026/04/20260405_172245-1775399322-cfe6c216.jpg",
+      "passport": "/uploads/users/229_1776274359.jpg"
+    }
+  },
+  {
+    "id": 201,
+    "displayName": "Spinfinity Laundry & Lounge",
+    "role": "provider",
+    "status": "approved",
+    "phone": "+254706800809",
+    "email": "spinfinitylounge@gmail.com",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "Buruburu, Epren Center",
+    "specialty": "Laundry Services",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-03-16 12:24:35",
+    "documents": {
+      "idFront": "/uploads/users/2026/03/1754511888-1773663875-07674b4e.png",
+      "idBack": "/uploads/users/2026/03/1754511888-1773663875-631138e7.png",
+      "passport": "/uploads/users/2026/03/IMG-20260316-WA0003-1773663875-3b8f338c.jpg"
+    }
+  },
+  {
+    "id": 200,
+    "displayName": "Meat N More Butchery",
+    "role": "provider",
+    "status": "approved",
+    "phone": "+254114478030",
+    "email": "kungujames@yahoo.com",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "Buruburu, Epren Center",
+    "specialty": "Butchery",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-03-16 12:18:16",
+    "documents": {
+      "idFront": "/uploads/users/2026/03/1-1773663496-168dbae8.jpg",
+      "idBack": "/uploads/users/2026/03/1-1773663496-7887db47.jpg",
+      "passport": "/uploads/providers/200/passport_photo_1773721030_1a18f0a048ec.jpg"
+    }
+  },
+  {
+    "id": 197,
+    "displayName": "Prime Time Patience",
+    "role": "propertyowner",
+    "status": "approved",
+    "phone": "+2547211231010",
+    "email": "musyyyamichael@gmail.com",
+    "website": "https://eberechi.co.ke",
+    "location": "Nairobi",
+    "estate": "Bahati",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-03-16 08:04:47",
+    "documents": {
+      "idFront": "/uploads/users/2026/03/logo3-1773648287-2003ba46.jpg",
+      "idBack": "/uploads/users/2026/03/logo5-1773648287-b7494bbc.jpg",
+      "passport": "/uploads/users/2026/03/logo5-1773648287-a62be105.jpg"
+    }
+  },
+  {
+    "id": 195,
+    "displayName": "Rio Fish",
+    "role": "provider",
+    "status": "approved",
+    "phone": "+254700938040",
+    "email": "riofish@gmail.com",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "Buruburu Phase 1",
+    "specialty": "Catering",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-03-15 12:20:21",
+    "documents": {
+      "idFront": "/uploads/users/2026/03/thumb_1200_747-1773577217-414a12ba.png",
+      "idBack": "/uploads/users/2026/03/thumb_1200_747-1773577219-8671fd57.png",
+      "passport": "/uploads/users/2026/03/IMG-20260315-WA0001-1773577221-88e9ff8e.jpg"
+    }
+  },
+  {
+    "id": 184,
+    "displayName": "Empire Barbershop & Spa",
+    "role": "provider",
+    "status": "approved",
+    "phone": "+254740268997",
+    "email": "uwitonzedjuma4@gmail.com",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "Umoja Estate, Plan B",
+    "specialty": "Executive Barber",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-03-08 15:08:17",
+    "documents": {
+      "idFront": "/uploads/users/2026/03/IMG-20260308-WA0001-1772982497-0234aab8.jpg",
+      "idBack": "/uploads/users/2026/03/IMG-20260308-WA0001-1772982497-f3b277ae.jpg",
+      "passport": "/uploads/users/2026/03/IMG-20260308-WA0002-1772982497-c695eb7b.jpg"
+    }
+  },
+  {
+    "id": 183,
+    "displayName": "Isaiah Morumbasi",
+    "role": "fundi",
+    "status": "approved",
+    "phone": "+254742156037",
+    "email": "",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "SOUTH B",
+    "specialty": "Car Electrician",
+    "referee": "Gitonga. · +254736682428",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-03-08 14:40:47",
+    "documents": {
+      "idFront": "/uploads/users/2026/03/Screenshot_20260223-180705_All_PDF_Reader-1772980844-512e8127.jpg",
+      "idBack": "/uploads/users/2026/03/20260308_172319-1772980845-49024e70.jpg",
+      "passport": "/uploads/users/2026/03/20260308_172324-1772980846-af5531a9.jpg"
+    }
+  },
+  {
+    "id": 182,
+    "displayName": "Bikeskills",
+    "role": "provider",
+    "status": "approved",
+    "phone": "+254725725635",
+    "email": "gabiadala@gmail.com",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "Buruburu",
+    "specialty": "Bike Sales & Repair",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-03-07 07:58:01",
+    "documents": {
+      "idFront": "/uploads/users/2026/03/IMG_20260307_105154-1772870274-24085c53.jpg",
+      "idBack": "/uploads/users/2026/03/IMG_20260307_105210-1772870277-e802387a.jpg",
+      "passport": "/uploads/users/2026/03/IMG_20260307_105249-1772870280-e2bf4c49.jpg"
+    }
+  },
+  {
+    "id": 180,
+    "displayName": "Said Benjamin",
+    "role": "agent",
+    "status": "approved",
+    "phone": "+254718052027",
+    "email": "saidibenjamin34@gmail.com",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "South B",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-03-04 09:10:43",
+    "documents": {
+      "idFront": "/uploads/users/2026/03/70130-1772615437-e8fabb52.jpg",
+      "idBack": "/uploads/users/2026/03/70131-1772615439-9bf8e90b.jpg",
+      "passport": "/uploads/users/180_1772625549.jpg"
+    }
+  },
+  {
+    "id": 174,
+    "displayName": "imercs Auto Centre",
+    "role": "fundi",
+    "status": "approved",
+    "phone": "+254715494034",
+    "email": "",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "Industrial Area",
+    "specialty": "Car Electrician,Mercedes Specialist,Mercedes Specialist and Auto Electrician",
+    "referee": "Mr.Gitonga Wathanga · +254736682428 · N/A",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-02-20 16:17:12",
+    "documents": {
+      "idFront": "/uploads/users/2026/02/20260220_190414-1771604230-0aeb718f.jpg",
+      "idBack": "/uploads/users/2026/02/20260220_190430-1771604231-f89065cc.jpg",
+      "passport": "/uploads/users/2026/02/FB_IMG_1694258572866-1771604232-1cd8816e.jpg"
+    }
+  }
+]

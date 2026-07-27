@@ -3,6 +3,39 @@ import { prisma } from "../lib/prisma"
 
 const router = Router()
 
+router.get("/", async (_req: Request, res: Response) => {
+  try {
+    const agents = await prisma.aplAgent.findMany({
+      where: { status: "ACTIVE" },
+      orderBy: { fullName: "asc" },
+      select: {
+        id: true,
+        fullName: true,
+        phone: true,
+        email: true,
+        agentCode: true,
+        _count: { select: { users: true } },
+      },
+    })
+    const agentsWithPropertyCounts = await Promise.all(
+      agents.map(async (a) => {
+        const referredUserIds = (await prisma.user.findMany({
+          where: { aplAgentId: a.id, deletedAt: null },
+          select: { id: true },
+        })).map((u) => u.id)
+        const propertyCount = await prisma.property.count({
+          where: { agentId: { in: referredUserIds }, deletedAt: null },
+        })
+        return { ...a, propertyCount }
+      })
+    )
+    res.json({ agents: agentsWithPropertyCounts })
+  } catch (error) {
+    console.error("[APL-AGENTS]", "List error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 router.post("/lookup", async (req: Request, res: Response) => {
   try {
     const { agentCode } = req.body

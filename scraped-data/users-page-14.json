@@ -1,0 +1,422 @@
+[
+  {
+    "id": 173,
+    "displayName": "Abbigoh Enterprises Limited",
+    "role": "provider",
+    "status": "approved",
+    "phone": "0104335914",
+    "email": "abbigoh@gmail.com",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "",
+    "specialty": "Air ticketing",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-02-20 14:20:03",
+    "documents": {
+      "idFront": "/uploads/users/2026/02/1000365491-1771597202-b4969354.jpg",
+      "idBack": "/uploads/users/2026/02/1000365492-1771597202-887b3a3e.jpg",
+      "passport": "/uploads/users/2026/02/1000365495-1771597202-b6d47161.png"
+    }
+  },
+  {
+    "id": 166,
+    "displayName": "James Warutere",
+    "role": "provider",
+    "status": "approved",
+    "phone": "+254723694355",
+    "email": "jameswarutere@gmail.com",
+    "website": "",
+    "location": "Nairobi, Umoja Estate",
+    "estate": "",
+    "specialty": "Goods Transport Services",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-02-20 09:16:34",
+    "documents": {
+      "idFront": "/uploads/users/2026/02/IMG-20260212-WA0003-1771578993-fdb44f96.jpg",
+      "idBack": "/uploads/users/2026/02/IMG-20260212-WA0002-1771578993-91ccc810.jpg",
+      "passport": "/uploads/users/2026/02/IMG-20260212-WA0004-1771578993-d2350217.jpg"
+    }
+  },
+  {
+    "id": 159,
+    "displayName": "Saidi Benjamin",
+    "role": "agent",
+    "status": "approved",
+    "phone": "+254722404597",
+    "email": "saidibenjamin@339gmail.com",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-02-18 13:16:46",
+    "documents": {
+      "idFront": "/uploads/users/2026/02/17714199121163346328809443243903-1771420596-ba10c8d3.jpg",
+      "idBack": "/uploads/users/2026/02/17714199506927940617538999149476-1771420600-26b5a5bf.jpg",
+      "passport": "/uploads/users/2026/02/17714200404732708022741558044076-1771420603-21bb31ff.jpg"
+    }
+  },
+  {
+    "id": 158,
+    "displayName": "Main Admin",
+    "role": "admin",
+    "status": "approved",
+    "phone": "",
+    "email": "admin@example.com",
+    "website": "",
+    "location": "",
+    "estate": "",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-02-18 07:18:44",
+    "documents": {
+      "idFront": "",
+      "idBack": "",
+      "passport": ""
+    }
+  },
+  {
+    "id": 157,
+    "displayName": "Evans Mulandi",
+    "role": "fundi",
+    "status": "approved",
+    "phone": "+254721818880",
+    "email": "",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "South B",
+    "specialty": "Welding",
+    "referee": "Gitonga · +254720352007 · South B",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-02-13 16:07:22",
+    "documents": {
+      "idFront": "/uploads/users/2026/02/17709987167107581739485152833808-1770998836-92cd6fa5.jpg",
+      "idBack": "/uploads/users/2026/02/17709987371898722473319974584558-1770998838-ff265dc9.jpg",
+      "passport": "/uploads/users/2026/02/17709986538786551434062194305636-1770998839-fbffff8d.jpg"
+    }
+  },
+  {
+    "id": 156,
+    "displayName": "Titus kimuyu",
+    "role": "fundi",
+    "status": "approved",
+    "phone": "+254721515967",
+    "email": "",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "South B",
+    "specialty": "Electronics Repair",
+    "referee": "Gitonga · +254720352007 · South B",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-02-13 15:53:09",
+    "documents": {
+      "idFront": "/uploads/users/2026/02/1770997853216848544609832302974-1770997983-0b6f8e27.jpg",
+      "idBack": "/uploads/users/2026/02/1770997865522433462494413470311-1770997985-ae26b79e.jpg",
+      "passport": "/uploads/users/2026/02/17709978871207380503914939063294-1770997987-8da8f258.jpg"
+    }
+  },
+  {
+    "id": 155,
+    "displayName": "Fredrick Onyango",
+    "role": "fundi",
+    "status": "approved",
+    "phone": "+254734230133",
+    "email": "",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "South b",
+    "specialty": "Motor Vehicle Body Repair",
+    "referee": "Gitonga · +254736682428 · South b",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-02-12 15:35:58",
+    "documents": {
+      "idFront": "/uploads/users/2026/02/1000302030-1770910548-d3c3c0e7.jpg",
+      "idBack": "/uploads/users/2026/02/1000302030-1770910551-c63cfa1d.jpg",
+      "passport": "/uploads/users/2026/02/1000299235-1770910554-d783b693.jpg"
+    }
+  },
+  {
+    "id": 150,
+    "displayName": "Jackson Oluoch",
+    "role": "fundi",
+    "status": "approved",
+    "phone": "+254725924473",
+    "email": "",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "South B",
+    "specialty": "General Repair",
+    "referee": "Gitonga · +254720352007 · South B",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-02-11 15:29:48",
+    "documents": {
+      "idFront": "/uploads/users/2026/02/17708236978355708897846801228552-1770823782-8cb12bd1.jpg",
+      "idBack": "/uploads/users/2026/02/17708237232021893496049554760240-1770823784-b1b790f3.jpg",
+      "passport": "/uploads/users/2026/02/17708237428437737743681776472651-1770823786-405ab7b9.jpg"
+    }
+  },
+  {
+    "id": 130,
+    "displayName": "KEYFAA LTD",
+    "role": "fundi",
+    "status": "approved",
+    "phone": "+254720638590",
+    "email": "",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "CBD MUNYU ROAD",
+    "specialty": "General Repair",
+    "referee": "Gitonga · +254720352007 · CBD Nairobi",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2026-02-03 15:08:25",
+    "documents": {
+      "idFront": "/uploads/users/2026/02/IMG_20231127_075615-1770131299-c9f41a1e.jpg",
+      "idBack": "/uploads/users/2026/02/IMG_20231127_075623-1770131300-43c8c97f.jpg",
+      "passport": "/uploads/users/2026/02/IMG_20250307_191445_170-1770131300-86581eda.jpg"
+    }
+  },
+  {
+    "id": 68,
+    "displayName": "Noni's nailbar",
+    "role": "provider",
+    "status": "pending",
+    "phone": "254743582548",
+    "email": "wabuimuthoni@gmail.com",
+    "website": "",
+    "location": "",
+    "estate": "",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2025-12-09 15:35:29",
+    "documents": {
+      "idFront": "",
+      "idBack": "",
+      "passport": ""
+    }
+  },
+  {
+    "id": 63,
+    "displayName": "Private",
+    "role": "fundi",
+    "status": "approved",
+    "phone": "+254703832749",
+    "email": "sylvesterokoth10@gmail.com",
+    "website": "",
+    "location": "",
+    "estate": "",
+    "specialty": "Electrical",
+    "referee": "Mr. Michael kibande · +254712630500 · South b Hazina",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2025-11-26 11:36:01",
+    "documents": {
+      "idFront": "/uploads/users/2025/11/1000181009-1764156947-f423f412.jpg",
+      "idBack": "/uploads/users/2025/11/1000181010-1764156954-e6a4b3dc.jpg",
+      "passport": "/uploads/users/2025/11/1000172033-1764156959-d2e5ab36.jpg"
+    }
+  },
+  {
+    "id": 62,
+    "displayName": "Executive barber",
+    "role": "provider",
+    "status": "approved",
+    "phone": "+254759375019",
+    "email": "rusrussel032@gmail.com",
+    "website": "",
+    "location": "Nairobi",
+    "estate": "",
+    "specialty": "Executive Barber",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2025-11-26 08:54:40",
+    "documents": {
+      "idFront": "/uploads/users/2025/11/17641471948694409929240779913636-1764147277-4fa19f43.jpg",
+      "idBack": "/uploads/users/2025/11/17641472122723555870233058836817-1764147278-1a9f7e87.jpg",
+      "passport": "/uploads/users/2025/11/IMG_20251121_125435_0-1764147279-221590a1.jpg"
+    }
+  },
+  {
+    "id": 60,
+    "displayName": "Maphel property management",
+    "role": "agent",
+    "status": "approved",
+    "phone": "254759106591",
+    "email": "felixmmatheka@gmail.com",
+    "website": "",
+    "location": "Buruburu/ Syokimau",
+    "estate": "",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2025-11-20 13:14:27",
+    "documents": {
+      "idFront": "/uploads/users/2025/11/1763644310182792867873763361697-1763644458-4bda19d2.jpg",
+      "idBack": "/uploads/users/2025/11/17636443420969156432293744814406-1763644462-ceb0b92d.jpg",
+      "passport": "/uploads/users/2025/11/17636443857695295419681722515477-1763644465-0825b47f.jpg"
+    }
+  },
+  {
+    "id": 59,
+    "displayName": "Villa nova Agencies",
+    "role": "agent",
+    "status": "approved",
+    "phone": "+254789301301",
+    "email": "wmuchau@yahoo.co.uk",
+    "website": "wmuchau@yahho.co.uk",
+    "location": "Nairobi",
+    "estate": "",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2025-11-15 22:38:34",
+    "documents": {
+      "idFront": "/uploads/users/2025/11/20251112_173943-1763246307-31f76320.jpg",
+      "idBack": "/uploads/users/2025/11/20251112_174059-1763246309-c76563eb.jpg",
+      "passport": "/uploads/users/2025/11/20250927_083119-1763246310-8baa345d.jpg"
+    }
+  },
+  {
+    "id": 58,
+    "displayName": "Margaret Njoki",
+    "role": "fundi",
+    "status": "approved",
+    "phone": "+254798813982",
+    "email": "maggiejosh0@gmail.com",
+    "website": "",
+    "location": "Gilgil Nakuru County",
+    "estate": "",
+    "specialty": "Painting",
+    "referee": "Njoki Nyambura · +254740669739 · Gilgil",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2025-11-14 12:40:42",
+    "documents": {
+      "idFront": "/uploads/users/2025/11/1000007851-1763124036-ec8a4c1a.jpg",
+      "idBack": "/uploads/users/2025/11/1000007852-1763124038-dfda0b8b.jpg",
+      "passport": "/uploads/users/2025/11/1000007850-1763124040-94ede38f.jpg"
+    }
+  },
+  {
+    "id": 33,
+    "displayName": "Tips Hosting Limited",
+    "role": "agent",
+    "status": "approved",
+    "phone": "+254789757524",
+    "email": "reaganopon@gmail.com",
+    "website": "",
+    "location": "",
+    "estate": "",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2025-10-01 15:40:12",
+    "documents": {
+      "idFront": "",
+      "idBack": "",
+      "passport": ""
+    }
+  },
+  {
+    "id": 25,
+    "displayName": "cactus services",
+    "role": "provider",
+    "status": "approved",
+    "phone": "0720352007",
+    "email": "musoomuchau@gmail.com",
+    "website": "",
+    "location": "",
+    "estate": "",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2025-09-05 13:10:36",
+    "documents": {
+      "idFront": "/uploads/docs/2025/09/20241222-160022-94d18962a227.jpg",
+      "idBack": "/uploads/docs/2025/09/20241222-160029-baa814de7fdf.jpg",
+      "passport": "/uploads/docs/2025/09/Mark-158a9bab0399.jpg"
+    }
+  },
+  {
+    "id": 23,
+    "displayName": "CMG Realtors",
+    "role": "agent",
+    "status": "approved",
+    "phone": "+254725342709",
+    "email": "gitongacatherine7@gmail.com",
+    "website": "",
+    "location": "",
+    "estate": "",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2025-09-04 08:57:35",
+    "documents": {
+      "idFront": "/uploads/docs/2025/09/id-front-4ccd4785c604.jpg",
+      "idBack": "/uploads/docs/2025/09/id-back-4cfb23009112.jpg",
+      "passport": "/uploads/docs/2025/09/bris-gc-pic-7998ada58221.jpg"
+    }
+  },
+  {
+    "id": 4,
+    "displayName": "Sally Service",
+    "role": "provider",
+    "status": "rejected",
+    "phone": "",
+    "email": "sally.service@apl.local",
+    "website": "",
+    "location": "",
+    "estate": "",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2025-08-19 07:05:56",
+    "documents": {
+      "idFront": "",
+      "idBack": "",
+      "passport": ""
+    }
+  },
+  {
+    "id": 3,
+    "displayName": "John Fundi",
+    "role": "fundi",
+    "status": "rejected",
+    "phone": "",
+    "email": "john.fundi@apl.local",
+    "website": "",
+    "location": "",
+    "estate": "",
+    "specialty": "",
+    "referee": "",
+    "aplRepName": "",
+    "aplRepPhone": "",
+    "joinedAt": "2025-08-19 07:05:56",
+    "documents": {
+      "idFront": "",
+      "idBack": "",
+      "passport": ""
+    }
+  }
+]
