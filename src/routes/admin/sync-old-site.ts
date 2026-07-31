@@ -62,13 +62,32 @@ async function get(url: string): Promise<string> {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT)
   try {
-    const resp = await fetch(url, { signal: controller.signal })
+    const resp = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      },
+    })
     clearTimeout(timeout)
     if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${url}`)
     return await resp.text()
   } finally {
     clearTimeout(timeout)
   }
+}
+
+async function getWithRetry(url: string, attempts = 3): Promise<string> {
+  let lastErr: unknown
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await get(url)
+    } catch (e) {
+      lastErr = e
+      if (i < attempts - 1) await new Promise(r => setTimeout(r, 1500 * (i + 1)))
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr))
 }
 
 function parsePrice(s: string): { price: number | null; period: string } {
@@ -188,7 +207,7 @@ interface Detail {
 async function scrapePropertyCards(): Promise<Card[]> {
   const cards: Card[] = []
   for (let page = 1; page <= 60; page++) {
-    const html = await get(`${OLD}/properties.php?page=${page}`)
+    const html = await getWithRetry(`${OLD}/properties.php?page=${page}`)
     const blocks = html.match(/<article class="border rounded-xl overflow-hidden hover:shadow transition">([\s\S]*?)<\/article>/g) || []
     if (blocks.length === 0) break
     for (const b of blocks) {
@@ -208,7 +227,7 @@ async function scrapePropertyCards(): Promise<Card[]> {
 }
 
 async function scrapePropertyDetail(id: number): Promise<Detail | null> {
-  const html = await get(`${OLD}/property.php?id=${id}`)
+  const html = await getWithRetry(`${OLD}/property.php?id=${id}`)
   const d: Detail = { title: "", images: [] }
   d.title = clean(html.match(/<h1 class="text-2xl md:text-3xl font-bold">(.*?)<\/h1>/s)?.[1] || "")
   if (!d.title) return null
@@ -242,7 +261,7 @@ async function scrapePropertyDetail(id: number): Promise<Detail | null> {
 async function scrapeStayCards(): Promise<Card[]> {
   const cards: Card[] = []
   const seen = new Set<number>()
-  const html = await get(`${OLD}/airbnb.php`)
+  const html = await getWithRetry(`${OLD}/airbnb.php`)
   const blocks = html.match(/<article class="border rounded-xl overflow-hidden hover:shadow transition bg-white">([\s\S]*?)<\/article>/g) || []
   for (const b of blocks) {
     const idM = b.match(/stay\.php\?id=(\d+)/)
@@ -264,7 +283,7 @@ async function scrapeStayCards(): Promise<Card[]> {
 }
 
 async function scrapeStayDetail(id: number): Promise<Detail | null> {
-  const html = await get(`${OLD}/stay.php?id=${id}`)
+  const html = await getWithRetry(`${OLD}/stay.php?id=${id}`)
   const d: Detail = { title: "", images: [] }
   d.title = clean(html.match(/<h1 class="text-2xl md:text-3xl font-bold">(.*?)<\/h1>/s)?.[1] || "")
   if (!d.title) return null
@@ -305,7 +324,7 @@ async function scrapeStayDetail(id: number): Promise<Detail | null> {
 async function scrapeLandCards(): Promise<Card[]> {
   const cards: Card[] = []
   for (let page = 1; page <= 40; page++) {
-    const html = await get(`${OLD}/land.php?page=${page}`)
+    const html = await getWithRetry(`${OLD}/land.php?page=${page}`)
     const blocks = html.match(/<article class="[^"]*apl-card[^"]*">([\s\S]*?)<\/article>/g) || []
     if (blocks.length === 0) break
     for (const b of blocks) {
@@ -330,7 +349,7 @@ async function scrapeLandCards(): Promise<Card[]> {
 }
 
 async function scrapeLandDetail(id: number): Promise<Detail | null> {
-  const html = await get(`${OLD}/land_single.php?id=${id}`)
+  const html = await getWithRetry(`${OLD}/land_single.php?id=${id}`)
   const d: Detail = { title: "", images: [] }
   d.title = clean(html.match(/<h1 class="apl-title">\s*([\s\S]*?)\s*<\/h1>/s)?.[1] || "")
   if (!d.title) return null
@@ -361,7 +380,7 @@ async function scrapeLandDetail(id: number): Promise<Detail | null> {
 }
 
 async function scrapeFundiCards(): Promise<Card[]> {
-  const html = await get(`${OLD}/fundis.php`)
+  const html = await getWithRetry(`${OLD}/fundis.php`)
   const cards: Card[] = []
   const blocks = html.split('<div class="bg-white rounded-xl shadow hover:shadow-2xl transition overflow-hidden">')
   for (const b of blocks.slice(1)) {
@@ -382,7 +401,7 @@ async function scrapeFundiCards(): Promise<Card[]> {
 }
 
 async function scrapeFundiDetail(id: number): Promise<Detail | null> {
-  const html = await get(`${OLD}/fundi.php?id=${id}`)
+  const html = await getWithRetry(`${OLD}/fundi.php?id=${id}`)
   const d: Detail = { title: "", images: [] }
   d.title = clean(html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/s)?.[1] || "")
   if (!d.title) return null
@@ -406,7 +425,7 @@ async function scrapeFundiDetail(id: number): Promise<Detail | null> {
 
 async function scrapeProviderCards(): Promise<Card[]> {
   const cards: Card[] = []
-  const html = await get(`${OLD}/services.php`)
+  const html = await getWithRetry(`${OLD}/services.php`)
   const blocks = html.match(/<article class="border rounded-xl overflow-hidden bg-white shadow-sm hover:shadow-md transition">([\s\S]*?)<\/article>/g) || []
   for (const b of blocks) {
     const idM = b.match(/provider_detail\.php\?user_id=(\d+)/)
@@ -428,7 +447,7 @@ async function scrapeProviderCards(): Promise<Card[]> {
 }
 
 async function probeProvider(userId: number): Promise<Detail | null> {
-  const html = await get(`${OLD}/provider_detail.php?user_id=${userId}`)
+  const html = await getWithRetry(`${OLD}/provider_detail.php?user_id=${userId}`)
   if (!html.includes(">Name:</span>") || !html.includes("Provider Contact")) return null
   const d: Detail = { title: "", images: [] }
   d.title = clean(html.match(/<span class="text-slate-500">Name:<\/span>\s*([^<]+)<\/div>/s)?.[1] || "")
@@ -469,7 +488,7 @@ async function scanMissing<T>(ids: number[], fetchFn: (id: number) => Promise<T 
 }
 
 async function scrapeProviderDetail(userId: number): Promise<Detail | null> {
-  const html = await get(`${OLD}/provider_detail.php?user_id=${userId}`)
+  const html = await getWithRetry(`${OLD}/provider_detail.php?user_id=${userId}`)
   const d: Detail = { title: "", images: [] }
   d.title = clean(html.match(/<span class="text-slate-500">Name:<\/span>\s*([^<]+)<\/div>/s)?.[1] || "")
   if (!d.title) return null
