@@ -241,24 +241,24 @@ async function scrapePropertyDetail(id: number): Promise<Detail | null> {
 
 async function scrapeStayCards(): Promise<Card[]> {
   const cards: Card[] = []
-  for (let page = 1; page <= 30; page++) {
-    const html = await get(`${OLD}/airbnb.php?page=${page}`)
-    const blocks = html.match(/<article class="border rounded-xl overflow-hidden hover:shadow transition bg-white">([\s\S]*?)<\/article>/g) || []
-    if (blocks.length === 0) break
-    for (const b of blocks) {
-      const idM = b.match(/stay\.php\?id=(\d+)/)
-      if (!idM) continue
-      const id = parseInt(idM[1])
-      const title = b.match(/<h3 class="font-semibold line-clamp-1">(.*?)<\/h3>/s)?.[1]
-      const loc = b.match(/<p class="text-sm text-slate-600">(.*?)<\/p>/s)?.[1]
-      const priceText = b.match(/font-semibold mt-1">(.*?)<\/p>/s)?.[1]
-      const image = b.match(/<img src="([^"]+)"/)?.[1]
-      const parts = loc ? loc.split("•").map(x => clean(x)) : []
-      cards.push({
-        id, title: clean(title || ""), town: parts[0], area: parts[1]?.replace(/Beds:\s*\d+/i, "").trim(),
-        beds: loc?.match(/Beds:\s*(\d+)/i)?.[1], priceText: clean(priceText || ""), image: absUrl(image || ""),
-      })
-    }
+  const seen = new Set<number>()
+  const html = await get(`${OLD}/airbnb.php`)
+  const blocks = html.match(/<article class="border rounded-xl overflow-hidden hover:shadow transition bg-white">([\s\S]*?)<\/article>/g) || []
+  for (const b of blocks) {
+    const idM = b.match(/stay\.php\?id=(\d+)/)
+    if (!idM) continue
+    const id = parseInt(idM[1])
+    if (seen.has(id)) continue
+    seen.add(id)
+    const title = b.match(/<h3 class="font-semibold line-clamp-1">(.*?)<\/h3>/s)?.[1]
+    const loc = b.match(/<p class="text-sm text-slate-600">(.*?)<\/p>/s)?.[1]
+    const priceText = b.match(/font-semibold mt-1">(.*?)<\/p>/s)?.[1]
+    const image = b.match(/<img src="([^"]+)"/)?.[1]
+    const parts = loc ? loc.split("•").map(x => clean(x)) : []
+    cards.push({
+      id, title: clean(title || ""), town: parts[0], area: parts[1]?.replace(/Beds:\s*\d+/i, "").trim(),
+      beds: loc?.match(/Beds:\s*(\d+)/i)?.[1], priceText: clean(priceText || ""), image: absUrl(image || ""),
+    })
   }
   return cards
 }
@@ -406,28 +406,66 @@ async function scrapeFundiDetail(id: number): Promise<Detail | null> {
 
 async function scrapeProviderCards(): Promise<Card[]> {
   const cards: Card[] = []
-  for (let page = 1; page <= 40; page++) {
-    const html = await get(`${OLD}/services.php?page=${page}`)
-    const blocks = html.match(/<article class="border rounded-xl overflow-hidden bg-white shadow-sm hover:shadow-md transition">([\s\S]*?)<\/article>/g) || []
-    if (blocks.length === 0) break
-    for (const b of blocks) {
-      const idM = b.match(/provider_detail\.php\?user_id=(\d+)/)
-      if (!idM) continue
-      const name = b.match(/<h3 class="font-semibold text-base line-clamp-1">\s*(.*?)\s*<\/h3>/s)?.[1]
-      const locP = b.match(/<p class="text-sm text-slate-600">\s*(.*?)\s*<\/p>/s)?.[1]
-      const estateP = b.match(/<p class="text-xs text-slate-500">\s*(.*?)\s*<\/p>/s)?.[1]
-      const catP = b.match(/bg-amber-100 text-amber-700">\s*(.*?)\s*<\/span>/s)?.[1]
-      const contactP = b.match(/<p class="text-xs text-slate-400 mt-2">\s*(.*?)\s*<\/p>/s)?.[1]
-      const tel = b.match(/tel:([^"]+)/)?.[1]
-      const photoM = b.match(/background-image:url\('([^']+)'\)/)
-      cards.push({
-        id: parseInt(idM[1]), name: clean(name || ""), town: clean(locP || ""), estate: clean(estateP || ""),
-        category: clean(catP || ""), area: clean((contactP || "").replace(/•.*$/, "")).trim(),
-        phone: tel ? clean(tel) : "", photo: photoM ? absUrl(photoM[1]) : "",
-      })
-    }
+  const html = await get(`${OLD}/services.php`)
+  const blocks = html.match(/<article class="border rounded-xl overflow-hidden bg-white shadow-sm hover:shadow-md transition">([\s\S]*?)<\/article>/g) || []
+  for (const b of blocks) {
+    const idM = b.match(/provider_detail\.php\?user_id=(\d+)/)
+    if (!idM) continue
+    const name = b.match(/<h3 class="font-semibold text-base line-clamp-1">\s*(.*?)\s*<\/h3>/s)?.[1]
+    const locP = b.match(/<p class="text-sm text-slate-600">\s*(.*?)\s*<\/p>/s)?.[1]
+    const estateP = b.match(/<p class="text-xs text-slate-500">\s*(.*?)\s*<\/p>/s)?.[1]
+    const catP = b.match(/bg-amber-100 text-amber-700">\s*(.*?)\s*<\/span>/s)?.[1]
+    const contactP = b.match(/<p class="text-xs text-slate-400 mt-2">\s*(.*?)\s*<\/p>/s)?.[1]
+    const tel = b.match(/tel:([^"]+)/)?.[1]
+    const photoM = b.match(/background-image:url\('([^']+)'\)/)
+    cards.push({
+      id: parseInt(idM[1]), name: clean(name || ""), town: clean(locP || ""), estate: clean(estateP || ""),
+      category: clean(catP || ""), area: clean((contactP || "").replace(/•.*$/, "")).trim(),
+      phone: tel ? clean(tel) : "", photo: photoM ? absUrl(photoM[1]) : "",
+    })
   }
   return cards
+}
+
+async function probeProvider(userId: number): Promise<Detail | null> {
+  const html = await get(`${OLD}/provider_detail.php?user_id=${userId}`)
+  if (!html.includes(">Name:</span>") || !html.includes("Provider Contact")) return null
+  const d: Detail = { title: "", images: [] }
+  d.title = clean(html.match(/<span class="text-slate-500">Name:<\/span>\s*([^<]+)<\/div>/s)?.[1] || "")
+  if (!d.title) return null
+  const agent = { company: "", phone: "", email: "", contactPerson: "", photo: "" }
+  agent.company = clean(html.match(/<span class="text-slate-500">Company:<\/span>\s*([^<]+)<\/div>/s)?.[1] || "")
+  agent.phone = clean(html.match(/<span class="text-slate-500">Phone:<\/span>\s*([^<]+)<\/div>/s)?.[1] || "")
+  agent.contactPerson = d.title
+  const locM = html.match(/Registered Location:<\/span>\s*<a class="font-medium"[^>]*>\s*([^<]+?)\s*<\/a>/s)
+  if (locM) d.locationText = clean(locM[1])
+  const estateM = html.match(/Estate:<\/span>\s*<span class="font-medium">\s*([^<]+?)\s*<\/span>/s)
+  if (estateM) d.area = clean(estateM[1])
+  const specM = html.match(/Specialty:<\/span>\s*<span class="font-medium">\s*([^<]+?)\s*<\/span>/s)
+  if (specM) d.category = clean(specM[1])
+  const photo = html.match(/alt="Provider photo"[^>]*src="([^"]+)"/)?.[1] || html.match(/src="([^"]+)"[^>]*alt="Provider photo"/)?.[1]
+  if (photo) d.images = [absUrl(photo)]
+  d.agent = agent
+  return d
+}
+
+function range(start: number, end: number): number[] {
+  const out: number[] = []
+  for (let i = start; i <= end; i++) out.push(i)
+  return out
+}
+
+async function scanMissing<T>(ids: number[], fetchFn: (id: number) => Promise<T | null>, report: Report, label: string): Promise<Map<number, T>> {
+  const out = new Map<number, T>()
+  await runMap(ids, DETAIL_CONCURRENCY, async (id) => {
+    try {
+      const r = await fetchFn(id)
+      if (r) out.set(id, r)
+    } catch (e) {
+      report.errors.push(`${label}#${id}: ${e instanceof Error ? e.message : e}`)
+    }
+  })
+  return out
 }
 
 async function scrapeProviderDetail(userId: number): Promise<Detail | null> {
@@ -929,7 +967,7 @@ async function syncProvider(card: Card, detail: Detail, report: Report) {
   const phone = detail.agent?.phone || card.phone || ""
   const location = detail.locationText || card.town || ""
   const estate = detail.area || card.estate || ""
-  const category = card.category || "General Fundi"
+  const category = card.category || detail.category || "General Fundi"
   const contactPerson = card.area || name
 
   const res = await getOrCreateUser({
@@ -1017,74 +1055,103 @@ router.post("/", requireAdmin, async (_req: Request, res: Response) => {
   try {
     console.log("[SYNC-OLD] Starting old-site re-sync…")
 
-    /* properties */
+    /* properties: cards + id-range scan for gaps/newer */
     const propCards = await scrapePropertyCards()
-    const propDetails = await runMap(propCards, DETAIL_CONCURRENCY, async (card) => {
-      try { return await scrapePropertyDetail(card.id) } catch (e) {
-        report.errors.push(`property#${card.id}: ${e instanceof Error ? e.message : e}`)
-        return null
+    const propIds = new Set(propCards.map(c => c.id))
+    const propScanned = await scanMissing(range(1, 320).filter(id => !propIds.has(id)), scrapePropertyDetail, report, "property")
+    const propAll: { card: Card; detail: Detail }[] = []
+    for (const c of propCards) {
+      try {
+        const detail = await scrapePropertyDetail(c.id)
+        if (detail) propAll.push({ card: c, detail })
+        else bump(report.properties, "failed")
+      } catch (e) {
+        report.errors.push(`property#${c.id}: ${e instanceof Error ? e.message : e}`)
+        bump(report.properties, "failed")
       }
-    })
-    for (let i = 0; i < propCards.length; i++) {
-      const detail = propDetails[i]
-      if (!detail) { bump(report.properties, "failed"); continue }
-      await syncProperty(propCards[i], detail, report)
+    }
+    for (const [id, detail] of propScanned) propAll.push({ card: { id, title: detail.title }, detail })
+    for (const { card, detail } of propAll) {
+      await syncProperty(card, detail, report)
     }
 
-    /* stays */
+    /* stays: cards + id-range scan */
     const stayCards = await scrapeStayCards()
-    const stayDetails = await runMap(stayCards, DETAIL_CONCURRENCY, async (card) => {
-      try { return await scrapeStayDetail(card.id) } catch (e) {
-        report.errors.push(`stay#${card.id}: ${e instanceof Error ? e.message : e}`)
-        return null
+    const stayIds = new Set(stayCards.map(c => c.id))
+    const stayScanned = await scanMissing(range(1, 150).filter(id => !stayIds.has(id)), scrapeStayDetail, report, "stay")
+    const stayAll: { card: Card; detail: Detail }[] = []
+    for (const c of stayCards) {
+      try {
+        const detail = await scrapeStayDetail(c.id)
+        if (detail) stayAll.push({ card: c, detail })
+        else bump(report.stays, "failed")
+      } catch (e) {
+        report.errors.push(`stay#${c.id}: ${e instanceof Error ? e.message : e}`)
+        bump(report.stays, "failed")
       }
-    })
-    for (let i = 0; i < stayCards.length; i++) {
-      const detail = stayDetails[i]
-      if (!detail) { bump(report.stays, "failed"); continue }
-      await syncStay(stayCards[i], detail, report)
+    }
+    for (const [id, detail] of stayScanned) stayAll.push({ card: { id, title: detail.title }, detail })
+    for (const { card, detail } of stayAll) {
+      await syncStay(card, detail, report)
     }
 
-    /* land */
+    /* land: cards + id-range scan */
     const landCards = await scrapeLandCards()
-    const landDetails = await runMap(landCards, DETAIL_CONCURRENCY, async (card) => {
-      try { return await scrapeLandDetail(card.id) } catch (e) {
-        report.errors.push(`land#${card.id}: ${e instanceof Error ? e.message : e}`)
-        return null
+    const landIds = new Set(landCards.map(c => c.id))
+    const landScanned = await scanMissing(range(1, 80).filter(id => !landIds.has(id)), scrapeLandDetail, report, "land")
+    const landAll: { card: Card; detail: Detail }[] = []
+    for (const c of landCards) {
+      try {
+        const detail = await scrapeLandDetail(c.id)
+        if (detail) landAll.push({ card: c, detail })
+        else bump(report.land, "failed")
+      } catch (e) {
+        report.errors.push(`land#${c.id}: ${e instanceof Error ? e.message : e}`)
+        bump(report.land, "failed")
       }
-    })
-    for (let i = 0; i < landCards.length; i++) {
-      const detail = landDetails[i]
-      if (!detail) { bump(report.land, "failed"); continue }
-      await syncLand(landCards[i], detail, report)
+    }
+    for (const [id, detail] of landScanned) landAll.push({ card: { id, title: detail.title }, detail })
+    for (const { card, detail } of landAll) {
+      await syncLand(card, detail, report)
     }
 
-    /* fundis */
+    /* fundis: single list page */
     const fundiCards = await scrapeFundiCards()
-    const fundiDetails = await runMap(fundiCards, DETAIL_CONCURRENCY, async (card) => {
-      try { return await scrapeFundiDetail(card.id) } catch (e) {
-        report.errors.push(`fundi#${card.id}: ${e instanceof Error ? e.message : e}`)
-        return null
+    const fundiAll: { card: Card; detail: Detail }[] = []
+    for (const c of fundiCards) {
+      try {
+        const detail = await scrapeFundiDetail(c.id)
+        if (detail) fundiAll.push({ card: c, detail })
+        else bump(report.fundis, "failed")
+      } catch (e) {
+        report.errors.push(`fundi#${c.id}: ${e instanceof Error ? e.message : e}`)
+        bump(report.fundis, "failed")
       }
-    })
-    for (let i = 0; i < fundiCards.length; i++) {
-      const detail = fundiDetails[i]
-      if (!detail) { bump(report.fundis, "failed"); continue }
-      await syncFundi(fundiCards[i], detail, report)
+    }
+    for (const { card, detail } of fundiAll) {
+      await syncFundi(card, detail, report)
     }
 
-    /* providers */
+    /* providers: visible cards + full user-id scan (services.php pagination is broken) */
     const providerCards = await scrapeProviderCards()
-    const providerDetails = await runMap(providerCards, DETAIL_CONCURRENCY, async (card) => {
-      try { return await scrapeProviderDetail(card.id) } catch (e) {
-        report.errors.push(`provider#${card.id}: ${e instanceof Error ? e.message : e}`)
-        return null
+    const providerIds = new Set(providerCards.map(c => c.id))
+    const providerScanned = await scanMissing(range(1, 700).filter(id => !providerIds.has(id)), probeProvider, report, "provider")
+    const providerAll: { card: Card; detail: Detail }[] = []
+    for (const c of providerCards) {
+      try {
+        const detail = await scrapeProviderDetail(c.id)
+        if (detail) providerAll.push({ card: c, detail })
+        else bump(report.providers, "failed")
+      } catch (e) {
+        report.errors.push(`provider#${c.id}: ${e instanceof Error ? e.message : e}`)
+        bump(report.providers, "failed")
       }
-    })
-    for (let i = 0; i < providerCards.length; i++) {
-      const detail = providerDetails[i]
-      if (!detail) { bump(report.providers, "failed"); continue }
-      await syncProvider(providerCards[i], detail, report)
+    }
+    for (const [id, detail] of providerScanned) {
+      providerAll.push({ card: { id, name: detail.title, area: detail.area }, detail })
+    }
+    for (const { card, detail } of providerAll) {
+      await syncProvider(card, detail, report)
     }
 
     await deleteGarbageServices(report)
