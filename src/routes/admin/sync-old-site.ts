@@ -1068,10 +1068,41 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
     land?: { card: Card; detail: Detail }[]
     fundis?: { card: Card; detail: Detail }[]
     providers?: { card: Card; detail: Detail }[]
+    finalize?: boolean
   }
   const fromDump = !!body.properties || !!body.stays || !!body.land || !!body.fundis || !!body.providers
   try {
     console.log(`[SYNC-OLD] Starting old-site re-sync (${fromDump ? "from dump" : "live scrape"})…`)
+
+    if (body.finalize) {
+      const keep = new Set<number>()
+      for (const arr of [body.properties, body.stays, body.land]) {
+        if (arr) for (const { card } of arr) keep.add(card.id)
+      }
+      const stale: { id: string; slug: string }[] = []
+      for (const [type, prefix] of [["prop", "migrated-prop-"], ["airbnb", "migrated-airbnb-"], ["land", "migrated-land-"]] as const) {
+        const rows = await prisma.property.findMany({
+          where: { slug: { startsWith: prefix }, deletedAt: null },
+          select: { id: true, slug: true },
+        })
+        for (const r of rows) {
+          const m = r.slug.match(new RegExp(`^${prefix}(\\d+)-`))
+          if (!m) continue
+          const oldId = parseInt(m[1])
+          if (!keep.has(oldId)) stale.push(r)
+        }
+      }
+      report.duplicatesRemoved = stale.length
+      for (const s of stale) {
+        await prisma.property.update({ where: { id: s.id }, data: { deletedAt: new Date() } })
+        report.changes.push(`stale-deleted ${s.slug}`)
+      }
+      await invalidateCache("properties", "services")
+      const elapsed = Math.round((Date.now() - startedAt) / 1000)
+      console.log(`[SYNC-OLD] Finalize done in ${elapsed}s — stale deleted: ${stale.length}`)
+      res.json({ success: true, elapsedSeconds: elapsed, report })
+      return
+    }
 
     /* properties: cards + id-range scan for gaps/newer */
     let propAll: { card: Card; detail: Detail }[] = []
