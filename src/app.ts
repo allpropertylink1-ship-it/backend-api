@@ -37,6 +37,7 @@ import adminInviteRoutes from "./routes/admin/invite"
 import adminCleanupRoutes from "./routes/admin/cleanup"
 import adminDataMigrateRoutes from "./routes/admin/data-migrate"
 import adminMigrateImagesRoutes from "./routes/admin/migrate-images"
+import adminSyncOldSiteRoutes from "./routes/admin/sync-old-site"
 
 const app = express()
 app.set("trust proxy", 1)
@@ -99,6 +100,7 @@ app.use("/api/admin/invite", adminInviteRoutes)
 app.use("/api/admin/cleanup", adminCleanupRoutes)
 app.use("/api/admin/data-migrate", adminDataMigrateRoutes)
 app.use("/api/admin/migrate-images", adminMigrateImagesRoutes)
+app.use("/api/admin/sync-old-site", adminSyncOldSiteRoutes)
 
 app.use(errorHandler)
 

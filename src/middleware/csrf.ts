@@ -28,6 +28,7 @@ export async function csrfProtection(req: Request, res: Response, next: NextFunc
   if (req.path.startsWith("/api/admin/cleanup")) return next()
   if (req.path.startsWith("/api/admin/data-migrate")) return next()
   if (req.path.startsWith("/api/admin/migrate-images")) return next()
+  if (req.path.startsWith("/api/admin/sync-old-site")) return next()
 
   const cookieToken = req.cookies?.[CSRF_COOKIE]
   const headerToken = req.headers[CSRF_HEADER] as string
