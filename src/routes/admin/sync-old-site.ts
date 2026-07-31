@@ -1077,6 +1077,8 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
     let propAll: { card: Card; detail: Detail }[] = []
     if (body.properties) {
       propAll = body.properties
+    } else if (fromDump) {
+      console.log("[SYNC-OLD] skipping properties (dump mode, section not provided)")
     } else {
       const propCards = await scrapePropertyCards()
       const propIds = new Set(propCards.map(c => c.id))
@@ -1101,6 +1103,8 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
     let stayAll: { card: Card; detail: Detail }[] = []
     if (body.stays) {
       stayAll = body.stays
+    } else if (fromDump) {
+      console.log("[SYNC-OLD] skipping stays (dump mode, section not provided)")
     } else {
       const stayCards = await scrapeStayCards()
       const stayIds = new Set(stayCards.map(c => c.id))
@@ -1125,6 +1129,8 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
     let landAll: { card: Card; detail: Detail }[] = []
     if (body.land) {
       landAll = body.land
+    } else if (fromDump) {
+      console.log("[SYNC-OLD] skipping land (dump mode, section not provided)")
     } else {
       const landCards = await scrapeLandCards()
       const landIds = new Set(landCards.map(c => c.id))
@@ -1149,6 +1155,8 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
     let fundiAll: { card: Card; detail: Detail }[] = []
     if (body.fundis) {
       fundiAll = body.fundis
+    } else if (fromDump) {
+      console.log("[SYNC-OLD] skipping fundis (dump mode, section not provided)")
     } else {
       const fundiCards = await scrapeFundiCards()
       for (const c of fundiCards) {
@@ -1170,6 +1178,8 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
     let providerAll: { card: Card; detail: Detail }[] = []
     if (body.providers) {
       providerAll = body.providers
+    } else if (fromDump) {
+      console.log("[SYNC-OLD] skipping providers (dump mode, section not provided)")
     } else {
       const providerCards = await scrapeProviderCards()
       const providerIds = new Set(providerCards.map(c => c.id))
