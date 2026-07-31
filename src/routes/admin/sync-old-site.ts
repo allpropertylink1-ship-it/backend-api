@@ -734,7 +734,7 @@ async function syncProperty(card: Card, detail: Detail, report: Report) {
     if (d) changes.push(`prop#${card.id} ${d}`)
   }
   check("title", existing.title, title)
-  check("price", Number(existing.price), data.price)
+  check("price", existing.price, data.price)
   check("pricePeriod", existing.pricePeriod, data.pricePeriod)
   check("listingPurpose", existing.listingPurpose, data.listingPurpose)
   check("propertyType", existing.propertyType, data.propertyType)
@@ -818,7 +818,7 @@ async function syncStay(card: Card, detail: Detail, report: Report) {
     if (d) changes.push(`stay#${card.id} ${d}`)
   }
   check("title", existing.title, title)
-  check("price", Number(existing.price), data.price)
+  check("price", existing.price, data.price)
   check("pricePeriod", existing.pricePeriod, data.pricePeriod)
   check("address", existing.address, data.address)
   check("city", existing.city, data.city)
@@ -901,7 +901,7 @@ async function syncLand(card: Card, detail: Detail, report: Report) {
     if (d) changes.push(`land#${card.id} ${d}`)
   }
   check("title", existing.title, title)
-  check("price", Number(existing.price), data.price)
+  check("price", existing.price, data.price)
   check("address", existing.address, data.address)
   check("city", existing.city, data.city)
   check("region", existing.region, data.region)

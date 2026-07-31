@@ -294,7 +294,7 @@ model Property {
   slug          String   @unique
   title         String
   description   String
-  price         Decimal  @db.Decimal(12, 2)
+  price         Decimal? @db.Decimal(12, 2)
   currency      String   @default("KES")
   pricePeriod   PricePeriod @default(TOTAL)
   propertyType  PropertyType
