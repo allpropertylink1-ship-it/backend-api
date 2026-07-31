@@ -142,16 +142,7 @@ function slugify(s: string): string {
 
 async function uploadToCloudinary(url: string, folder: string): Promise<string | null> {
   try {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 30000)
-    const resp = await fetch(url, { signal: controller.signal })
-    clearTimeout(timeout)
-    if (!resp.ok) return null
-    const buffer = Buffer.from(await resp.arrayBuffer())
-    const contentType = resp.headers.get("content-type") || "image/jpeg"
-    const b64 = buffer.toString("base64")
-    const dataUri = `data:${contentType};base64,${b64}`
-    const result = await cloudinary.uploader.upload(dataUri, {
+    const result = await cloudinary.uploader.upload(url, {
       folder: `allpropertylink/${folder}`,
       resource_type: "auto",
     })
@@ -1062,7 +1053,7 @@ async function runMap<T, R>(items: T[], concurrency: number, fn: (item: T, idx: 
 
 /* ============================== route ============================== */
 
-router.post("/", requireAdmin, async (_req: Request, res: Response) => {
+router.post("/", requireAdmin, async (req: Request, res: Response) => {
   const report: Report = {
     properties: {}, stays: {}, land: {}, fundis: {}, providers: {},
     users: { created: 0, matched: 0 },
@@ -1071,80 +1062,104 @@ router.post("/", requireAdmin, async (_req: Request, res: Response) => {
     changes: [], errors: [],
   }
   const startedAt = Date.now()
+  const body = (req.body || {}) as {
+    properties?: { card: Card; detail: Detail }[]
+    stays?: { card: Card; detail: Detail }[]
+    land?: { card: Card; detail: Detail }[]
+    fundis?: { card: Card; detail: Detail }[]
+    providers?: { card: Card; detail: Detail }[]
+  }
+  const fromDump = !!body.properties || !!body.stays || !!body.land || !!body.fundis || !!body.providers
   try {
-    console.log("[SYNC-OLD] Starting old-site re-sync…")
+    console.log(`[SYNC-OLD] Starting old-site re-sync (${fromDump ? "from dump" : "live scrape"})…`)
 
     /* properties: cards + id-range scan for gaps/newer */
-    const propCards = await scrapePropertyCards()
-    const propIds = new Set(propCards.map(c => c.id))
-    const propScanned = await scanMissing(range(1, 320).filter(id => !propIds.has(id)), scrapePropertyDetail, report, "property")
-    const propAll: { card: Card; detail: Detail }[] = []
-    for (const c of propCards) {
-      try {
-        const detail = await scrapePropertyDetail(c.id)
-        if (detail) propAll.push({ card: c, detail })
-        else bump(report.properties, "failed")
-      } catch (e) {
-        report.errors.push(`property#${c.id}: ${e instanceof Error ? e.message : e}`)
-        bump(report.properties, "failed")
+    let propAll: { card: Card; detail: Detail }[] = []
+    if (body.properties) {
+      propAll = body.properties
+    } else {
+      const propCards = await scrapePropertyCards()
+      const propIds = new Set(propCards.map(c => c.id))
+      const propScanned = await scanMissing(range(1, 320).filter(id => !propIds.has(id)), scrapePropertyDetail, report, "property")
+      for (const c of propCards) {
+        try {
+          const detail = await scrapePropertyDetail(c.id)
+          if (detail) propAll.push({ card: c, detail })
+          else bump(report.properties, "failed")
+        } catch (e) {
+          report.errors.push(`property#${c.id}: ${e instanceof Error ? e.message : e}`)
+          bump(report.properties, "failed")
+        }
       }
+      for (const [id, detail] of propScanned) propAll.push({ card: { id, title: detail.title }, detail })
     }
-    for (const [id, detail] of propScanned) propAll.push({ card: { id, title: detail.title }, detail })
     for (const { card, detail } of propAll) {
       await syncProperty(card, detail, report)
     }
 
     /* stays: cards + id-range scan */
-    const stayCards = await scrapeStayCards()
-    const stayIds = new Set(stayCards.map(c => c.id))
-    const stayScanned = await scanMissing(range(1, 150).filter(id => !stayIds.has(id)), scrapeStayDetail, report, "stay")
-    const stayAll: { card: Card; detail: Detail }[] = []
-    for (const c of stayCards) {
-      try {
-        const detail = await scrapeStayDetail(c.id)
-        if (detail) stayAll.push({ card: c, detail })
-        else bump(report.stays, "failed")
-      } catch (e) {
-        report.errors.push(`stay#${c.id}: ${e instanceof Error ? e.message : e}`)
-        bump(report.stays, "failed")
+    let stayAll: { card: Card; detail: Detail }[] = []
+    if (body.stays) {
+      stayAll = body.stays
+    } else {
+      const stayCards = await scrapeStayCards()
+      const stayIds = new Set(stayCards.map(c => c.id))
+      const stayScanned = await scanMissing(range(1, 150).filter(id => !stayIds.has(id)), scrapeStayDetail, report, "stay")
+      for (const c of stayCards) {
+        try {
+          const detail = await scrapeStayDetail(c.id)
+          if (detail) stayAll.push({ card: c, detail })
+          else bump(report.stays, "failed")
+        } catch (e) {
+          report.errors.push(`stay#${c.id}: ${e instanceof Error ? e.message : e}`)
+          bump(report.stays, "failed")
+        }
       }
+      for (const [id, detail] of stayScanned) stayAll.push({ card: { id, title: detail.title }, detail })
     }
-    for (const [id, detail] of stayScanned) stayAll.push({ card: { id, title: detail.title }, detail })
     for (const { card, detail } of stayAll) {
       await syncStay(card, detail, report)
     }
 
     /* land: cards + id-range scan */
-    const landCards = await scrapeLandCards()
-    const landIds = new Set(landCards.map(c => c.id))
-    const landScanned = await scanMissing(range(1, 80).filter(id => !landIds.has(id)), scrapeLandDetail, report, "land")
-    const landAll: { card: Card; detail: Detail }[] = []
-    for (const c of landCards) {
-      try {
-        const detail = await scrapeLandDetail(c.id)
-        if (detail) landAll.push({ card: c, detail })
-        else bump(report.land, "failed")
-      } catch (e) {
-        report.errors.push(`land#${c.id}: ${e instanceof Error ? e.message : e}`)
-        bump(report.land, "failed")
+    let landAll: { card: Card; detail: Detail }[] = []
+    if (body.land) {
+      landAll = body.land
+    } else {
+      const landCards = await scrapeLandCards()
+      const landIds = new Set(landCards.map(c => c.id))
+      const landScanned = await scanMissing(range(1, 80).filter(id => !landIds.has(id)), scrapeLandDetail, report, "land")
+      for (const c of landCards) {
+        try {
+          const detail = await scrapeLandDetail(c.id)
+          if (detail) landAll.push({ card: c, detail })
+          else bump(report.land, "failed")
+        } catch (e) {
+          report.errors.push(`land#${c.id}: ${e instanceof Error ? e.message : e}`)
+          bump(report.land, "failed")
+        }
       }
+      for (const [id, detail] of landScanned) landAll.push({ card: { id, title: detail.title }, detail })
     }
-    for (const [id, detail] of landScanned) landAll.push({ card: { id, title: detail.title }, detail })
     for (const { card, detail } of landAll) {
       await syncLand(card, detail, report)
     }
 
     /* fundis: single list page */
-    const fundiCards = await scrapeFundiCards()
-    const fundiAll: { card: Card; detail: Detail }[] = []
-    for (const c of fundiCards) {
-      try {
-        const detail = await scrapeFundiDetail(c.id)
-        if (detail) fundiAll.push({ card: c, detail })
-        else bump(report.fundis, "failed")
-      } catch (e) {
-        report.errors.push(`fundi#${c.id}: ${e instanceof Error ? e.message : e}`)
-        bump(report.fundis, "failed")
+    let fundiAll: { card: Card; detail: Detail }[] = []
+    if (body.fundis) {
+      fundiAll = body.fundis
+    } else {
+      const fundiCards = await scrapeFundiCards()
+      for (const c of fundiCards) {
+        try {
+          const detail = await scrapeFundiDetail(c.id)
+          if (detail) fundiAll.push({ card: c, detail })
+          else bump(report.fundis, "failed")
+        } catch (e) {
+          report.errors.push(`fundi#${c.id}: ${e instanceof Error ? e.message : e}`)
+          bump(report.fundis, "failed")
+        }
       }
     }
     for (const { card, detail } of fundiAll) {
@@ -1152,22 +1167,26 @@ router.post("/", requireAdmin, async (_req: Request, res: Response) => {
     }
 
     /* providers: visible cards + full user-id scan (services.php pagination is broken) */
-    const providerCards = await scrapeProviderCards()
-    const providerIds = new Set(providerCards.map(c => c.id))
-    const providerScanned = await scanMissing(range(1, 700).filter(id => !providerIds.has(id)), probeProvider, report, "provider")
-    const providerAll: { card: Card; detail: Detail }[] = []
-    for (const c of providerCards) {
-      try {
-        const detail = await scrapeProviderDetail(c.id)
-        if (detail) providerAll.push({ card: c, detail })
-        else bump(report.providers, "failed")
-      } catch (e) {
-        report.errors.push(`provider#${c.id}: ${e instanceof Error ? e.message : e}`)
-        bump(report.providers, "failed")
+    let providerAll: { card: Card; detail: Detail }[] = []
+    if (body.providers) {
+      providerAll = body.providers
+    } else {
+      const providerCards = await scrapeProviderCards()
+      const providerIds = new Set(providerCards.map(c => c.id))
+      const providerScanned = await scanMissing(range(1, 700).filter(id => !providerIds.has(id)), probeProvider, report, "provider")
+      for (const c of providerCards) {
+        try {
+          const detail = await scrapeProviderDetail(c.id)
+          if (detail) providerAll.push({ card: c, detail })
+          else bump(report.providers, "failed")
+        } catch (e) {
+          report.errors.push(`provider#${c.id}: ${e instanceof Error ? e.message : e}`)
+          bump(report.providers, "failed")
+        }
       }
-    }
-    for (const [id, detail] of providerScanned) {
-      providerAll.push({ card: { id, name: detail.title, area: detail.area }, detail })
+      for (const [id, detail] of providerScanned) {
+        providerAll.push({ card: { id, name: detail.title, area: detail.area }, detail })
+      }
     }
     for (const { card, detail } of providerAll) {
       await syncProvider(card, detail, report)
@@ -1176,11 +1195,11 @@ router.post("/", requireAdmin, async (_req: Request, res: Response) => {
     await deleteGarbageServices(report)
     await invalidateCache("properties", "services")
 
-    report.properties.found = propCards.length
-    report.stays.found = stayCards.length
-    report.land.found = landCards.length
-    report.fundis.found = fundiCards.length
-    report.providers.found = providerCards.length
+    report.properties.found = (body.properties || propAll).length
+    report.stays.found = (body.stays || stayAll).length
+    report.land.found = (body.land || landAll).length
+    report.fundis.found = (body.fundis || fundiAll).length
+    report.providers.found = (body.providers || providerAll).length
 
     const elapsed = Math.round((Date.now() - startedAt) / 1000)
     console.log(`[SYNC-OLD] Done in ${elapsed}s — props ${JSON.stringify(report.properties)} stays ${JSON.stringify(report.stays)} land ${JSON.stringify(report.land)} fundis ${JSON.stringify(report.fundis)} providers ${JSON.stringify(report.providers)}`)
