@@ -577,3 +577,10 @@ model PlatformSettings {
 
   @@map("platform_settings")
 }
+
+model TransferMarker {
+  id        String   @id
+  createdAt DateTime @default(now())
+
+  @@map("transfer_markers")
+}

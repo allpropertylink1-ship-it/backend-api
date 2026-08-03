@@ -129,6 +129,15 @@ async function main() {
   }
   console.log(`  ${CATEGORIES.length} categories created`)
 
+  // ── 3-7. Demo data: ONLY on a fresh (empty) database ────────
+  // Production databases already have real users — demo users, demo reps,
+  // demo KYC, demo properties and demo services must NEVER be re-created
+  // or resurrected on them (soft-deleted rows stay deleted, kycStatus is
+  // never re-stamped VERIFIED).
+  const isFreshDb = (await prisma.user.count()) === 0 && (await prisma.aplAgent.count()) === 0
+  if (!isFreshDb) {
+    console.log("\n[3-7/7] Database already has users/reps — skipping demo data (production-safe).")
+  } else {
   // ── 3. APL Representatives ─────────────────────────────────
   console.log("\n[3/7] APL Representatives...")
   const rep1 = await prisma.aplAgent.upsert({
@@ -264,6 +273,7 @@ async function main() {
     }
   }
   console.log(`  ${SERVICES.length} service listings created`)
+  }
 
   console.log("\n=== Seed complete ===")
 }
