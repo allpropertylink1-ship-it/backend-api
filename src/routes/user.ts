@@ -399,4 +399,114 @@ router.post("/onboarding", authenticate, async (req: Request, res: Response) => 
   }
 })
 
+async function requireServiceProviderUser(req: Request, res: Response): Promise<boolean> {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.userId },
+      select: { userTypes: true },
+    })
+    const types = user?.userTypes ?? []
+    if (!types.includes("FUNDI" as any) && !types.includes("SERVICE_PROVIDER" as any)) {
+      res.status(403).json({ error: "Only Fundis and Service Providers can manage services" })
+      return false
+    }
+    return true
+  } catch {
+    res.status(500).json({ error: "Internal server error" })
+    return false
+  }
+}
+
+router.get("/properties", authenticate, async (req: Request, res: Response) => {
+  try {
+    const listings = await prisma.property.findMany({
+      where: { agentId: req.user!.userId, deletedAt: null },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true, title: true, price: true, currency: true,
+        listingPurpose: true, status: true, moderationStatus: true,
+        city: true, createdAt: true,
+      },
+    })
+    res.json({ properties: listings })
+  } catch (error) {
+    console.error("[USER]", "Own properties error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.get("/properties/:id", authenticate, async (req: Request, res: Response) => {
+  try {
+    const property = await prisma.property.findFirst({
+      where: { id: String(req.params.id), agentId: req.user!.userId, deletedAt: null },
+    })
+    if (!property) { res.status(404).json({ error: "Property not found" }); return }
+    res.json({ property })
+  } catch (error) {
+    console.error("[USER]", "Own property detail error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.get("/services", authenticate, async (req: Request, res: Response) => {
+  const ok = await requireServiceProviderUser(req, res)
+  if (!ok) return
+
+  try {
+    const services = await prisma.serviceListing.findMany({
+      where: { userId: req.user!.userId },
+      orderBy: { createdAt: "desc" },
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+      },
+    })
+
+    const reviewCounts = await prisma.review.groupBy({
+      by: ["targetId"],
+      where: { targetType: "SERVICE_LISTING", targetId: { in: services.map((s) => s.id) } },
+      _count: { targetId: true },
+    })
+    const countMap = new Map(reviewCounts.map((r) => [r.targetId, r._count.targetId]))
+
+    res.json({ services: services.map((s) => ({ ...s, reviewCount: countMap.get(s.id) ?? 0 })) })
+  } catch (error) {
+    console.error("[USER]", "Own services error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.get("/services/:id", authenticate, async (req: Request, res: Response) => {
+  const ok = await requireServiceProviderUser(req, res)
+  if (!ok) return
+
+  try {
+    const service = await prisma.serviceListing.findFirst({
+      where: { id: String(req.params.id), userId: req.user!.userId },
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+      },
+    })
+    if (!service) { res.status(404).json({ error: "Service listing not found" }); return }
+    res.json({ service })
+  } catch (error) {
+    console.error("[USER]", "Own service detail error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.get("/stats", authenticate, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.userId
+    const [totalListings, totalServices, unreadNotifications] = await Promise.all([
+      prisma.property.count({ where: { agentId: userId, deletedAt: null } }),
+      prisma.serviceListing.count({ where: { userId, status: { not: "INACTIVE" } } }),
+      prisma.notification.count({ where: { userId, read: false } }),
+    ])
+    res.json({ stats: { totalListings, totalServices, unreadNotifications } })
+  } catch (error) {
+    console.error("[USER]", "Stats error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 export default router
