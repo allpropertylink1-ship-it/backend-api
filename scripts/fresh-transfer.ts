@@ -103,11 +103,15 @@ async function importUsers(users: any[]) {
   for (const a of await prisma.aplAgent.findMany()) repByEmail.set(a.email.toLowerCase(), { id: a.id, agentCode: a.agentCode })
 
   let created = 0
+  const seenEmails = new Set<string>()
   for (const u of users) {
+    const email = (u.email || "").toLowerCase()
+    if (!email || seenEmails.has(email)) continue
+    seenEmails.add(email)
     const rep = u.repEmail ? repByEmail.get(String(u.repEmail).toLowerCase()) : undefined
     const joinedAt = u.joinedAt ? new Date(String(u.joinedAt).replace(" ", "T") + "Z") : new Date()
     const data: any = {
-      email: u.email || null,
+      email,
       passwordHash: HASH,
       firstName: u.firstName, lastName: u.lastName,
       role: u.role, phone: u.phone,
@@ -163,7 +167,8 @@ async function createMissingOwners(props: any[], svcs: any[], idByPhone: Map<str
     if (!k || idByPhone.has(k) || seen.has(k)) continue
     seen.add(k)
     const parts = String(o.name || "Listing Owner").trim().split(/\s+/)
-    const email = o.email || `owner_${k}@allpropertylink.com`
+    const email = String(o.email || `owner_${k}@allpropertylink.com`).toLowerCase()
+    if (await prisma.user.findUnique({ where: { email } })) continue
     await prisma.user.create({
       data: {
         email,
