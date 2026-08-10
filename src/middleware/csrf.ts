@@ -39,6 +39,14 @@ export async function csrfProtection(req: Request, res: Response, next: NextFunc
   const allowedOrigins = config.cors.origins.map((o) => new URL(o).origin)
   if (allowedOrigins.includes(origin)) return next()
 
+  // Accept same-site variants (e.g. www vs apex) of an allowed origin.
+  const originHostname = new URL(origin).hostname
+  const sameSite = allowedOrigins.some((o) => {
+    const h = new URL(o).hostname
+    return originHostname === h || originHostname.endsWith("." + h)
+  })
+  if (sameSite) return next()
+
   const cookieToken = req.cookies?.[CSRF_COOKIE]
   const headerToken = req.headers[CSRF_HEADER] as string
 

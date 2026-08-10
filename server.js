@@ -1,12 +1,36 @@
 // Passenger startup entry for cPanel shared hosting (no shell access available).
-// The API boots immediately; on first start a DETACHED background process runs
-// prisma db push -> seed -> fresh-transfer so Passenger's startup timeout
-// (~90s) can never kill a slow bootstrap. Markers:
-//   .bootstrap-done     -> written only after a fully successful bootstrap
+// The API boots immediately; on bootstrap a DETACHED background process runs
+// prisma db push -> seed -> (fresh-transfer) so Passenger's startup timeout
+// (~90s) can never kill a slow bootstrap.
+//
+// Bootstrap MODES:
+//   initial             First boot (no .bootstrap-done). Runs db push -> seed
+//                       -> fresh-transfer once ever. Writes .bootstrap-done
+//                       and .transfer-done.
+//   forced              Requested by a .bootstrap-force file in the docroot
+//                       (ship it inside a deploy zip after a schema change),
+//                       RUN_BOOTSTRAP=1, or RUN_FRESH_TRANSFER=1. Runs
+//                       db push -> seed only.
+//   skipped             RUN_BOOTSTRAP=0 disables the bootstrap entirely; a
+//                       present .bootstrap-done without a force request skips;
+//                       a .bootstrap-running marker (bootstrap already in
+//                       flight) skips.
+//
+// fresh-transfer WIPES non-admin data and re-imports from fresh-data.json, so
+// it is guarded by .transfer-done: it can only run on the very first bootstrap
+// or when RUN_FRESH_TRANSFER=1 is set explicitly.
+//
+// Markers:
+//   .bootstrap-done     -> written after any fully successful bootstrap
 //   .bootstrap-running  -> created atomically before spawning; prevents
 //                          duplicate runs if Passenger restarts the app while
 //                          a bootstrap is still in flight. Removed in all
 //                          exit paths by the child itself.
+//   .bootstrap-force    -> requests a forced (schema-only) bootstrap on the
+//                          next restart. Deleted on success, kept on failure
+//                          so the next restart retries.
+//   .transfer-done      -> written after the fresh-transfer import completes.
+//                          Guards fresh-transfer from ever running again.
 const { spawn } = require("child_process")
 const fs = require("fs")
 const path = require("path")
@@ -14,6 +38,8 @@ const path = require("path")
 const root = __dirname
 const doneMarker = path.join(root, ".bootstrap-done")
 const runningMarker = path.join(root, ".bootstrap-running")
+const forceMarker = path.join(root, ".bootstrap-force")
+const transferMarker = path.join(root, ".transfer-done")
 const logFile = path.join(root, "logs", "bootstrap.log")
 
 function detectNodeBin() {
@@ -31,25 +57,39 @@ const nodeBin = detectNodeBin()
 // (zip extraction strips them). Tokens starting with "nm:" are resolved
 // under node_modules. Scripts are pre-bundled to plain CJS (scripts/*.cjs)
 // so no platform-specific binaries (esbuild/tsx) are needed on the server.
-const steps = [
-  ["nm:prisma/build/index.js", "db", "push", "--accept-data-loss"],
-  ["-r", "dotenv/config", "scripts/seed.cjs"],
-  ["scripts/fresh-transfer.cjs"],
-]
+const STEP_COMMANDS = {
+  dbPush: ["nm:prisma/build/index.js", "db", "push", "--accept-data-loss"],
+  seed: ["-r", "dotenv/config", "scripts/seed.cjs"],
+  transfer: ["scripts/fresh-transfer.cjs"],
+}
 
 function resolveTokens(tokens) {
   return tokens.map((t) => (t.startsWith("nm:") ? path.join(root, "node_modules", t.slice(3)) : t))
 }
 
-function runStep(i) {
-  if (i >= steps.length) {
+let log
+let mode
+
+function finish(plan, failedStep, success) {
+  try { fs.unlinkSync(runningMarker) } catch {}
+  if (success) {
     fs.writeFileSync(doneMarker, new Date().toISOString())
-    try { fs.unlinkSync(runningMarker) } catch {}
-    fs.writeSync(log, `===== bootstrap completed ${new Date().toISOString()} =====\n`)
+    if (plan.includes("transfer")) fs.writeFileSync(transferMarker, new Date().toISOString())
+    try { fs.unlinkSync(forceMarker) } catch {}
+    fs.writeSync(log, `===== bootstrap completed [${mode}] ${new Date().toISOString()} =====\n`)
+  } else {
+    fs.writeSync(log, `[bootstrap] STEP FAILED (${failedStep}, exit 1) - will retry on next restart; force marker kept\n`)
+  }
+}
+
+function runStep(plan, i) {
+  if (i >= plan.length) {
+    finish(plan, null, true)
     return
   }
-  const tokens = resolveTokens(steps[i])
-  fs.writeSync(log, `[bootstrap] ${nodeBin} ${steps[i].join(" ")}\n`)
+  const key = plan[i]
+  const tokens = resolveTokens(STEP_COMMANDS[key])
+  fs.writeSync(log, `[bootstrap] ${nodeBin} ${STEP_COMMANDS[key].join(" ")}\n`)
   const child = spawn(nodeBin, tokens, {
     cwd: root,
     env: process.env,
@@ -58,34 +98,52 @@ function runStep(i) {
   })
   child.on("exit", (code) => {
     if (code === 0) {
-      runStep(i + 1)
+      runStep(plan, i + 1)
     } else {
-      fs.writeSync(log, `[bootstrap] STEP FAILED (${steps[i][0]}, exit ${code}) — will retry on next restart\n`)
-      try { fs.unlinkSync(runningMarker) } catch {}
+      finish(plan, key, false)
     }
   })
   child.on("error", (err) => {
-    fs.writeSync(log, `[bootstrap] SPAWN ERROR (${steps[i][0]}): ${err.message}\n`)
-    try { fs.unlinkSync(runningMarker) } catch {}
+    fs.writeSync(log, `[bootstrap] SPAWN ERROR (${key}): ${err.message}\n`)
+    finish(plan, key, false)
   })
   child.unref()
 }
 
-let log
-function bootstrap() {
+function startBootstrap(plan) {
   fs.mkdirSync(path.dirname(logFile), { recursive: true })
   log = fs.openSync(logFile, "a")
-  fs.writeSync(log, `===== bootstrap start ${new Date().toISOString()} =====\n`)
-  runStep(0)
+  fs.writeSync(log, `===== bootstrap start [${mode}] steps=${plan.join(" -> ")} ${new Date().toISOString()} =====\n`)
+  runStep(plan, 0)
 }
 
-if (fs.existsSync(doneMarker) || process.env.RUN_BOOTSTRAP === "0") {
-  console.log("[bootstrap] skipped (marker present or disabled)")
+const forceRequested =
+  fs.existsSync(forceMarker) ||
+  process.env.RUN_BOOTSTRAP === "1" ||
+  process.env.RUN_FRESH_TRANSFER === "1"
+
+const transferRequested =
+  process.env.RUN_FRESH_TRANSFER === "1" ||
+  (!fs.existsSync(doneMarker) && !fs.existsSync(transferMarker))
+
+if (process.env.RUN_BOOTSTRAP === "0") {
+  console.log("[bootstrap] skipped (RUN_BOOTSTRAP=0)")
 } else if (fs.existsSync(runningMarker)) {
-  console.log("[bootstrap] already running — skipping")
+  console.log("[bootstrap] already running - skipping")
+} else if (!forceRequested && fs.existsSync(doneMarker)) {
+  console.log("[bootstrap] skipped (done marker present, no force request)")
 } else {
+  if (process.env.RUN_FRESH_TRANSFER === "1") {
+    mode = "transfer-requested"
+  } else if (!fs.existsSync(doneMarker)) {
+    mode = "initial"
+  } else {
+    mode = "forced"
+  }
+  const plan = ["dbPush", "seed"]
+  if (transferRequested) plan.push("transfer")
   fs.writeFileSync(runningMarker, new Date().toISOString())
-  bootstrap()
+  startBootstrap(plan)
 }
 
 require("./dist/index.js")

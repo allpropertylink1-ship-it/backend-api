@@ -104,15 +104,19 @@ async function main() {
 
   // ── 1. Admin accounts ──────────────────────────────────────
   console.log("\n[1/7] Admin accounts...")
+  const fullPerms = {} as Record<string, { read: boolean; write: boolean }>
+  for (const s of ["dashboard", "users", "properties", "services", "agents", "claims", "disputes", "kyc", "approvals", "reports", "audit", "settings"]) {
+    fullPerms[s] = { read: true, write: true }
+  }
   await prisma.admin.upsert({
     where: { email: "admin@allpropertylink.com" },
-    update: { fullName: "Admin User" },
-    create: { email: "admin@allpropertylink.com", passwordHash: ADMIN_HASH, fullName: "Admin User", role: "ADMIN", permissions: { dashboard: { read: true, write: false }, users: { read: true, write: false }, properties: { read: true, write: false }, services: { read: true, write: false }, agents: { read: true, write: false } } },
+    update: { fullName: "Admin User", role: "ADMIN", permissions: fullPerms },
+    create: { email: "admin@allpropertylink.com", passwordHash: ADMIN_HASH, fullName: "Admin User", role: "ADMIN", permissions: fullPerms },
   })
   await prisma.admin.upsert({
     where: { email: "allpropertylink1@gmail.com" },
-    update: { fullName: "All Property Link Super Admin" },
-    create: { email: "allpropertylink1@gmail.com", passwordHash: ADMIN_HASH, fullName: "All Property Link Super Admin", role: "SUPER_ADMIN" },
+    update: { fullName: "All Property Link Super Admin", role: "SUPER_ADMIN", permissions: fullPerms },
+    create: { email: "allpropertylink1@gmail.com", passwordHash: ADMIN_HASH, fullName: "All Property Link Super Admin", role: "SUPER_ADMIN", permissions: fullPerms },
   })
   const admins = await prisma.admin.findMany({ select: { id: true } })
   const adminId = admins[0]?.id || ""

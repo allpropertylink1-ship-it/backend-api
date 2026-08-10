@@ -6,6 +6,7 @@
     "seed": "tsx prisma/seed.ts"
   },
   "scripts": {
+    "test": "node scripts/bootstrap-sim.test.cjs",
     "migrate": "tsx prisma/migrate.ts",
     "pilot:review": "tsx scripts/pilot-review.ts",
     "dev": "tsx watch src/index.ts",
