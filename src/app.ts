@@ -38,6 +38,8 @@ import adminCleanupRoutes from "./routes/admin/cleanup"
 import adminDataMigrateRoutes from "./routes/admin/data-migrate"
 import adminMigrateImagesRoutes from "./routes/admin/migrate-images"
 import adminSyncOldSiteRoutes from "./routes/admin/sync-old-site"
+import featureFlagsRoutes from "./routes/feature-flags"
+import adminFeatureFlagsRoutes from "./routes/admin/feature-flags"
 
 const app = express()
 app.set("trust proxy", 1)
@@ -101,6 +103,8 @@ app.use("/api/admin/cleanup", adminCleanupRoutes)
 app.use("/api/admin/data-migrate", adminDataMigrateRoutes)
 app.use("/api/admin/migrate-images", adminMigrateImagesRoutes)
 app.use("/api/admin/sync-old-site", adminSyncOldSiteRoutes)
+app.use("/api/feature-flags", featureFlagsRoutes)
+app.use("/api/admin/feature-flags", adminFeatureFlagsRoutes)
 
 app.use(errorHandler)
 
