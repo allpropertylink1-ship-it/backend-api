@@ -47,13 +47,23 @@ router.post("/", requireAdmin, requirePermission("settings", "write"), async (re
     }
 
     await featureFlagStore.upsert(normalized)
-    await auditLogStore.create({
-      action: "UPDATE_FEATURE_FLAG",
-      entityType: "FEATURE_FLAG",
-      entityId: normalized.key,
-      newData: { ...normalized, adminEmail: req.adminEmail },
-      adminId: req.adminId,
-    })
+    try {
+      await auditLogStore.create({
+        action: "UPDATE_FEATURE_FLAG",
+        entityType: "FEATURE_FLAG",
+        entityId: normalized.key,
+        newData: { ...normalized, adminEmail: req.adminEmail },
+        adminId: req.adminId,
+      })
+    } catch (auditError) {
+      // The flag write succeeded — an audit-log failure must not surface as an
+      // API error (that confused the UI into showing a phantom failure).
+      console.error(
+        "[ADMIN/FEATURE-FLAGS]",
+        "Audit log failed for UPDATE_FEATURE_FLAG:",
+        auditError instanceof Error ? auditError.message : auditError
+      )
+    }
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/FEATURE-FLAGS]", "Upsert error:", error instanceof Error ? error.message : error)
@@ -78,13 +88,21 @@ router.delete("/:key", requireAdmin, requirePermission("settings", "write"), asy
       }
       throw error
     }
-    await auditLogStore.create({
-      action: "DELETE_FEATURE_FLAG",
-      entityType: "FEATURE_FLAG",
-      entityId: key,
-      newData: { key, adminEmail: req.adminEmail },
-      adminId: req.adminId,
-    })
+    try {
+      await auditLogStore.create({
+        action: "DELETE_FEATURE_FLAG",
+        entityType: "FEATURE_FLAG",
+        entityId: key,
+        newData: { key, adminEmail: req.adminEmail },
+        adminId: req.adminId,
+      })
+    } catch (auditError) {
+      console.error(
+        "[ADMIN/FEATURE-FLAGS]",
+        "Audit log failed for DELETE_FEATURE_FLAG:",
+        auditError instanceof Error ? auditError.message : auditError
+      )
+    }
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/FEATURE-FLAGS]", "Delete error:", error instanceof Error ? error.message : error)

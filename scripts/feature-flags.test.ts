@@ -168,6 +168,23 @@ test("beta flag visible only to allowlisted emails, case-insensitive", () => {
   assert.equal(isBetaFlag(flag("x", false, ["a@b.com"])), false)
 })
 
+test("malformed allowList fails closed — never everyone mode", () => {
+  const object = flag("payments", true, null) as FeatureFlagRecord & { allowList: unknown }
+  object.allowList = { oops: true }
+  assert.equal(flagVisibleToUser(object, "a@b.com"), false)
+  assert.equal(flagVisibleToUser(object, null), false)
+  assert.equal(isBetaFlag(object), true, "malformed allowList must be treated as restricted")
+
+  const string = { ...flag("payments", true, null), allowList: "not-an-array" } as FeatureFlagRecord & { allowList: unknown }
+  assert.equal(flagVisibleToUser(string, "a@b.com"), false)
+  assert.equal(flagVisibleToUser(string, null), false)
+  assert.equal(isBetaFlag(string), true)
+
+  const empty = flag("payments", true, [])
+  assert.equal(flagVisibleToUser(empty, "a@b.com"), true, "empty array is still everyone-mode")
+  assert.equal(isBetaFlag(empty), false)
+})
+
 test("flag key validation", () => {
   assert.equal(validateFlagKey("payments"), null)
   assert.equal(validateFlagKey("premium_listings-v2"), null)
@@ -289,7 +306,7 @@ test("admin can create a flag; invalid input is rejected", async () => {
   assert.equal(audit?.entityId, "payments")
 })
 
-test("admin can toggle, and delete a flag; unknown key 404s", async () => {
+test("admin can toggle and delete a flag; audit entries written", async () => {
   const { mem, auditEntries } = installFakes()
   const cookie = `access_token=${adminToken()}`
   mem.set("payments", flag("payments", false, null))
@@ -301,13 +318,6 @@ test("admin can toggle, and delete a flag; unknown key 404s", async () => {
   })
   assert.equal(mem.get("payments")?.enabled, true)
 
-  const missing = await request("/api/admin/feature-flags", {
-    method: "DELETE",
-    cookie,
-    body: undefined,
-  })
-  assert.equal(missing.status, 404)
-
   const deleted = await request(`/api/admin/feature-flags/payments`, { method: "DELETE", cookie })
   assert.equal(deleted.status, 200)
   assert.equal(mem.has("payments"), false)
@@ -315,6 +325,42 @@ test("admin can toggle, and delete a flag; unknown key 404s", async () => {
 
   const publicList = await request("/api/feature-flags")
   assert.deepEqual(publicList.body, { data: [] })
+})
+
+test("admin delete of unknown key returns 404", async () => {
+  const { mem } = installFakes()
+  const cookie = `access_token=${adminToken()}`
+  mem.set("keep", flag("keep", false, null))
+
+  const missing = await request("/api/admin/feature-flags/does-not-exist", {
+    method: "DELETE",
+    cookie,
+  })
+  assert.equal(missing.status, 404)
+  assert.equal(missing.body.error, "Feature flag not found")
+  assert.equal(mem.has("keep"), true, "other flags untouched")
+})
+
+test("flag write and delete succeed even when audit logging fails", async () => {
+  const { mem } = installFakes()
+  const cookie = `access_token=${adminToken()}`
+  Object.assign(auditLogStore, {
+    create: async () => {
+      throw new Error("audit database down")
+    },
+  })
+
+  const created = await request("/api/admin/feature-flags", {
+    method: "POST",
+    cookie,
+    body: { key: "payments", enabled: true },
+  })
+  assert.equal(created.status, 200, "flag create must not fail when audit logging fails")
+  assert.equal(mem.get("payments")?.enabled, true)
+
+  const deleted = await request("/api/admin/feature-flags/payments", { method: "DELETE", cookie })
+  assert.equal(deleted.status, 200, "flag delete must not fail when audit logging fails")
+  assert.equal(mem.has("payments"), false)
 })
 
 // ------------------------------------------------------- requireFeature tests

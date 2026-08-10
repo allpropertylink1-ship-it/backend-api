@@ -76,14 +76,20 @@ export function flagVisibleToUser(
 ): boolean {
   if (!flag) return false
   if (!flag.enabled) return false
-  const allowList = flag.allowList ?? []
-  if (allowList.length === 0) return true
+  // null / [] = everyone when enabled; anything else that is not an array is
+  // corrupt data we cannot verify membership in — fail closed, never open.
+  if (flag.allowList == null) return true
+  if (!Array.isArray(flag.allowList)) return false
+  if (flag.allowList.length === 0) return true
   if (!email) return false
-  return allowList.includes(email.toLowerCase())
+  return flag.allowList.includes(email.toLowerCase())
 }
 
 export function isBetaFlag(flag: FeatureFlagRecord | null | undefined): boolean {
-  return Boolean(flag?.enabled && (flag.allowList?.length ?? 0) > 0)
+  if (!flag?.enabled) return false
+  if (flag.allowList == null) return false
+  if (!Array.isArray(flag.allowList)) return true
+  return flag.allowList.length > 0
 }
 
 export function toPublicFlag(flag: FeatureFlagRecord): { key: string; enabled: boolean; beta: boolean } {
