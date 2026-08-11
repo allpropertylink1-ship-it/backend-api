@@ -58,7 +58,7 @@ router.get("/", async (req: Request, res: Response) => {
         { description: { contains: search, mode: "insensitive" } },
       ]
     }
-    if (city) where.city = city
+    if (city) where.city = { equals: city, mode: "insensitive" }
     const userType = searchParams.get("type") || ""
     if (userType === "FUNDI" || userType === "SERVICE_PROVIDER") {
       where.user = { userTypes: { has: userType } }

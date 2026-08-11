@@ -22,7 +22,7 @@ router.get("/", requireAdmin, requirePermission("properties", "read"), async (re
     if (status) where.moderationStatus = status
     if (type) where.propertyType = type
     if (listingPurpose) where.listingPurpose = listingPurpose
-    if (city) where.city = city
+    if (city) where.city = { equals: city, mode: "insensitive" }
 
     const [properties, total, cities] = await Promise.all([
       prisma.property.findMany({

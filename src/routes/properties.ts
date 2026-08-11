@@ -53,7 +53,7 @@ router.get("/", async (req: Request, res: Response) => {
     }
     if (type) where.propertyType = type
     if (purpose) where.listingPurpose = purpose
-    if (city) where.city = city
+    if (city) where.city = { equals: city, mode: "insensitive" }
     if (agentId) where.agentId = agentId
     if (bedrooms) where.bedrooms = { gte: parseInt(bedrooms) }
     if (minPrice || maxPrice) {

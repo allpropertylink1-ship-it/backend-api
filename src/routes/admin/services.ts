@@ -43,7 +43,7 @@ router.get("/", requireAdmin, requirePermission("services", "read"), async (req:
     const queryStatus = moderationStatus || status
     if (queryStatus) where.moderationStatus = queryStatus
     if (category) where.categoryId = category
-    if (city) where.city = city
+    if (city) where.city = { equals: city, mode: "insensitive" }
     if (userType) where.user = { userTypes: { has: userType } }
     if (search) {
       where.OR = [
