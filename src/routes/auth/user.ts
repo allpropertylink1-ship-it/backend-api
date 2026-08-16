@@ -106,6 +106,12 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
 
     if (!user && metadata) {
       const userType = metadata.userType as string | null
+      const referredCode = metadata.referredByAgentCode as string | undefined
+      let referredAgentId: string | null = null
+      if (referredCode) {
+        const referredAgent = await prisma.aplAgent.findUnique({ where: { agentCode: referredCode } })
+        if (referredAgent) referredAgentId = referredAgent.id
+      }
       const data: Record<string, unknown> = {
         ...(metadata.email ? { email: metadata.email as string } : {}),
         ...(metadata.phone ? { phone: metadata.phone as string } : {}),
@@ -113,7 +119,7 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
         firstName: metadata.firstName as string,
         lastName: metadata.lastName as string,
         ...(userType ? { userTypes: [userType], primaryUserType: userType } : {}),
-        ...(metadata.referredByAgentCode ? { referredByAgentCode: metadata.referredByAgentCode as string } : {}),
+        ...(referredAgentId ? { referredByAgentCode: referredCode as string, aplAgentId: referredAgentId } : {}),
         accountStatus: "ACTIVE",
         ...(type === "EMAIL_VERIFICATION" ? { emailVerified: new Date() } : { phoneVerified: true }),
       }

@@ -96,6 +96,19 @@ router.patch("/:id", requireAdmin, requirePermission("users", "write"), async (r
     if (req.body.kycStatus && ["NONE", "PENDING", "VERIFIED", "REJECTED"].includes(req.body.kycStatus)) {
       data.kycStatus = req.body.kycStatus
     }
+    if (req.body.aplAgentId !== undefined) {
+      if (req.body.aplAgentId === null || req.body.aplAgentId === "") {
+        data.aplAgentId = null
+      } else {
+        const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.body.aplAgentId) } })
+        if (!agent) {
+          res.status(400).json({ error: "Unknown APL representative" })
+          return
+        }
+        data.aplAgentId = agent.id
+        data.referredByAgentCode = agent.agentCode
+      }
+    }
     await prisma.user.update({ where: { id: String(req.params.id) }, data })
     res.json({ success: true })
   } catch (error) {

@@ -10,7 +10,7 @@
     "migrate": "tsx prisma/migrate.ts",
     "pilot:review": "tsx scripts/pilot-review.ts",
     "dev": "tsx watch src/index.ts",
-    "build": "prisma generate && tsc",
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && prisma generate && tsc",
     "start": "bash start.sh",
     "postinstall": "prisma generate",
     "import:snapshot": "tsx scripts/import-v2-snapshot.ts",

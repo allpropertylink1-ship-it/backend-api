@@ -152,6 +152,37 @@ router.get("/referrals/:id", authenticate, resolveAplAgentId, async (req: Reques
   res.json({ referral })
 })
 
+router.get("/referrals/:id/properties/:propertyId", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
+  const referralId = String(req.params.id)
+  const propertyId = String(req.params.propertyId)
+
+  const referral = await prisma.user.findFirst({
+    where: { id: referralId, aplAgentId: agentId },
+    select: { id: true },
+  })
+  if (!referral) {
+    res.status(404).json({ error: "Referral not found" })
+    return
+  }
+
+  const property = await prisma.property.findFirst({
+    where: { id: propertyId, agentId: referral.id, deletedAt: null },
+    select: {
+      id: true, title: true, slug: true, description: true, price: true, currency: true,
+      propertyType: true, listingPurpose: true, subType: true, address: true, city: true,
+      region: true, bedrooms: true, bathrooms: true, area: true, features: true, images: true,
+      latitude: true, longitude: true, moderationStatus: true,
+    },
+  })
+  if (!property) {
+    res.status(404).json({ error: "Property not found" })
+    return
+  }
+
+  res.json({ property })
+})
+
 router.post("/disputes", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
   const agentId = req.user!.aplAgentId!
   const { claimId, title, description, amount } = req.body

@@ -1,6 +1,8 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../lib/prisma"
+import { Prisma } from "@prisma/client"
 import { authenticate } from "../middleware/auth"
+import { rateLimitMiddleware } from "../middleware/rate-limit"
 
 const router = Router()
 
@@ -24,6 +26,16 @@ const PROPERTY_EDITABLE = [
   "subType", "address", "city", "region", "bedrooms", "bathrooms", "area",
   "features", "images", "latitude", "longitude",
 ] as const
+
+const EDITABLE_SNAPSHOT = [...PROPERTY_EDITABLE, "slug"] as const
+
+function editableSnapshot(property: Record<string, unknown>): Record<string, unknown> {
+  const snap: Record<string, unknown> = {}
+  for (const key of EDITABLE_SNAPSHOT) {
+    if (property[key] !== undefined) snap[key] = property[key]
+  }
+  return snap
+}
 
 router.get("/", async (req: Request, res: Response) => {
   try {
@@ -141,17 +153,24 @@ router.post("/", authenticate, async (req: Request, res: Response) => {
   }
 })
 
-router.patch("/:id", authenticate, async (req: Request, res: Response) => {
+router.patch("/:id", authenticate, rateLimitMiddleware({ max: 40, windowMs: 60 * 60 * 1000, name: "property-edit" }), async (req: Request, res: Response) => {
   try {
     const propertyId = String(req.params.id)
     const userId = req.user!.userId
 
-    const existing = await prisma.property.findUnique({ where: { id: propertyId } })
+    const existing = await prisma.property.findUnique({
+      where: { id: propertyId },
+      include: { agent: { select: { id: true, aplAgentId: true } } },
+    })
     if (!existing || existing.deletedAt) {
       res.status(404).json({ error: "Property not found" })
       return
     }
-    if (existing.agentId !== userId && req.user!.role !== "ADMIN") {
+
+    const isAdmin = req.user!.role === "ADMIN"
+    const isOwner = existing.agentId === userId
+    const isRep = !isOwner && !isAdmin && req.user!.aplAgentId != null && existing.agent?.aplAgentId === req.user!.aplAgentId
+    if (!isOwner && !isAdmin && !isRep) {
       res.status(403).json({ error: "Not authorized to edit this property" })
       return
     }
@@ -166,14 +185,47 @@ router.patch("/:id", authenticate, async (req: Request, res: Response) => {
     if (data.area !== undefined) data.area = parseInt(data.area as string)
     if (data.latitude !== undefined) data.latitude = parseFloat(data.latitude as string)
     if (data.longitude !== undefined) data.longitude = parseFloat(data.longitude as string)
-    if (data.title !== undefined) {
+    // Representative edits are SEO-driven: never change the slug (old URLs must keep resolving).
+    if (data.title !== undefined && !isRep) {
       const title = data.title as string
       if (title !== existing.title) data.slug = await uniqueSlug(title)
     }
-    if (req.user!.role !== "ADMIN") data.moderationStatus = "PENDING_REVIEW"
+    if (!isAdmin) data.moderationStatus = "PENDING_REVIEW"
 
+    const oldSnapshot = editableSnapshot(existing as unknown as Record<string, unknown>)
+    let updated: { [key: string]: unknown } | null = null
     if (Object.keys(data).length > 0) {
-      await prisma.property.update({ where: { id: propertyId }, data })
+      updated = await prisma.property.update({ where: { id: propertyId }, data })
+    }
+
+    if (isRep) {
+      try {
+        const newSnapshot = updated ? editableSnapshot(updated as unknown as Record<string, unknown>) : oldSnapshot
+        await prisma.auditLog.create({
+          data: {
+            action: "PROPERTY_REP_EDIT",
+            entityType: "PROPERTY",
+            entityId: propertyId,
+            oldData: oldSnapshot as unknown as Prisma.InputJsonValue,
+            newData: newSnapshot as unknown as Prisma.InputJsonValue,
+            ipAddress: req.ip || null,
+            userId: req.user!.userId,
+          },
+        })
+        if (existing.agentId) {
+          await prisma.notification.create({
+            data: {
+              userId: existing.agentId,
+              type: "SYSTEM",
+              title: "Listing updated by your representative",
+              message: `Your All Property Link representative updated "${existing.title}".`,
+              link: `/properties/${(existing.city || "unknown").toLowerCase()}/${existing.slug}`,
+            },
+          })
+        }
+      } catch (error) {
+        console.error("[PROPERTIES]", "Rep edit audit/notification error:", error instanceof Error ? error.message : error)
+      }
     }
 
     res.json({ success: true })

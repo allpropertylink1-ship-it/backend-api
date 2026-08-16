@@ -40,6 +40,7 @@ import adminMigrateImagesRoutes from "./routes/admin/migrate-images"
 import adminSyncOldSiteRoutes from "./routes/admin/sync-old-site"
 import featureFlagsRoutes from "./routes/feature-flags"
 import adminFeatureFlagsRoutes from "./routes/admin/feature-flags"
+import adminFixtureRoutes from "./routes/admin/fixture"
 
 const app = express()
 app.set("trust proxy", 1)
@@ -90,7 +91,10 @@ app.use("/api/admin/audit", adminAuditRoutes)
 app.use("/api/admin/settings", adminSettingsRoutes)
 
 app.use("/api/agent", aplAgentDashboardRoutes)
+// Legacy alias used by the main site agent dashboard pages (referrals, disputes, profile).
+app.use("/api/referral-partner", aplAgentDashboardRoutes)
 app.use("/api/admin/claims", adminClaimsRoutes)
+app.use("/api/admin/disputes", adminDisputesRoutes)
 app.use("/api/admin/exports", adminExportRoutes)
 app.use("/api/claims", aplAgentClaimsRoutes)
 app.use("/api/services", servicesRoutes)
@@ -105,6 +109,7 @@ app.use("/api/admin/migrate-images", adminMigrateImagesRoutes)
 app.use("/api/admin/sync-old-site", adminSyncOldSiteRoutes)
 app.use("/api/feature-flags", featureFlagsRoutes)
 app.use("/api/admin/feature-flags", adminFeatureFlagsRoutes)
+app.use("/api/admin/fixture", adminFixtureRoutes)
 
 app.use(errorHandler)
 
