@@ -63,8 +63,10 @@ export function cacheGetResponse(options: { ttl?: number; keyPrefix?: string } =
 
     const memCached = memGet(key)
     if (memCached) {
+      console.log("[CACHE] HIT " + key)
       try { return res.json(JSON.parse(memCached)) } catch { /* ignore */ }
     }
+    console.log("[CACHE] MISS " + key)
 
     const originalJson = res.json.bind(res)
     res.json = function (this: any, body: any) {

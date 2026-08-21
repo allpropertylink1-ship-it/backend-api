@@ -1,7 +1,8 @@
 import { Router, Request, Response } from "express"
 import multer from "multer"
 import crypto from "crypto"
-import sharp from "sharp"
+let sharp: any = null
+try { sharp = require("sharp") } catch {}
 import * as fs from "fs"
 import * as path from "path"
 import { authenticate } from "../middleware/auth"
@@ -42,6 +43,8 @@ async function saveLocalFile(buffer: Buffer, originalName: string, folderHint?: 
   let outputBuffer = buffer
   let ext = path.extname(originalName).toLowerCase()
   try {
+    if (!sharp) throw new Error("sharp not available")
+    if (!sharp) throw new Error("sharp not available")
     const metadata = await sharp(buffer).metadata()
     if ((metadata.width && metadata.width > 1200) || buffer.length > 100 * 1024) {
       const pipeline = sharp(buffer).resize({ width: 1200, withoutEnlargement: true })

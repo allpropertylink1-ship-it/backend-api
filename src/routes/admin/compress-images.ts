@@ -1,7 +1,8 @@
 import { Router, Request, Response } from "express"
 import * as fs from "fs"
 import * as path from "path"
-import sharp from "sharp"
+let sharp: any = null
+try { sharp = require("sharp") } catch {}
 import { requireAdmin } from "../../middleware/admin"
 
 const router = Router()
@@ -22,6 +23,7 @@ async function compressFile(filePath: string): Promise<{ original: number; compr
     if (stat.size < 80 * 1024) return null // Skip small files (<80KB)
 
     const buffer = await fs.promises.readFile(filePath)
+    if (!sharp) throw new Error("sharp not available")
     const metadata = await sharp(buffer).metadata()
     if (!metadata.width || !metadata.height) return null
 
