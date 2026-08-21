@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express"
 import multer from "multer"
 import crypto from "crypto"
+import sharp from "sharp"
 import * as fs from "fs"
 import * as path from "path"
 import { authenticate } from "../middleware/auth"
@@ -36,10 +37,35 @@ async function saveLocalFile(buffer: Buffer, originalName: string, folderHint?: 
   const type = resolveUploadType(folderHint)
   const dir = path.join(getUploadsDir(), type)
   await fs.promises.mkdir(dir, { recursive: true })
-  const filename = `${crypto.randomUUID()}-${sanitizeFilename(originalName)}`
+
+  // Compress with sharp (resize to max 1200w, quality 80)
+  let outputBuffer = buffer
+  let ext = path.extname(originalName).toLowerCase()
+  try {
+    const metadata = await sharp(buffer).metadata()
+    if ((metadata.width && metadata.width > 1200) || buffer.length > 100 * 1024) {
+      const pipeline = sharp(buffer).resize({ width: 1200, withoutEnlargement: true })
+      if (ext === ".png" && metadata.hasAlpha) {
+        outputBuffer = await pipeline.webp({ quality: 80 }).toBuffer()
+        ext = ".webp"
+      } else if (ext === ".png") {
+        outputBuffer = await pipeline.jpeg({ quality: 80, mozjpeg: true }).toBuffer()
+        ext = ".jpg"
+      } else if (ext === ".webp") {
+        outputBuffer = await pipeline.webp({ quality: 80 }).toBuffer()
+      } else {
+        outputBuffer = await pipeline.jpeg({ quality: 80, mozjpeg: true }).toBuffer()
+        ext = ".jpg"
+      }
+    }
+  } catch {
+    outputBuffer = buffer
+  }
+
+  const baseName = sanitizeFilename(originalName).replace(/\.\w+$/, "")
+  const filename = `${crypto.randomUUID()}-${baseName}${ext}`
   const dest = path.join(dir, filename)
-  await fs.promises.writeFile(dest, buffer)
-  // Return path served by GET /uploads/:type/:filename
+  await fs.promises.writeFile(dest, outputBuffer)
   return `/uploads/${type}/${filename}`
 }
 
@@ -72,7 +98,7 @@ async function tryFetchUrl(url: string): Promise<{ buffer: Buffer; contentType: 
 }
 
 // ---------------------------------------------------------------------------
-// GET /api/upload/proxy?url=...  (legacy — proxies remote images)
+// GET /api/upload/proxy?url=...  (legacy  proxies remote images)
 // ---------------------------------------------------------------------------
 router.get("/proxy", authenticate, async (req: Request, res: Response) => {
   try {
@@ -139,7 +165,7 @@ router.get("/proxy", authenticate, async (req: Request, res: Response) => {
   }
 })
 
-// PDF routes — stored in DB, unchanged
+// PDF routes  stored in DB, unchanged
 router.post("/pdf", authenticate, rateLimitMiddleware({ max: 10, windowMs: 60000, name: "pdf-upload" }), upload.single("file"), async (req: Request, res: Response) => {
   try {
     if (!req.file) { res.status(400).json({ error: "No file provided" }); return }
@@ -182,7 +208,7 @@ router.get("/pdf/:id", authenticate, rateLimitMiddleware({ max: 60, windowMs: 60
 })
 
 // ---------------------------------------------------------------------------
-// Upload config — no longer Cloudinary, return local upload info
+// Upload config  no longer Cloudinary, return local upload info
 // ---------------------------------------------------------------------------
 router.get("/config", async (_req: Request, res: Response) => {
   try {
@@ -194,7 +220,7 @@ router.get("/config", async (_req: Request, res: Response) => {
 })
 
 // ---------------------------------------------------------------------------
-// POST /api/upload/public  — unauthenticated image upload (local FS)
+// POST /api/upload/public   unauthenticated image upload (local FS)
 // ---------------------------------------------------------------------------
 router.post("/public", upload.single("file"), async (req: Request, res: Response) => {
   try {
@@ -213,7 +239,7 @@ router.post("/public", upload.single("file"), async (req: Request, res: Response
 })
 
 // ---------------------------------------------------------------------------
-// POST /api/upload  — authenticated file upload (local FS)
+// POST /api/upload   authenticated file upload (local FS)
 // ---------------------------------------------------------------------------
 router.post("/", authenticate, rateLimitMiddleware({ max: 20, windowMs: 60000, name: "file-upload" }), upload.single("file"), async (req: Request, res: Response) => {
   try {
