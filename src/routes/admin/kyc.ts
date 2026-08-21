@@ -18,7 +18,7 @@ router.get("/", requireAdmin, requirePermission("kyc", "read"), async (req: Requ
     const [documents, total] = await Promise.all([
       prisma.kycDocument.findMany({
         where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
-        select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, bioData: true, rejectionReason: true, adminNotes: true, verifiedAt: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, aplAgentId: true } } },
+        select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, businessPermit: true, bioData: true, rejectionReason: true, adminNotes: true, verifiedAt: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, aplAgentId: true } } },
       }),
       prisma.kycDocument.count({ where: where as any }),
     ])

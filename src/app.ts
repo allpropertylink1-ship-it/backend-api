@@ -9,6 +9,7 @@ import propertiesRoutes from "./routes/properties"
 
 import notificationsRoutes from "./routes/notifications"
 import uploadRoutes from "./routes/upload"
+import uploadsRoutes from "./routes/uploads"
 import { uploadthingHandler } from "./routes/uploadthing"
 import contactRoutes from "./routes/contact"
 import userRoutes from "./routes/user"
@@ -37,6 +38,7 @@ import adminInviteRoutes from "./routes/admin/invite"
 import adminCleanupRoutes from "./routes/admin/cleanup"
 import adminDataMigrateRoutes from "./routes/admin/data-migrate"
 import adminMigrateImagesRoutes from "./routes/admin/migrate-images"
+import adminMigrateToLocalRoutes from "./routes/admin/migrate-to-local"
 import adminSyncOldSiteRoutes from "./routes/admin/sync-old-site"
 import featureFlagsRoutes from "./routes/feature-flags"
 import adminFeatureFlagsRoutes from "./routes/admin/feature-flags"
@@ -78,6 +80,7 @@ app.use("/api/auth", authRoutes)
 app.use("/api/properties", propertiesRoutes)
 
 app.use("/api/notifications", notificationsRoutes)
+app.use("/uploads", uploadsRoutes)
 app.use("/api/upload", uploadRoutes)
 app.use("/api/contact", contactRoutes)
 app.use("/api/user", userRoutes)
@@ -106,6 +109,7 @@ app.use("/api/admin/invite", adminInviteRoutes)
 app.use("/api/admin/cleanup", adminCleanupRoutes)
 app.use("/api/admin/data-migrate", adminDataMigrateRoutes)
 app.use("/api/admin/migrate-images", adminMigrateImagesRoutes)
+app.use("/api/admin/migrate-to-local", adminMigrateToLocalRoutes)
 app.use("/api/admin/sync-old-site", adminSyncOldSiteRoutes)
 app.use("/api/feature-flags", featureFlagsRoutes)
 app.use("/api/admin/feature-flags", adminFeatureFlagsRoutes)
