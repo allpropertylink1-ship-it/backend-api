@@ -1,19 +1,23 @@
 import { Router, Request, Response } from "express"
 import bcrypt from "bcryptjs"
-import { v2 as cloudinary } from "cloudinary"
+import * as fs from "fs"
+import * as path from "path"
 import { prisma } from "../lib/prisma"
 import { authenticate } from "../middleware/auth"
 import { sendEmail } from "../services/email"
-import { config } from "../config"
-import { extractPublicId } from "../lib/cloudinary"
 
-if (config.cloudinary.cloudName) {
-  cloudinary.config({
-    cloud_name: config.cloudinary.cloudName,
-    api_key: config.cloudinary.apiKey,
-    api_secret: config.cloudinary.apiSecret,
-  })
+function deleteLocalFile(url: string | null | undefined): void {
+  if (!url || !url.startsWith("/uploads/")) return
+  try {
+    const uploadsDir = path.resolve(process.cwd(), "uploads")
+    const filePath = path.join(uploadsDir, url.replace("/uploads/", ""))
+    const resolved = path.resolve(filePath)
+    if (!resolved.startsWith(path.resolve(uploadsDir))) return
+    if (fs.existsSync(resolved)) fs.unlinkSync(resolved)
+  } catch {}
 }
+
+
 
 const router = Router()
 
@@ -115,53 +119,20 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
     const userName = `${user.firstName} ${user.lastName}`
     const userEmail = user.email
 
-    // Clean up Cloudinary images (best-effort)
-    const cloudinaryDeletions: Promise<unknown>[] = []
-
-    if (user.avatar) {
-      const pid = extractPublicId(user.avatar)
-      if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-    }
-
-    if (user.passportPhoto) {
-      const pid = extractPublicId(user.passportPhoto)
-      if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-    }
-
-    if (user.businessLogo) {
-      const pid = extractPublicId(user.businessLogo)
-      if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-    }
-
-    if (user.businessProfilePhoto) {
-      const pid = extractPublicId(user.businessProfilePhoto)
-      if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-    }
-
+    // Clean up local files (best-effort)
+    try { deleteLocalFile(user.avatar) } catch {}
+    try { deleteLocalFile(user.passportPhoto) } catch {}
+    try { deleteLocalFile(user.businessLogo) } catch {}
+    try { deleteLocalFile(user.businessProfilePhoto) } catch {}
     for (const doc of user.kycDocuments) {
-      if (doc.frontImage) {
-        const pid = extractPublicId(doc.frontImage)
-        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-      }
-      if (doc.backImage) {
-        const pid = extractPublicId(doc.backImage)
-        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-      }
-      if (doc.businessPermit) {
-        const pid = extractPublicId(doc.businessPermit)
-        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-      }
+      try { deleteLocalFile(doc.frontImage) } catch {}
+      try { deleteLocalFile(doc.backImage) } catch {}
+      try { deleteLocalFile(doc.businessPermit) } catch {}
     }
-
     for (const prop of user.properties) {
       const images: string[] = typeof prop.images === "string" ? JSON.parse(prop.images) : prop.images || []
-      for (const img of images) {
-        const pid = extractPublicId(img)
-        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-      }
+      for (const img of images) { try { deleteLocalFile(img) } catch {} }
     }
-
-    await Promise.allSettled(cloudinaryDeletions)
 
     // Hard-delete child records and anonymize user in a single transaction
     await prisma.$transaction(async (tx) => {
