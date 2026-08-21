@@ -7,7 +7,7 @@ async function main() {
   await prisma.$connect()
   console.log("Connected to PostgreSQL")
 
-  // Rename referral_partners → apl_agents if the old table exists (data migration from rename period)
+  // Rename referral_partners ? apl_agents if the old table exists (data migration from rename period)
   try {
     await prisma.$executeRawUnsafe(`
       DO $$ DECLARE
@@ -29,17 +29,19 @@ async function main() {
         END IF;
       END $$;
     `)
-    console.log("Migrated referral_partners → apl_agents table")
-  } catch { /* silent — already migrated or table doesn't exist */ }
+    console.log("Migrated referral_partners ? apl_agents table")
+  } catch { /* silent � already migrated or table doesn't exist */ }
 
   try {
     if (process.env.REDIS_URL) {
       const redis = getRedis()
-      await redis.ping()
-      console.log("Connected to Redis")
+      if (redis) {
+        await redis.ping()
+        console.log("Connected to Redis")
+      }
     }
   } catch {
-    console.warn("Redis not available — rate limiting and caching will be disabled")
+    console.warn("Redis not available � rate limiting and caching will be disabled")
   }
 
   app.listen(config.port, () => {
