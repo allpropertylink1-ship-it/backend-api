@@ -29,6 +29,7 @@ import adminMigrateRoutes from "./routes/admin/migrate"
 import aplAgentClaimsRoutes from "./routes/agent/claims"
 import servicesRoutes from "./routes/services"
 import reviewsRoutes from "./routes/reviews"
+import profilesRoutes from "./routes/profiles"
 import adminServicesRoutes from "./routes/admin/services"
 import { cacheGetResponse } from "./middleware/cache"
 import { cacheHeaders } from "./middleware/cache-headers"
@@ -40,6 +41,7 @@ import adminDataMigrateRoutes from "./routes/admin/data-migrate"
 import adminMigrateImagesRoutes from "./routes/admin/migrate-images"
 import adminMigrateToLocalRoutes from "./routes/admin/migrate-to-local"
 import adminCompressImagesRoutes from "./routes/admin/compress-images"
+import debugRoutes from "./routes/debug"
 import adminSyncOldSiteRoutes from "./routes/admin/sync-old-site"
 import featureFlagsRoutes from "./routes/feature-flags"
 import adminFeatureFlagsRoutes from "./routes/admin/feature-flags"
@@ -103,6 +105,7 @@ app.use("/api/admin/exports", adminExportRoutes)
 app.use("/api/claims", aplAgentClaimsRoutes)
 app.use("/api/services", servicesRoutes)
 app.use("/api/reviews", reviewsRoutes)
+app.use("/api/profiles", profilesRoutes)
 app.use("/api/admin/services", adminServicesRoutes)
 app.use("/api/admin/admins", adminAdminsRoutes)
 app.use("/api/admin/migrate", adminMigrateRoutes)
@@ -112,6 +115,7 @@ app.use("/api/admin/data-migrate", adminDataMigrateRoutes)
 app.use("/api/admin/migrate-images", adminMigrateImagesRoutes)
 app.use("/api/admin/migrate-to-local", adminMigrateToLocalRoutes)
 app.use("/api/admin/compress-images", adminCompressImagesRoutes)
+app.use("/api/debug", debugRoutes)
 app.use("/api/admin/sync-old-site", adminSyncOldSiteRoutes)
 app.use("/api/feature-flags", featureFlagsRoutes)
 app.use("/api/admin/feature-flags", adminFeatureFlagsRoutes)

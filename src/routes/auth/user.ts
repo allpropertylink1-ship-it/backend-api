@@ -119,6 +119,8 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
         firstName: metadata.firstName as string,
         lastName: metadata.lastName as string,
         ...(userType ? { userTypes: [userType], primaryUserType: userType } : {}),
+        // Customers skip seller onboarding entirely
+        ...(userType === "CUSTOMER" ? { onboardingComplete: true } : {}),
         ...(referredAgentId ? { referredByAgentCode: referredCode as string, aplAgentId: referredAgentId } : {}),
         accountStatus: "ACTIVE",
         ...(type === "EMAIL_VERIFICATION" ? { emailVerified: new Date() } : { phoneVerified: true }),
@@ -355,7 +357,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
       }
     }
 
-    const VALID_USER_TYPES = ["PROPERTY_OWNER", "AGENT", "FUNDI", "SERVICE_PROVIDER"]
+    const VALID_USER_TYPES = ["PROPERTY_OWNER", "AGENT", "FUNDI", "SERVICE_PROVIDER", "CUSTOMER"]
     if (userType && !VALID_USER_TYPES.includes(userType)) {
       res.status(400).json({ error: "Invalid user type" })
       return
@@ -664,8 +666,20 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
       const user = await tx.user.findUnique({ where: { id: payload.userId } })
       if (!user) return null
 
-      const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
-      const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
+      const accessToken = signAccessToken({
+        userId: user.id,
+        email: user.email!,
+        role: user.role,
+        authMethod: payload.authMethod,
+        ...(payload.aplAgentId ? { aplAgentId: payload.aplAgentId } : {}),
+      })
+      const refreshToken = signRefreshToken({
+        userId: user.id,
+        email: user.email!,
+        role: user.role,
+        authMethod: payload.authMethod,
+        ...(payload.aplAgentId ? { aplAgentId: payload.aplAgentId } : {}),
+      })
 
       await tx.refreshToken.create({
         data: {
@@ -732,8 +746,8 @@ router.get("/me", async (req: Request, res: Response) => {
               const hashed = crypto.createHash("sha256").update(refreshTokenValue).digest("hex")
               const stored = await prisma.refreshToken.findUnique({ where: { token: hashed } })
               if (stored && stored.expiresAt > new Date()) {
-                newAccess = signAccessToken({ userId: payload.userId!, email: payload.email, role: payload.role, authMethod: payload.authMethod })
-                newRefresh = signRefreshToken({ userId: payload.userId!, email: payload.email, role: payload.role, authMethod: payload.authMethod })
+                newAccess = signAccessToken({ userId: payload.userId!, email: payload.email, role: payload.role, authMethod: payload.authMethod, ...(payload.aplAgentId ? { aplAgentId: payload.aplAgentId } : {}) })
+                newRefresh = signRefreshToken({ userId: payload.userId!, email: payload.email, role: payload.role, authMethod: payload.authMethod, ...(payload.aplAgentId ? { aplAgentId: payload.aplAgentId } : {}) })
                 await prisma.refreshToken.delete({ where: { id: stored.id } })
                 await prisma.refreshToken.create({
                   data: {

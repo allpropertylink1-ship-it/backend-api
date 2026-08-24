@@ -19,6 +19,7 @@ enum UserType {
   AGENT
   FUNDI
   SERVICE_PROVIDER
+  CUSTOMER
 }
 
 enum AccountStatus {
@@ -416,6 +417,7 @@ model Review {
   rating     Int
   comment    String?
   createdAt  DateTime @default(now())
+  updatedAt  DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

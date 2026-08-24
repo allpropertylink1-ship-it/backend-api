@@ -131,6 +131,7 @@ router.get("/:id", async (req: Request, res: Response) => {
       include: {
         user: {
           select: {
+            id: true,
             firstName: true,
             lastName: true,
             companyName: true,
@@ -163,8 +164,8 @@ router.get("/:id", async (req: Request, res: Response) => {
 
     const ratingAgg = await prisma.review.aggregate({
       where: {
-        targetType: "SERVICE_LISTING",
-        targetId: service.id,
+        targetType: "USER",
+        targetId: service.user.id,
       },
       _avg: { rating: true },
       _count: { rating: true },
