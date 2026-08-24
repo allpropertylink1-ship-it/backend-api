@@ -71,6 +71,7 @@ router.patch("/:id", requireAdmin, requirePermission("properties", "write"), asy
     if (req.body.rejectionReason) data.rejectionReason = req.body.rejectionReason
     if (typeof req.body.isPublished === "boolean") data.isPublished = req.body.isPublished
     if (typeof req.body.isFeatured === "boolean") { data.isFeatured = req.body.isFeatured; data.featuredUntil = req.body.isFeatured ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) : null }
+    if (Array.isArray(req.body.images)) data.images = req.body.images
 
     await prisma.property.update({ where: { id: String(req.params.id) }, data })
     await invalidateCache("properties:*")

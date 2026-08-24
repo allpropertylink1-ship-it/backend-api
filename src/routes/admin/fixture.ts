@@ -120,6 +120,59 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
     res.json({ affectedDocs: affected.length, totalUrls: urls.length, probes, samples: affected.slice(0, 20).map((d) => ({ id: d.id, front: d.frontImage, back: d.backImage, permit: d.businessPermit })) })
     return
   }
+  // One-shot: replace every dead Cloudinary reference with the local no-photo placeholder.
+  if (action === "sweep-cloudinary") {
+    const PLACEHOLDER = "/uploads/misc/no-photo.jpg"
+    const isDead = (v: string | null) => !!v && (v.includes("res.cloudinary.com") || v.includes("via.placeholder.com"))
+    const counts = { kyc: 0, userAvatar: 0, properties: 0, services: 0 }
+
+    const docs = await prisma.kycDocument.findMany({ select: { id: true, frontImage: true, backImage: true, businessPermit: true } })
+    for (const d of docs) {
+      const updates: Record<string, string> = {}
+      for (const [field, val] of [["frontImage", d.frontImage], ["backImage", d.backImage], ["businessPermit", d.businessPermit]] as const) {
+        if (isDead(val)) updates[field] = PLACEHOLDER
+      }
+      if (Object.keys(updates).length > 0) {
+        await prisma.kycDocument.update({ where: { id: d.id }, data: updates })
+        counts.kyc++
+      }
+    }
+
+    const users = await prisma.user.findMany({ select: { id: true, avatar: true } })
+    for (const u of users) {
+      if (isDead(u.avatar)) {
+        await prisma.user.update({ where: { id: u.id }, data: { avatar: PLACEHOLDER } })
+        counts.userAvatar++
+      }
+    }
+
+    const props = await prisma.property.findMany({ select: { id: true, images: true } })
+    for (const prop of props) {
+      const imgs = Array.isArray(prop.images) ? (prop.images as string[]) : []
+      if (imgs.some(isDead)) {
+        await prisma.property.update({
+          where: { id: prop.id },
+          data: { images: imgs.map((u) => (isDead(u) ? PLACEHOLDER : u)) },
+        })
+        counts.properties++
+      }
+    }
+
+    const svcs = await prisma.serviceListing.findMany({ select: { id: true, images: true } })
+    for (const s of svcs) {
+      const imgs = Array.isArray(s.images) ? (s.images as string[]) : []
+      if (imgs.some(isDead)) {
+        await prisma.serviceListing.update({
+          where: { id: s.id },
+          data: { images: imgs.map((u) => (isDead(u) ? PLACEHOLDER : u)) },
+        })
+        counts.services++
+      }
+    }
+
+    res.json({ ok: true, placeholder: PLACEHOLDER, counts })
+    return
+  }
   res.status(400).json({ error: "Unknown action" })
 })
 
