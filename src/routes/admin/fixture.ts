@@ -25,11 +25,15 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
   if (action === "otp") {
     const identifier = req.body.identifier as string
     const code = req.body.code as string
-    const agentCode = req.body.agentCode as string
-    const agent = await prisma.aplAgent.findUnique({ where: { agentCode } })
-    if (!agent) {
-      res.status(400).json({ error: "Unknown agentCode" })
-      return
+    const agentCode = req.body.agentCode as string | undefined
+    let referredByAgentCode: string | null = null
+    if (agentCode) {
+      const agent = await prisma.aplAgent.findUnique({ where: { agentCode } })
+      if (!agent) {
+        res.status(400).json({ error: "Unknown agentCode" })
+        return
+      }
+      referredByAgentCode = agent.agentCode
     }
     const hashed = crypto.createHash("sha256").update(code).digest("hex")
     await prisma.otpToken.create({
@@ -40,11 +44,11 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
         expiresAt: new Date(Date.now() + 10 * 60 * 1000),
         metadata: {
           email: identifier,
-          passwordHash: await bcrypt.hash("UserTest@321", 12),
-          firstName: "Review",
-          lastName: "Test",
-          referredByAgentCode: agent.agentCode,
-          userType: "PROPERTY_OWNER",
+          passwordHash: await bcrypt.hash((req.body.password as string) || "UserTest@321", 12),
+          firstName: (req.body.firstName as string) || "Review",
+          lastName: (req.body.lastName as string) || "Test",
+          ...(referredByAgentCode ? { referredByAgentCode } : {}),
+          userType: (req.body.userType as string) || "PROPERTY_OWNER",
         } as never,
       },
     })
