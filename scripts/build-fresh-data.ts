@@ -24,16 +24,16 @@ const readJson = <T>(f: string): T => JSON.parse(fs.readFileSync(path.join(DATA,
 // Canonical APL representatives (user-confirmed 2026-08-03)
 // ---------------------------------------------------------------------------
 const REPS = [
-  { fullName: "Sophia Kawira",     phone: "+254720611032", email: "muriukisophia@gmail.com",   agentCode: "APL-REP-001" },
-  { fullName: "Loise Kimaru",      phone: "+254743522155", email: "loisekimaru57@gmail.com",    agentCode: "APL-REP-002" },
-  { fullName: "Florentina Nyakara",phone: "+254715469172", email: "florentinanyakara@gmail.com",agentCode: "APL-REP-003" },
-  { fullName: "Winfred Nzomo",     phone: "+254719374164", email: "winnynzomo20@gmail.com",     agentCode: "APL-REP-004" },
-  { fullName: "Gitonga Wathanga",  phone: "+254736682428", email: "wamuchau@gmail.com",         agentCode: "APL-REP-005" },
-  { fullName: "Lucy Wamaitha",     phone: "+254712713887", email: "mubealucy@gmail.com",        agentCode: "APL-REP-006" },
-  { fullName: "Margaret Njoki",    phone: "+254798813982", email: "margaret.njoki@apl.co.ke",   agentCode: "APL-REP-007", emailPlaceholder: true },
-  { fullName: "Tabitha Mwalukumbi",phone: "+254722214388", email: "tabitha.mwalukumbi@apl.co.ke",agentCode: "APL-REP-008", emailPlaceholder: true },
-  { fullName: "Faith Ng'endo",     phone: "+254114266003", email: "faithngendo00@gmail.com",    agentCode: "APL-REP-009" },
-  { fullName: "Leah Wangui",       phone: "+254703315660", email: "leahwangui60@gmail.com",     agentCode: "APL-REP-010" },
+  { fullName: "Sophia Kawira",     phone: "+254720611032", email: "muriukisophia@gmail.com",   agentCode: "APL-SOP-008-08/26" },
+  { fullName: "Loise Kimaru",      phone: "+254743522155", email: "loisekimaru57@gmail.com",    agentCode: "APL-LOI-005-08/26" },
+  { fullName: "Florentina Nyakara",phone: "+254715469172", email: "florentinanyakara@gmail.com",agentCode: "APL-FLO-003-08/26" },
+  { fullName: "Winfred Nzomo",     phone: "+254719374164", email: "winnynzomo20@gmail.com",     agentCode: "APL-WIN-010-08/26" },
+  { fullName: "Gitonga Wathanga",  phone: "+254736682428", email: "wamuchau@gmail.com",         agentCode: "APL-GIT-001-08/26" },
+  { fullName: "Lucy Wamaitha",     phone: "+254712713887", email: "mubealucy@gmail.com",        agentCode: "APL-LUC-006-08/26" },
+  { fullName: "Margaret Njoki",    phone: "+254798813982", email: "margaret.njoki@apl.co.ke",   agentCode: "APL-MAR-007-08/26", emailPlaceholder: true },
+  { fullName: "Tabitha Mwalukumbi",phone: "+254722214388", email: "tabitha.mwalukumbi@apl.co.ke",agentCode: "APL-TAB-009-08/26", emailPlaceholder: true },
+  { fullName: "Faith Ng'endo",     phone: "+254114266003", email: "faithngendo00@gmail.com",    agentCode: "APL-FAI-002-08/26" },
+  { fullName: "Leah Wangui",       phone: "+254703315660", email: "leahwangui60@gmail.com",     agentCode: "APL-LEA-004-08/26" },
 ] as const
 
 const REP_BY_PHONE = new Map(REPS.map((r) => [canonPhone(r.phone), r.fullName]))

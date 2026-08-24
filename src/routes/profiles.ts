@@ -14,7 +14,6 @@ const PROFILE_SELECT = {
   category: true,
   specialties: true,
   city: true,
-  region: true,
   primaryUserType: true,
   createdAt: true,
 } as const

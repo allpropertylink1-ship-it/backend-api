@@ -6,6 +6,19 @@ export async function resolveAplAgentId(req: any, res: Response, next: NextFunct
     if (!req.user?.aplAgentId) {
       return res.status(400).json({ error: "Not linked to an APL representative" })
     }
+    const agent = await prisma.aplAgent.findUnique({
+      where: { id: req.user.aplAgentId },
+      select: { status: true },
+    })
+    if (!agent) {
+      return res.status(403).json({ error: "APL representative account not found" })
+    }
+    if (agent.status !== "ACTIVE") {
+      return res.status(403).json({ error: "APL representative account is not active" })
+    }
     next()
-  } catch { res.status(500).json({ error: "Internal error" }) }
+  } catch (error) {
+    console.error("[AGENT-MIDDLEWARE]", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal error" })
+  }
 }

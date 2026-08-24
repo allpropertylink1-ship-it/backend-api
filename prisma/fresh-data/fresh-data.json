@@ -1,67 +1,67 @@
 {
-  "generatedAt": "2026-08-03T16:09:39.681Z",
+  "generatedAt": "2026-08-18T08:05:05.389Z",
   "reps": [
     {
       "fullName": "Sophia Kawira",
       "phone": "+254720611032",
       "email": "muriukisophia@gmail.com",
-      "agentCode": "APL-REP-001"
+      "agentCode": "APL-SOP-008-08/26"
     },
     {
       "fullName": "Loise Kimaru",
       "phone": "+254743522155",
       "email": "loisekimaru57@gmail.com",
-      "agentCode": "APL-REP-002"
+      "agentCode": "APL-LOI-005-08/26"
     },
     {
       "fullName": "Florentina Nyakara",
       "phone": "+254715469172",
       "email": "florentinanyakara@gmail.com",
-      "agentCode": "APL-REP-003"
+      "agentCode": "APL-FLO-003-08/26"
     },
     {
       "fullName": "Winfred Nzomo",
       "phone": "+254719374164",
       "email": "winnynzomo20@gmail.com",
-      "agentCode": "APL-REP-004"
+      "agentCode": "APL-WIN-010-08/26"
     },
     {
       "fullName": "Gitonga Wathanga",
       "phone": "+254736682428",
       "email": "wamuchau@gmail.com",
-      "agentCode": "APL-REP-005"
+      "agentCode": "APL-GIT-001-08/26"
     },
     {
       "fullName": "Lucy Wamaitha",
       "phone": "+254712713887",
       "email": "mubealucy@gmail.com",
-      "agentCode": "APL-REP-006"
+      "agentCode": "APL-LUC-006-08/26"
     },
     {
       "fullName": "Margaret Njoki",
       "phone": "+254798813982",
       "email": "margaret.njoki@apl.co.ke",
-      "agentCode": "APL-REP-007",
+      "agentCode": "APL-MAR-007-08/26",
       "emailPlaceholder": true
     },
     {
       "fullName": "Tabitha Mwalukumbi",
       "phone": "+254722214388",
       "email": "tabitha.mwalukumbi@apl.co.ke",
-      "agentCode": "APL-REP-008",
+      "agentCode": "APL-TAB-009-08/26",
       "emailPlaceholder": true
     },
     {
       "fullName": "Faith Ng'endo",
       "phone": "+254114266003",
       "email": "faithngendo00@gmail.com",
-      "agentCode": "APL-REP-009"
+      "agentCode": "APL-FAI-002-08/26"
     },
     {
       "fullName": "Leah Wangui",
       "phone": "+254703315660",
       "email": "leahwangui60@gmail.com",
-      "agentCode": "APL-REP-010"
+      "agentCode": "APL-LEA-004-08/26"
     }
   ],
   "users": [
@@ -91,7 +91,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 4,
@@ -119,7 +119,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 23,
@@ -160,7 +160,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 25,
@@ -205,7 +205,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 33,
@@ -233,7 +233,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 58,
@@ -276,7 +276,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 59,
@@ -321,7 +321,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 60,
@@ -362,7 +362,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 62,
@@ -405,7 +405,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 63,
@@ -448,7 +448,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 68,
@@ -476,7 +476,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 130,
@@ -523,7 +523,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 150,
@@ -566,7 +566,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 155,
@@ -609,7 +609,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 156,
@@ -652,7 +652,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 157,
@@ -695,7 +695,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 158,
@@ -723,7 +723,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 159,
@@ -764,7 +764,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 166,
@@ -807,7 +807,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 173,
@@ -850,7 +850,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 174,
@@ -895,7 +895,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 180,
@@ -936,7 +936,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 182,
@@ -979,7 +979,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 183,
@@ -1022,7 +1022,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 184,
@@ -1065,7 +1065,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 195,
@@ -1108,7 +1108,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 197,
@@ -1149,7 +1149,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 200,
@@ -1192,7 +1192,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 201,
@@ -1235,7 +1235,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 229,
@@ -1276,7 +1276,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "phone 736682428",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 235,
@@ -1317,7 +1317,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 236,
@@ -1358,7 +1358,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 237,
@@ -1399,7 +1399,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "name \"Gitonga\"",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 239,
@@ -1440,7 +1440,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "phone 736682428",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 251,
@@ -1481,7 +1481,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "name \"Gitonga\"",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 254,
@@ -1524,7 +1524,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 256,
@@ -1567,7 +1567,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "name \"Gitonga\"",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 257,
@@ -1610,7 +1610,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 258,
@@ -1655,7 +1655,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 259,
@@ -1696,7 +1696,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 260,
@@ -1739,7 +1739,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 261,
@@ -1782,7 +1782,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 265,
@@ -1825,7 +1825,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 266,
@@ -1868,7 +1868,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 267,
@@ -1911,7 +1911,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 268,
@@ -1954,7 +1954,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 269,
@@ -1997,7 +1997,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 270,
@@ -2038,7 +2038,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 271,
@@ -2079,7 +2079,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 272,
@@ -2123,7 +2123,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 274,
@@ -2164,7 +2164,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 275,
@@ -2205,7 +2205,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 276,
@@ -2249,7 +2249,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 277,
@@ -2292,7 +2292,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 278,
@@ -2337,7 +2337,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 279,
@@ -2378,7 +2378,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 280,
@@ -2421,7 +2421,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 281,
@@ -2464,7 +2464,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 282,
@@ -2505,7 +2505,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 283,
@@ -2542,7 +2542,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 284,
@@ -2586,7 +2586,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 285,
@@ -2631,7 +2631,7 @@
       "repName": "Lucy Wamaitha",
       "repVia": "phone 712713887",
       "repEmail": "mubealucy@gmail.com",
-      "repAgentCode": "APL-REP-006"
+      "repAgentCode": "APL-LUC-006-08/26"
     },
     {
       "oldId": 286,
@@ -2674,7 +2674,7 @@
       "repName": "Margaret Njoki",
       "repVia": "phone 798813982",
       "repEmail": "margaret.njoki@apl.co.ke",
-      "repAgentCode": "APL-REP-007"
+      "repAgentCode": "APL-MAR-007-08/26"
     },
     {
       "oldId": 287,
@@ -2715,7 +2715,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 288,
@@ -2761,7 +2761,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 289,
@@ -2805,7 +2805,7 @@
       "repName": "Lucy Wamaitha",
       "repVia": "phone 712713887",
       "repEmail": "mubealucy@gmail.com",
-      "repAgentCode": "APL-REP-006"
+      "repAgentCode": "APL-LUC-006-08/26"
     },
     {
       "oldId": 290,
@@ -2850,7 +2850,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 291,
@@ -2891,7 +2891,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 292,
@@ -2934,7 +2934,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 293,
@@ -2977,7 +2977,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 294,
@@ -3018,7 +3018,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 295,
@@ -3061,7 +3061,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 296,
@@ -3102,7 +3102,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 297,
@@ -3143,7 +3143,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 298,
@@ -3186,7 +3186,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 299,
@@ -3223,7 +3223,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 300,
@@ -3264,7 +3264,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 302,
@@ -3307,7 +3307,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 303,
@@ -3352,7 +3352,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 304,
@@ -3396,7 +3396,7 @@
       "repName": "Margaret Njoki",
       "repVia": "phone 798813982",
       "repEmail": "margaret.njoki@apl.co.ke",
-      "repAgentCode": "APL-REP-007"
+      "repAgentCode": "APL-MAR-007-08/26"
     },
     {
       "oldId": 305,
@@ -3439,7 +3439,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 306,
@@ -3480,7 +3480,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 307,
@@ -3523,7 +3523,7 @@
       "repName": "Margaret Njoki",
       "repVia": "phone 798813982",
       "repEmail": "margaret.njoki@apl.co.ke",
-      "repAgentCode": "APL-REP-007"
+      "repAgentCode": "APL-MAR-007-08/26"
     },
     {
       "oldId": 308,
@@ -3566,7 +3566,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "name \"Gitonga\"",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 309,
@@ -3609,7 +3609,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 311,
@@ -3652,7 +3652,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 312,
@@ -3695,7 +3695,7 @@
       "repName": "Lucy Wamaitha",
       "repVia": "phone 712713887",
       "repEmail": "mubealucy@gmail.com",
-      "repAgentCode": "APL-REP-006"
+      "repAgentCode": "APL-LUC-006-08/26"
     },
     {
       "oldId": 313,
@@ -3738,7 +3738,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 314,
@@ -3779,7 +3779,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 315,
@@ -3822,7 +3822,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 316,
@@ -3865,7 +3865,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 317,
@@ -3906,7 +3906,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 318,
@@ -3947,7 +3947,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 320,
@@ -3990,7 +3990,7 @@
       "repName": "Winfred Nzomo",
       "repVia": "phone 719374164",
       "repEmail": "winnynzomo20@gmail.com",
-      "repAgentCode": "APL-REP-004"
+      "repAgentCode": "APL-WIN-010-08/26"
     },
     {
       "oldId": 321,
@@ -4035,7 +4035,7 @@
       "repName": "Winfred Nzomo",
       "repVia": "phone 719374164",
       "repEmail": "winnynzomo20@gmail.com",
-      "repAgentCode": "APL-REP-004"
+      "repAgentCode": "APL-WIN-010-08/26"
     },
     {
       "oldId": 322,
@@ -4076,7 +4076,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 323,
@@ -4119,7 +4119,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 324,
@@ -4160,7 +4160,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 325,
@@ -4201,7 +4201,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 326,
@@ -4244,7 +4244,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 327,
@@ -4285,7 +4285,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 328,
@@ -4328,7 +4328,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 329,
@@ -4371,7 +4371,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 330,
@@ -4414,7 +4414,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 331,
@@ -4455,7 +4455,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 332,
@@ -4498,7 +4498,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 333,
@@ -4541,7 +4541,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 334,
@@ -4582,7 +4582,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 335,
@@ -4625,7 +4625,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 336,
@@ -4668,7 +4668,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 337,
@@ -4711,7 +4711,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 338,
@@ -4754,7 +4754,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 339,
@@ -4797,7 +4797,7 @@
       "repName": "Winfred Nzomo",
       "repVia": "phone 719374164",
       "repEmail": "winnynzomo20@gmail.com",
-      "repAgentCode": "APL-REP-004"
+      "repAgentCode": "APL-WIN-010-08/26"
     },
     {
       "oldId": 340,
@@ -4838,7 +4838,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 341,
@@ -4882,7 +4882,7 @@
       "repName": "Winfred Nzomo",
       "repVia": "phone 719374164",
       "repEmail": "winnynzomo20@gmail.com",
-      "repAgentCode": "APL-REP-004"
+      "repAgentCode": "APL-WIN-010-08/26"
     },
     {
       "oldId": 342,
@@ -4925,7 +4925,7 @@
       "repName": "Lucy Wamaitha",
       "repVia": "phone 712713887",
       "repEmail": "mubealucy@gmail.com",
-      "repAgentCode": "APL-REP-006"
+      "repAgentCode": "APL-LUC-006-08/26"
     },
     {
       "oldId": 343,
@@ -4966,7 +4966,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 344,
@@ -5009,7 +5009,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 345,
@@ -5052,7 +5052,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 346,
@@ -5093,7 +5093,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 347,
@@ -5136,7 +5136,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 348,
@@ -5179,7 +5179,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 349,
@@ -5220,7 +5220,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 350,
@@ -5263,7 +5263,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 351,
@@ -5306,7 +5306,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 352,
@@ -5347,7 +5347,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 353,
@@ -5390,7 +5390,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 354,
@@ -5431,7 +5431,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 355,
@@ -5474,7 +5474,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 356,
@@ -5515,7 +5515,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 357,
@@ -5556,7 +5556,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 358,
@@ -5599,7 +5599,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 359,
@@ -5642,7 +5642,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 360,
@@ -5685,7 +5685,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 361,
@@ -5726,7 +5726,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 362,
@@ -5770,7 +5770,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 363,
@@ -5813,7 +5813,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 365,
@@ -5854,7 +5854,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 366,
@@ -5895,7 +5895,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 367,
@@ -5936,7 +5936,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 368,
@@ -5979,7 +5979,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 369,
@@ -6022,7 +6022,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 370,
@@ -6063,7 +6063,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 371,
@@ -6104,7 +6104,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 372,
@@ -6147,7 +6147,7 @@
       "repName": "Winfred Nzomo",
       "repVia": "phone 719374164",
       "repEmail": "winnynzomo20@gmail.com",
-      "repAgentCode": "APL-REP-004"
+      "repAgentCode": "APL-WIN-010-08/26"
     },
     {
       "oldId": 373,
@@ -6188,7 +6188,7 @@
       "repName": "Winfred Nzomo",
       "repVia": "phone 719374164",
       "repEmail": "winnynzomo20@gmail.com",
-      "repAgentCode": "APL-REP-004"
+      "repAgentCode": "APL-WIN-010-08/26"
     },
     {
       "oldId": 374,
@@ -6229,7 +6229,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 375,
@@ -6270,7 +6270,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 376,
@@ -6311,7 +6311,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 377,
@@ -6352,7 +6352,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 378,
@@ -6395,7 +6395,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 379,
@@ -6438,7 +6438,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 380,
@@ -6481,7 +6481,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 382,
@@ -6524,7 +6524,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 383,
@@ -6567,7 +6567,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 384,
@@ -6610,7 +6610,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 385,
@@ -6653,7 +6653,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 386,
@@ -6694,7 +6694,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 387,
@@ -6735,7 +6735,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 388,
@@ -6776,7 +6776,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 389,
@@ -6820,7 +6820,7 @@
       "repName": "Lucy Wamaitha",
       "repVia": "phone 712713887",
       "repEmail": "mubealucy@gmail.com",
-      "repAgentCode": "APL-REP-006"
+      "repAgentCode": "APL-LUC-006-08/26"
     },
     {
       "oldId": 390,
@@ -6863,7 +6863,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 391,
@@ -6906,7 +6906,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 392,
@@ -6949,7 +6949,7 @@
       "repName": "Tabitha Mwalukumbi",
       "repVia": "phone 722214388",
       "repEmail": "tabitha.mwalukumbi@apl.co.ke",
-      "repAgentCode": "APL-REP-008"
+      "repAgentCode": "APL-TAB-009-08/26"
     },
     {
       "oldId": 393,
@@ -6990,7 +6990,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 394,
@@ -7034,7 +7034,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 395,
@@ -7075,7 +7075,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 396,
@@ -7103,7 +7103,7 @@
       "repName": "Winfred Nzomo",
       "repVia": "phone 719374164",
       "repEmail": "winnynzomo20@gmail.com",
-      "repAgentCode": "APL-REP-004"
+      "repAgentCode": "APL-WIN-010-08/26"
     },
     {
       "oldId": 397,
@@ -7144,7 +7144,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 398,
@@ -7187,7 +7187,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 399,
@@ -7228,7 +7228,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 400,
@@ -7271,7 +7271,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 401,
@@ -7312,7 +7312,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 402,
@@ -7353,7 +7353,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 404,
@@ -7396,7 +7396,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 405,
@@ -7437,7 +7437,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 406,
@@ -7480,7 +7480,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 407,
@@ -7523,7 +7523,7 @@
       "repName": "Margaret Njoki",
       "repVia": "name \"Margaret\"",
       "repEmail": "margaret.njoki@apl.co.ke",
-      "repAgentCode": "APL-REP-007"
+      "repAgentCode": "APL-MAR-007-08/26"
     },
     {
       "oldId": 408,
@@ -7566,7 +7566,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 409,
@@ -7609,7 +7609,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 410,
@@ -7650,7 +7650,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 411,
@@ -7695,7 +7695,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 412,
@@ -7738,7 +7738,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 413,
@@ -7779,7 +7779,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 414,
@@ -7822,7 +7822,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 415,
@@ -7865,7 +7865,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 416,
@@ -7908,7 +7908,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 417,
@@ -7949,7 +7949,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 418,
@@ -7990,7 +7990,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 419,
@@ -8031,7 +8031,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 420,
@@ -8072,7 +8072,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 421,
@@ -8115,7 +8115,7 @@
       "repName": "Lucy Wamaitha",
       "repVia": "phone 712713887",
       "repEmail": "mubealucy@gmail.com",
-      "repAgentCode": "APL-REP-006"
+      "repAgentCode": "APL-LUC-006-08/26"
     },
     {
       "oldId": 422,
@@ -8158,7 +8158,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 423,
@@ -8201,7 +8201,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 424,
@@ -8244,7 +8244,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 425,
@@ -8287,7 +8287,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 426,
@@ -8328,7 +8328,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 427,
@@ -8369,7 +8369,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 428,
@@ -8413,7 +8413,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 429,
@@ -8454,7 +8454,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 430,
@@ -8498,7 +8498,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 431,
@@ -8542,7 +8542,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 432,
@@ -8583,7 +8583,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 433,
@@ -8624,7 +8624,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 434,
@@ -8668,7 +8668,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 435,
@@ -8709,7 +8709,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 436,
@@ -8750,7 +8750,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 437,
@@ -8791,7 +8791,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 438,
@@ -8832,7 +8832,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 439,
@@ -8873,7 +8873,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 440,
@@ -8917,7 +8917,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 441,
@@ -8960,7 +8960,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 442,
@@ -9001,7 +9001,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "name \"Gitonga\"",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 443,
@@ -9044,7 +9044,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 444,
@@ -9087,7 +9087,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 445,
@@ -9130,7 +9130,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 446,
@@ -9173,7 +9173,7 @@
       "repName": "Lucy Wamaitha",
       "repVia": "phone 712713887",
       "repEmail": "mubealucy@gmail.com",
-      "repAgentCode": "APL-REP-006"
+      "repAgentCode": "APL-LUC-006-08/26"
     },
     {
       "oldId": 447,
@@ -9214,7 +9214,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 448,
@@ -9257,7 +9257,7 @@
       "repName": "Winfred Nzomo",
       "repVia": "phone 719374164",
       "repEmail": "winnynzomo20@gmail.com",
-      "repAgentCode": "APL-REP-004"
+      "repAgentCode": "APL-WIN-010-08/26"
     },
     {
       "oldId": 449,
@@ -9298,7 +9298,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 450,
@@ -9342,7 +9342,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 451,
@@ -9385,7 +9385,7 @@
       "repName": "Loise Kimaru",
       "repVia": "phone 743522155",
       "repEmail": "loisekimaru57@gmail.com",
-      "repAgentCode": "APL-REP-002"
+      "repAgentCode": "APL-LOI-005-08/26"
     },
     {
       "oldId": 452,
@@ -9428,7 +9428,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 453,
@@ -9472,7 +9472,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 454,
@@ -9515,7 +9515,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 455,
@@ -9559,7 +9559,7 @@
       "repName": "Winfred Nzomo",
       "repVia": "phone 719374164",
       "repEmail": "winnynzomo20@gmail.com",
-      "repAgentCode": "APL-REP-004"
+      "repAgentCode": "APL-WIN-010-08/26"
     },
     {
       "oldId": 456,
@@ -9600,7 +9600,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 457,
@@ -9641,7 +9641,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 458,
@@ -9682,7 +9682,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 459,
@@ -9723,7 +9723,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 460,
@@ -9764,7 +9764,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 461,
@@ -9805,7 +9805,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 462,
@@ -9846,7 +9846,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 463,
@@ -9887,7 +9887,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 464,
@@ -9928,7 +9928,7 @@
       "repName": "Florentina Nyakara",
       "repVia": "phone 715469172",
       "repEmail": "florentinanyakara@gmail.com",
-      "repAgentCode": "APL-REP-003"
+      "repAgentCode": "APL-FLO-003-08/26"
     },
     {
       "oldId": 465,
@@ -9969,7 +9969,7 @@
       "repName": "Sophia Kawira",
       "repVia": "phone 720611032",
       "repEmail": "muriukisophia@gmail.com",
-      "repAgentCode": "APL-REP-001"
+      "repAgentCode": "APL-SOP-008-08/26"
     },
     {
       "oldId": 489,
@@ -10010,7 +10010,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 490,
@@ -10053,7 +10053,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 492,
@@ -10096,7 +10096,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 493,
@@ -10137,7 +10137,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 494,
@@ -10180,7 +10180,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 495,
@@ -10223,7 +10223,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 496,
@@ -10264,7 +10264,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 497,
@@ -10307,7 +10307,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 498,
@@ -10348,7 +10348,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 499,
@@ -10389,7 +10389,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 500,
@@ -10430,7 +10430,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 501,
@@ -10471,7 +10471,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 502,
@@ -10512,7 +10512,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 503,
@@ -10553,7 +10553,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 504,
@@ -10594,7 +10594,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 505,
@@ -10635,7 +10635,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 506,
@@ -10678,7 +10678,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 507,
@@ -10721,7 +10721,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 508,
@@ -10762,7 +10762,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     },
     {
       "oldId": 509,
@@ -10805,7 +10805,7 @@
       "repName": "Gitonga Wathanga",
       "repVia": "default (no rep)",
       "repEmail": "wamuchau@gmail.com",
-      "repAgentCode": "APL-REP-005"
+      "repAgentCode": "APL-GIT-001-08/26"
     }
   ],
   "properties": [

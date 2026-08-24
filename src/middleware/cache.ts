@@ -56,6 +56,7 @@ export function cacheGetResponse(options: { ttl?: number; keyPrefix?: string } =
       if (redis) {
         const cached = await redis.get(key)
         if (cached) {
+          res.set("X-Cache", "HIT")
           try { return res.json(JSON.parse(cached as string)) } catch { /* ignore */ }
         }
       }
@@ -64,9 +65,11 @@ export function cacheGetResponse(options: { ttl?: number; keyPrefix?: string } =
     const memCached = memGet(key)
     if (memCached) {
       console.log("[CACHE] HIT " + key)
+      res.set("X-Cache", "HIT")
       try { return res.json(JSON.parse(memCached)) } catch { /* ignore */ }
     }
     console.log("[CACHE] MISS " + key)
+    res.set("X-Cache", "MISS")
 
     const originalJson = res.json.bind(res)
     res.json = function (this: any, body: any) {
