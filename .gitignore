@@ -2,3 +2,10 @@ node_modules/
 dist/
 .env
 *.log
+
+# local deploy artifacts & data
+uploads/
+*.zip
+compress-local.js
+server-fix-*.js
+review-fixtures.cjs
