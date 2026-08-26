@@ -191,6 +191,9 @@ model AplAgent {
   email               String    @unique
   phone               String
   agentCode           String    @unique
+  avatar              String?
+  regions             String[]
+  specificArea        String?
   passwordHash        String?
   passwordChangedAt   DateTime?
   mustChangePassword  Boolean @default(true)

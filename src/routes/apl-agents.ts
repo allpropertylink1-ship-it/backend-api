@@ -1,5 +1,12 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../lib/prisma"
+import { authenticate } from "../middleware/auth"
+import { invalidateCache } from "../lib/cache-invalidate"
+
+export const KENYA_REGIONS = [
+  "Nairobi", "Central", "Coast", "Eastern",
+  "North-Eastern", "Nyanza", "Rift Valley", "Western",
+] as const
 
 const router = Router()
 
@@ -14,6 +21,9 @@ router.get("/", async (_req: Request, res: Response) => {
         phone: true,
         email: true,
         agentCode: true,
+        avatar: true,
+        regions: true,
+        specificArea: true,
         _count: { select: { users: true } },
       },
     })
@@ -69,6 +79,9 @@ router.get("/:id", async (req: Request, res: Response) => {
         phone: true,
         email: true,
         agentCode: true,
+        avatar: true,
+        regions: true,
+        specificArea: true,
         status: true,
         createdAt: true,
         _count: { select: { users: true } },
@@ -98,6 +111,76 @@ router.get("/:id", async (req: Request, res: Response) => {
     res.json({ agent, properties, total: properties.length })
   } catch (error) {
     console.error("[APL-AGENTS]", "Detail error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+// ─── PATCH /api/apl-agents/profile — rep updates own avatar / regions / area ───
+router.patch("/profile", authenticate, async (req: Request, res: Response) => {
+  try {
+    if (req.user!.authMethod !== "agent" || !req.user!.aplAgentId) {
+      res.status(403).json({ error: "Only APL representatives can update this profile" })
+      return
+    }
+
+    const agent = await prisma.aplAgent.findUnique({
+      where: { id: req.user!.aplAgentId },
+      select: { id: true, status: true },
+    })
+    if (!agent || agent.status !== "ACTIVE") {
+      res.status(403).json({ error: "Account not active" })
+      return
+    }
+
+    const data: Record<string, unknown> = {}
+
+    // Avatar: string (path) or null (remove)
+    if (req.body.avatar !== undefined) {
+      if (req.body.avatar === null) {
+        data.avatar = null
+      } else if (typeof req.body.avatar === "string" && req.body.avatar.startsWith("/uploads/avatars/")) {
+        data.avatar = req.body.avatar
+      } else {
+        res.status(400).json({ error: "avatar must be a /uploads/avatars/ path or null to remove" })
+        return
+      }
+    }
+
+    // Regions: array of valid Kenya region strings
+    if (req.body.regions !== undefined) {
+      if (!Array.isArray(req.body.regions)) {
+        res.status(400).json({ error: "regions must be an array" }); return
+      }
+      const invalid = (req.body.regions as string[]).filter((r) => !KENYA_REGIONS.includes(r as any))
+      if (invalid.length > 0) {
+        res.status(400).json({ error: `Invalid regions: ${invalid.join(", ")}` })
+        return
+      }
+      data.regions = [...new Set(req.body.regions as string[])] // dedupe
+    }
+
+    // Specific area: optional free-text
+    if (req.body.specificArea !== undefined) {
+      const trimmed = typeof req.body.specificArea === "string" ? req.body.specificArea.trim() : ""
+      data.specificArea = trimmed || null
+    }
+
+    if (Object.keys(data).length === 0) {
+      res.status(400).json({ error: "Nothing to update — provide avatar, regions, or specificArea" })
+      return
+    }
+
+    const updated = await prisma.aplAgent.update({
+      where: { id: agent.id },
+      data,
+      select: { id: true, fullName: true, avatar: true, regions: true, specificArea: true },
+    })
+
+    await invalidateCache("apl-agents:*")
+
+    res.json({ agent: updated })
+  } catch (error) {
+    console.error("[APL-AGENTS]", "Profile update error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
