@@ -6,6 +6,8 @@ import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { sendEmail } from "../../services/email"
 import { config } from "../../config"
+import { invalidateCache } from "../../lib/cache-invalidate"
+import { KENYA_REGIONS } from "../apl-agents"
 
 const FRONTEND_URL = config.frontendUrl
 
@@ -151,7 +153,15 @@ router.get("/:id", requireAdmin, requirePermission("agents", "read"), async (req
       include: {
         _count: { select: { users: true } },
         users: {
-          select: { id: true, firstName: true, lastName: true, email: true, phone: true, category: true, accountStatus: true, kycStatus: true, createdAt: true, _count: { select: { properties: true } } },
+          select: {
+            id: true, firstName: true, lastName: true, email: true, phone: true, category: true, accountStatus: true, kycStatus: true, createdAt: true, _count: { select: { properties: true } },
+            properties: {
+              where: { deletedAt: null },
+              orderBy: { createdAt: "desc" },
+              take: 20,
+              select: { id: true, slug: true, title: true, price: true, currency: true, propertyType: true, moderationStatus: true, city: true, createdAt: true, images: true },
+            },
+          },
           orderBy: { createdAt: "desc" },
         },
       },
@@ -167,19 +177,30 @@ router.get("/:id", requireAdmin, requirePermission("agents", "read"), async (req
 
 router.patch("/:id", requireAdmin, requirePermission("agents", "write"), async (req: Request, res: Response) => {
   try {
-    const { fullName, email, phone } = req.body
-    if (!fullName && !email && !phone) {
+    const { fullName, email, phone, regions, specificArea } = req.body
+    if (fullName === undefined && email === undefined && phone === undefined && regions === undefined && specificArea === undefined) {
       res.status(400).json({ error: "At least one field must be provided" }); return
     }
     const data: Record<string, unknown> = {}
-    if (fullName) data.fullName = fullName
-    if (email) data.email = email
-    if (phone) data.phone = phone
+    if (fullName !== undefined) data.fullName = fullName
+    if (email !== undefined) data.email = email
+    if (phone !== undefined) data.phone = phone
+    if (regions !== undefined) {
+      if (!Array.isArray(regions)) { res.status(400).json({ error: "regions must be an array" }); return }
+      const invalid = (regions as string[]).filter((r) => !KENYA_REGIONS.includes(r as any))
+      if (invalid.length > 0) { res.status(400).json({ error: `Invalid regions: ${invalid.join(", ")}` }); return }
+      data.regions = [...new Set(regions as string[])]
+    }
+    if (specificArea !== undefined) {
+      const trimmed = typeof specificArea === "string" ? specificArea.trim() : ""
+      data.specificArea = trimmed || null
+    }
     const agent = await prisma.aplAgent.update({
       where: { id: String(req.params.id) },
       data,
       include: { _count: { select: { users: true } } },
     })
+    await invalidateCache("apl-agents:*")
     res.json({ agent })
   } catch (error) {
     console.error("[ADMIN/APL-AGENTS]", "Update error:", error instanceof Error ? error.message : error)

@@ -30,7 +30,9 @@ function resolveUploadType(folderParam?: string): string {
   if (f.includes("service")) return "services"
   if (f.includes("kyc")) return "kyc"
   if (f.includes("avatar")) return "avatars"
-  if (["properties", "services", "kyc", "avatars", "misc"].includes(f)) return f
+  if (f.includes("profile")) return "profiles"
+  if (f.includes("business")) return "business-profiles"
+  if (["properties", "services", "kyc", "avatars", "profiles", "business-profiles", "misc"].includes(f)) return f
   return "misc"
 }
 
