@@ -25,6 +25,20 @@ export function authenticate(req: Request, res: Response, next: NextFunction): v
   }
 }
 
+// Optional authentication - populates req.user if token exists, but doesn't require it
+export function optionalAuth(req: Request, res: Response, next: NextFunction): void {
+  const token = req.cookies?.access_token
+  if (!token) {
+    next()
+    return
+  }
+  try {
+    const payload = verifyAccessToken(token)
+    req.user = payload
+  } catch {}
+  next()
+}
+
 export function requireRole(...roles: string[]) {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!req.user) {

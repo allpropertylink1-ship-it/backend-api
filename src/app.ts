@@ -45,6 +45,7 @@ import adminFixtureRoutes from "./routes/admin/fixture"
 import { cacheGetResponse } from "./middleware/cache"
 import { cacheHeaders } from "./middleware/cache-headers"
 import { csrfProtection } from "./middleware/csrf"
+import { optionalAuth } from "./middleware/auth"
 import { blockAgentFromUserRoutes, requireAgent } from "./middleware/agent"
 
 const app = express()
@@ -81,23 +82,23 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/auth", authRoutes)
 app.use("/api/apl-agents", aplAgentRoutes)
-app.use("/api/properties", propertiesRoutes)
+
+// Block agents from regular user APIs (requires optional auth first to populate req.user)
+app.use("/api/user", optionalAuth, blockAgentFromUserRoutes, userRoutes)
+app.use("/api/properties", optionalAuth, blockAgentFromUserRoutes, propertiesRoutes)
+app.use("/api/services", optionalAuth, blockAgentFromUserRoutes, servicesRoutes)
+app.use("/api/kyc", optionalAuth, blockAgentFromUserRoutes, adminKycRoutes)
+app.use("/api/reviews", optionalAuth, blockAgentFromUserRoutes, reviewsRoutes)
+
 app.use("/api/notifications", notificationsRoutes)
 app.use("/uploads", uploadsRoutes)
 app.use("/api/upload", uploadRoutes)
 app.use("/api/contact", contactRoutes)
 
-// Block agents from regular user APIs
-app.use("/api/user", blockAgentFromUserRoutes, userRoutes)
-app.use("/api/properties", blockAgentFromUserRoutes, propertiesRoutes)
-app.use("/api/services", blockAgentFromUserRoutes, servicesRoutes)
-app.use("/api/kyc", blockAgentFromUserRoutes, adminKycRoutes)
-app.use("/api/reviews", blockAgentFromUserRoutes, reviewsRoutes)
-
 // Agent-only routes (require authMethod === "agent")
-app.use("/api/agent", requireAgent, aplAgentDashboardRoutes)
-app.use("/api/referral-partner", requireAgent, aplAgentDashboardRoutes)
-app.use("/api/claims", requireAgent, aplAgentClaimsRoutes)
+app.use("/api/agent", optionalAuth, requireAgent, aplAgentDashboardRoutes)
+app.use("/api/referral-partner", optionalAuth, requireAgent, aplAgentDashboardRoutes)
+app.use("/api/claims", optionalAuth, requireAgent, aplAgentClaimsRoutes)
 
 // Admin routes (unchanged)
 app.use("/api/admin/dashboard", adminDashboardRoutes)
@@ -134,13 +135,9 @@ app.use("/api/admin/feature-flags", adminFeatureFlagsRoutes)
 app.use("/api/admin/fixture", adminFixtureRoutes)
 
 // Legacy alias used by the main site agent dashboard pages (referrals, disputes, profile).
-app.use("/api/referral-partner", requireAgent, aplAgentDashboardRoutes)
 app.use("/api/admin/claims", adminClaimsRoutes)
 app.use("/api/admin/disputes", adminDisputesRoutes)
 app.use("/api/admin/exports", adminExportRoutes)
-app.use("/api/claims", aplAgentClaimsRoutes)
-app.use("/api/services", servicesRoutes)
-app.use("/api/reviews", reviewsRoutes)
 app.use("/api/profiles", profilesRoutes)
 app.use("/api/admin/services", adminServicesRoutes)
 app.use("/api/admin/admins", adminAdminsRoutes)
