@@ -58,6 +58,7 @@ const nodeBin = detectNodeBin()
 // under node_modules. Scripts are pre-bundled to plain CJS (scripts/*.cjs)
 // so no platform-specific binaries (esbuild/tsx) are needed on the server.
 const STEP_COMMANDS = {
+  deduplicatePhones: ["-r", "dotenv/config", "scripts/deduplicate-phones.cjs"],
   dbPush: ["nm:prisma/build/index.js", "db", "push", "--accept-data-loss"],
   seed: ["-r", "dotenv/config", "scripts/seed.cjs"],
   transfer: ["scripts/fresh-transfer.cjs"],
@@ -140,7 +141,7 @@ if (process.env.RUN_BOOTSTRAP === "0") {
   } else {
     mode = "forced"
   }
-  const plan = ["dbPush", "seed"]
+  const plan = ["deduplicatePhones", "dbPush", "seed"]
   if (transferRequested) plan.push("transfer")
   fs.writeFileSync(runningMarker, new Date().toISOString())
   startBootstrap(plan)

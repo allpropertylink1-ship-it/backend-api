@@ -124,6 +124,21 @@ try:
             zf.write(SCHEMA_PATH, "prisma/schema.prisma")
             entry_count += 1
 
+        # server.js — Passenger entry point (must be at docroot root)
+        server_js = BACKEND_DIR / "server.js"
+        if server_js.exists():
+            zf.write(server_js, "server.js")
+            entry_count += 1
+
+        # scripts/ folder — bootstrap scripts (must be at docroot root)
+        scripts_dir = BACKEND_DIR / "scripts"
+        if scripts_dir.exists():
+            for f in sorted(scripts_dir.rglob("*")):
+                if f.is_file():
+                    rel = f.relative_to(BACKEND_DIR).as_posix()
+                    zf.write(f, rel)
+                    entry_count += 1
+
         # All dist files with forward-slash paths
         for f in sorted(DIST_DIR.rglob("*")):
             if f.is_file():
