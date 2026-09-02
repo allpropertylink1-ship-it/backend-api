@@ -80,6 +80,7 @@ app.get("/api/health", (_req, res) => {
 })
 
 app.use("/api/auth", authRoutes)
+app.use("/api/apl-agents", aplAgentRoutes)
 app.use("/api/properties", propertiesRoutes)
 app.use("/api/notifications", notificationsRoutes)
 app.use("/uploads", uploadsRoutes)
