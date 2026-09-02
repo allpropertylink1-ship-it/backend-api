@@ -27,8 +27,7 @@ router.get("/", requireAdmin, requirePermission("users", "read"), async (req: Re
 
     const where: Record<string, unknown> = {}
     if (status !== "DELETED") where.deletedAt = null
-    where.role = { not: "ADMIN" }
-    where.aplAgentId = null
+    else where.deletedAt = { not: null }
     if (search) where.OR = [{ firstName: { contains: search, mode: "insensitive" } }, { lastName: { contains: search, mode: "insensitive" } }, { email: { contains: search, mode: "insensitive" } }, { companyName: { contains: search, mode: "insensitive" } }]
     if (status) where.accountStatus = status
     if (userType) where.userTypes = { has: userType }

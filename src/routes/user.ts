@@ -4,7 +4,7 @@ import * as fs from "fs"
 import * as path from "path"
 import { prisma } from "../lib/prisma"
 import { authenticate } from "../middleware/auth"
-import { sendEmail } from "../services/email"
+import { sendEmail, sendKycPendingNotification } from "../services/email"
 
 function deleteLocalFile(url: string | null | undefined): void {
   if (!url || !url.startsWith("/uploads/")) return
@@ -44,6 +44,11 @@ router.get("/profile", authenticate, async (req: Request, res: Response) => {
 
 router.patch("/profile", authenticate, async (req: Request, res: Response) => {
   try {
+    // Prevent changing account type (locked after registration)
+    if (req.body.userTypes !== undefined || req.body.primaryUserType !== undefined) {
+      res.status(403).json({ error: "Account type is locked and cannot be changed" })
+      return
+    }
     const allowed = ["firstName", "lastName", "phone", "location", "city", "address", "postalCode", "website", "companyName", "contactPerson", "category", "specialties", "estateSubLocation", "passportPhoto", "avatar", "businessLogo", "businessProfilePhoto"]
     const data: Record<string, unknown> = {}
     for (const key of allowed) {
@@ -255,6 +260,22 @@ router.post("/kyc", authenticate, async (req: Request, res: Response) => {
       where: { id: req.user!.userId },
       data: { kycStatus: "PENDING", ...(req.body.aplAgentId ? { aplAgentId: String(req.body.aplAgentId) } : {}) },
     })
+
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.userId },
+      select: { firstName: true, lastName: true, email: true },
+    })
+    if (user && user.email) {
+      sendKycPendingNotification({
+        userId: req.user!.userId,
+        userName: `${user.firstName} ${user.lastName}`.trim(),
+        userEmail: user.email,
+        documentType,
+        documentNumber: documentNumber || "N/A",
+        documentId: document.id,
+      }).catch(() => {})
+    }
+
     res.status(201).json({ document })
   } catch (error) {
     console.error("[USER]", "KYC create error:", error instanceof Error ? error.message : error)
@@ -298,6 +319,22 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
       where: { id: req.user!.userId },
       data: { kycStatus: "PENDING", ...(req.body.aplAgentId ? { aplAgentId: String(req.body.aplAgentId) } : {}) },
     })
+
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.userId },
+      select: { firstName: true, lastName: true, email: true },
+    })
+    if (user && user.email) {
+      sendKycPendingNotification({
+        userId: req.user!.userId,
+        userName: `${user.firstName} ${user.lastName}`.trim(),
+        userEmail: user.email,
+        documentType: document.documentType,
+        documentNumber: document.documentNumber || "N/A",
+        documentId: document.id,
+      }).catch(() => {})
+    }
+
     res.json({ document })
   } catch (error) {
     console.error("[USER]", "KYC update error:", error instanceof Error ? error.message : error)

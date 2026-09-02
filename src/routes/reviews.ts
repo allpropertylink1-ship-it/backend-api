@@ -49,6 +49,12 @@ const REVIEW_SELECT = {
 
 router.post("/", authenticate, rateLimitMiddleware({ max: 10, windowMs: 60000, name: "review-create" }), async (req: Request, res: Response) => {
   try {
+    // Block APL Representatives from leaving reviews
+    if (req.user?.authMethod === "agent") {
+      res.status(403).json({ error: "APL Representatives cannot leave reviews" })
+      return
+    }
+
     const reviewer = await getReviewerIfCustomer(req.user!.userId)
     if (!reviewer) {
       res.status(401).json({ error: "Account not found" })

@@ -31,9 +31,6 @@ import servicesRoutes from "./routes/services"
 import reviewsRoutes from "./routes/reviews"
 import profilesRoutes from "./routes/profiles"
 import adminServicesRoutes from "./routes/admin/services"
-import { cacheGetResponse } from "./middleware/cache"
-import { cacheHeaders } from "./middleware/cache-headers"
-import { csrfProtection } from "./middleware/csrf"
 import adminAdminsRoutes from "./routes/admin/admins"
 import adminInviteRoutes from "./routes/admin/invite"
 import adminCleanupRoutes from "./routes/admin/cleanup"
@@ -45,6 +42,10 @@ import adminSyncOldSiteRoutes from "./routes/admin/sync-old-site"
 import featureFlagsRoutes from "./routes/feature-flags"
 import adminFeatureFlagsRoutes from "./routes/admin/feature-flags"
 import adminFixtureRoutes from "./routes/admin/fixture"
+import { cacheGetResponse } from "./middleware/cache"
+import { cacheHeaders } from "./middleware/cache-headers"
+import { csrfProtection } from "./middleware/csrf"
+import { blockAgentFromUserRoutes, requireAgent } from "./middleware/agent"
 
 const app = express()
 app.set("trust proxy", 1)
@@ -80,13 +81,24 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/auth", authRoutes)
 app.use("/api/properties", propertiesRoutes)
-
 app.use("/api/notifications", notificationsRoutes)
 app.use("/uploads", uploadsRoutes)
 app.use("/api/upload", uploadRoutes)
 app.use("/api/contact", contactRoutes)
-app.use("/api/user", userRoutes)
-app.use("/api/apl-agents", aplAgentRoutes)
+
+// Block agents from regular user APIs
+app.use("/api/user", blockAgentFromUserRoutes, userRoutes)
+app.use("/api/properties", blockAgentFromUserRoutes, propertiesRoutes)
+app.use("/api/services", blockAgentFromUserRoutes, servicesRoutes)
+app.use("/api/kyc", blockAgentFromUserRoutes, adminKycRoutes)
+app.use("/api/reviews", blockAgentFromUserRoutes, reviewsRoutes)
+
+// Agent-only routes (require authMethod === "agent")
+app.use("/api/agent", requireAgent, aplAgentDashboardRoutes)
+app.use("/api/referral-partner", requireAgent, aplAgentDashboardRoutes)
+app.use("/api/claims", requireAgent, aplAgentClaimsRoutes)
+
+// Admin routes (unchanged)
 app.use("/api/admin/dashboard", adminDashboardRoutes)
 app.use("/api/admin/users", adminUsersRoutes)
 app.use("/api/admin/properties", adminPropertiesRoutes)
@@ -94,10 +106,34 @@ app.use("/api/admin/kyc", adminKycRoutes)
 app.use("/api/admin/agents", adminAgentsRoutes)
 app.use("/api/admin/audit", adminAuditRoutes)
 app.use("/api/admin/settings", adminSettingsRoutes)
+app.use("/api/admin/claims", adminClaimsRoutes)
+app.use("/api/admin/disputes", adminDisputesRoutes)
+app.use("/api/admin/exports", adminExportRoutes)
+app.use("/api/admin/migrate", adminMigrateRoutes)
+app.use("/api/admin/invite", adminInviteRoutes)
+app.use("/api/admin/cleanup", adminCleanupRoutes)
+app.use("/api/admin/data-migrate", adminDataMigrateRoutes)
+app.use("/api/admin/migrate-images", adminMigrateImagesRoutes)
+app.use("/api/admin/migrate-to-local", adminMigrateToLocalRoutes)
+app.use("/api/admin/compress-images", adminCompressImagesRoutes)
+app.use("/api/admin/sync-old-site", adminSyncOldSiteRoutes)
+app.use("/api/feature-flags", featureFlagsRoutes)
+app.use("/api/admin/feature-flags", adminFeatureFlagsRoutes)
+app.use("/api/admin/fixture", adminFixtureRoutes)
+app.use("/api/admin/admins", adminAdminsRoutes)
+app.use("/api/admin/invite", adminInviteRoutes)
+app.use("/api/admin/cleanup", adminCleanupRoutes)
+app.use("/api/admin/data-migrate", adminDataMigrateRoutes)
+app.use("/api/admin/migrate-images", adminMigrateImagesRoutes)
+app.use("/api/admin/migrate-to-local", adminMigrateToLocalRoutes)
+app.use("/api/admin/compress-images", adminCompressImagesRoutes)
+app.use("/api/admin/sync-old-site", adminSyncOldSiteRoutes)
+app.use("/api/feature-flags", featureFlagsRoutes)
+app.use("/api/admin/feature-flags", adminFeatureFlagsRoutes)
+app.use("/api/admin/fixture", adminFixtureRoutes)
 
-app.use("/api/agent", aplAgentDashboardRoutes)
 // Legacy alias used by the main site agent dashboard pages (referrals, disputes, profile).
-app.use("/api/referral-partner", aplAgentDashboardRoutes)
+app.use("/api/referral-partner", requireAgent, aplAgentDashboardRoutes)
 app.use("/api/admin/claims", adminClaimsRoutes)
 app.use("/api/admin/disputes", adminDisputesRoutes)
 app.use("/api/admin/exports", adminExportRoutes)

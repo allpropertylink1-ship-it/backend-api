@@ -102,7 +102,7 @@ model User {
   firstName         String
   lastName          String
   role              Role      @default(APPLICANT)
-  phone             String?
+  phone             String?   @unique
   phoneVerified     Boolean   @default(false)
   avatar            String?
   passportPhoto     String?
@@ -129,6 +129,7 @@ model User {
 
   kycStatus        KycStatus    @default(NONE)
   accountStatus    AccountStatus @default(ACTIVE)
+  accountTypeLocked Boolean   @default(false)
   approvedAt       DateTime?
   approvedBy       String?
 
@@ -163,7 +164,6 @@ model User {
   refreshTokens      RefreshToken[]
   kycDocuments       KycDocument[]
   pdfFiles           PdfFile[]
-  @@index([phone])
   @@index([aplAgentId])
   @@index([accountStatus])
   @@map("users")
@@ -189,7 +189,7 @@ model AplAgent {
   id                  String    @id @default(uuid())
   fullName            String
   email               String    @unique
-  phone               String
+  phone               String    @unique
   agentCode           String    @unique
   avatar              String?
   regions             String[]

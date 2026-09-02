@@ -3,6 +3,7 @@ import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { createNotification } from "../../services/notification"
+import { sendKycPendingNotification } from "../../services/email"
 import { invalidateCache } from "../../lib/cache-invalidate"
 
 const router = Router()
@@ -10,18 +11,44 @@ const router = Router()
 router.get("/", requireAdmin, requirePermission("kyc", "read"), async (req: Request, res: Response) => {
   try {
     const status = (req.query.status as string) || "all"
+    const rawSearch = (req.query.search as string) || ""
+    const search = rawSearch.trim()
     const page = Math.max(1, parseInt(req.query.page as string) || 1)
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50))
     const where: Record<string, unknown> = {}
     if (status && status !== "all") where.status = status.toUpperCase()
+    if (search) {
+      (where as any).OR = [
+        { documentNumber: { contains: search, mode: "insensitive" } },
+        { user: { firstName: { contains: search, mode: "insensitive" } } },
+        { user: { lastName: { contains: search, mode: "insensitive" } } },
+        { user: { email: { contains: search, mode: "insensitive" } } },
+      ]
+    }
 
-    const [documents, total] = await Promise.all([
-      prisma.kycDocument.findMany({
+    const total = await prisma.kycDocument.count({ where: where as any })
+    // For status=all or search, fetch all and sort globally PENDING first so page 1 is actionable
+    let documents: any[]
+    let allDocs: any[]
+    if (status === "all" || search) {
+      allDocs = await prisma.kycDocument.findMany({
+        where: where as any,
+        select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, businessPermit: true, bioData: true, rejectionReason: true, adminNotes: true, verifiedAt: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, aplAgentId: true } } },
+      })
+      const priority: Record<string, number> = { PENDING: 0, VERIFIED: 1, REJECTED: 2 }
+      allDocs.sort((a: any, b: any) => {
+        const pa = priority[a.status] ?? 99
+        const pb = priority[b.status] ?? 99
+        if (pa !== pb) return pa - pb
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      })
+      documents = allDocs.slice((page - 1) * limit, page * limit) as any
+    } else {
+      documents = await prisma.kycDocument.findMany({
         where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
         select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, businessPermit: true, bioData: true, rejectionReason: true, adminNotes: true, verifiedAt: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, aplAgentId: true } } },
-      }),
-      prisma.kycDocument.count({ where: where as any }),
-    ])
+      }) as any
+    }
     res.json({ documents, total, page, totalPages: Math.ceil(total / limit) })
   } catch (error) {
     console.error("[ADMIN/KYC]", "KYC list error:", error instanceof Error ? error.message : error)
@@ -119,6 +146,17 @@ router.patch("/:id", requireAdmin, requirePermission("kyc", "write"), async (req
           : "Your KYC document has been returned to pending review.",
         link: "/dashboard/kyc",
       })
+
+      if (existing.user.email) {
+        sendKycPendingNotification({
+          userId: existing.userId,
+          userName: `${existing.user.firstName} ${existing.user.lastName}`.trim(),
+          userEmail: existing.user.email,
+          documentType: document.documentType,
+          documentNumber: document.documentNumber || "N/A",
+          documentId: document.id,
+        }).catch(() => {})
+      }
 
       res.json({ document })
       return

@@ -41,15 +41,16 @@ async function saveLocalFile(buffer: Buffer, originalName: string, folderHint?: 
   const dir = path.join(getUploadsDir(), type)
   await fs.promises.mkdir(dir, { recursive: true })
 
-  // Compress with sharp (resize to max 1200w, quality 80)
+  // Compress with sharp (resize to max 1200w, quality 80) + auto-rotate EXIF
   let outputBuffer = buffer
   let ext = path.extname(originalName).toLowerCase()
   try {
     if (!sharp) throw new Error("sharp not available")
-    if (!sharp) throw new Error("sharp not available")
     const metadata = await sharp(buffer).metadata()
-    if ((metadata.width && metadata.width > 1200) || buffer.length > 100 * 1024) {
-      const pipeline = sharp(buffer).resize({ width: 1200, withoutEnlargement: true })
+    const needsResize = (metadata.width && metadata.width > 1200) || buffer.length > 100 * 1024
+    const needsRotate = metadata.orientation && metadata.orientation !== 1
+    if (needsResize) {
+      const pipeline = sharp(buffer).rotate().resize({ width: 1200, withoutEnlargement: true })
       if (ext === ".png" && metadata.hasAlpha) {
         outputBuffer = await pipeline.webp({ quality: 80 }).toBuffer()
         ext = ".webp"
@@ -62,6 +63,9 @@ async function saveLocalFile(buffer: Buffer, originalName: string, folderHint?: 
         outputBuffer = await pipeline.jpeg({ quality: 80, mozjpeg: true }).toBuffer()
         ext = ".jpg"
       }
+    } else if (needsRotate) {
+      // Bake EXIF orientation into pixels even if no resize needed (phone portrait photos)
+      outputBuffer = await sharp(buffer).rotate().toBuffer()
     }
   } catch {
     outputBuffer = buffer

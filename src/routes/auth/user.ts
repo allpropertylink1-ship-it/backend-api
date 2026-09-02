@@ -123,6 +123,7 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
         ...(userType === "CUSTOMER" ? { onboardingComplete: true } : {}),
         ...(referredAgentId ? { referredByAgentCode: referredCode as string, aplAgentId: referredAgentId } : {}),
         accountStatus: "ACTIVE",
+        accountTypeLocked: true,
         ...(type === "EMAIL_VERIFICATION" ? { emailVerified: new Date() } : { phoneVerified: true }),
       }
       user = await prisma.user.create({ data: data as any })
@@ -334,22 +335,27 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
       return
     }
 
-    if (email) {
-      const existing = await prisma.user.findUnique({ where: { email } })
-      if (existing) {
-        res.status(409).json({ error: "Email already registered" })
-        return
-      }
+    let referredByAgentCode: string | undefined
+
+    // Global uniqueness check across all account types
+    const [userEmail, agentEmail, adminEmail] = await Promise.all([
+      prisma.user.findUnique({ where: { email } }),
+      prisma.aplAgent.findUnique({ where: { email } }),
+      prisma.admin.findUnique({ where: { email } }),
+    ])
+    const [userPhone, agentPhone] = await Promise.all([
+      prisma.user.findFirst({ where: { phone, deletedAt: null } }),
+      prisma.aplAgent.findUnique({ where: { phone } }),
+    ])
+    if (userEmail || agentEmail || adminEmail) {
+      res.status(409).json({ error: "Account type already exists for this email" })
+      return
     }
-    if (phone) {
-      const existing = await prisma.user.findFirst({ where: { phone, deletedAt: null } })
-      if (existing && existing.phoneVerified) {
-        res.status(409).json({ error: "Phone number already registered" })
-        return
-      }
+    if (userPhone || agentPhone) {
+      res.status(409).json({ error: "Account type already exists for this phone" })
+      return
     }
 
-    let referredByAgentCode: string | undefined
     if (referralCode) {
       const agent = await prisma.aplAgent.findUnique({ where: { agentCode: referralCode } })
       if (agent) {
@@ -771,6 +777,34 @@ router.get("/me", async (req: Request, res: Response) => {
       })
       res.json({ user: admin ? { ...admin, authMethod, permissions: admin.permissions } : null })
       return
+    }
+
+    if (authMethod === "agent" && tokenAplAgentId) {
+      const agent = await prisma.aplAgent.findUnique({
+        where: { id: tokenAplAgentId },
+        select: { id: true, agentCode: true, fullName: true, email: true, phone: true, mustChangePassword: true, status: true },
+      })
+      if (agent) {
+        res.json({
+          user: {
+            id: agent.id,
+            email: agent.email,
+            fullName: agent.fullName,
+            firstName: agent.fullName.split(" ")[0] || agent.fullName,
+            lastName: agent.fullName.split(" ").slice(1).join(" ") || "",
+            role: "AGENT",
+            phone: agent.phone,
+            accountStatus: "ACTIVE",
+            accountTypeLocked: true,
+            isAgent: true,
+            aplAgentId: agent.id,
+            agentCode: agent.agentCode,
+            mustChangePassword: agent.mustChangePassword,
+            authMethod: "agent",
+          },
+        })
+        return
+      }
     }
 
     if (!userId) {

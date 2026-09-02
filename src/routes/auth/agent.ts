@@ -55,6 +55,7 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
           isAgent: true,
           aplAgentId: agent.id,
           accountStatus: "ACTIVE",
+          accountTypeLocked: true,
         },
         select: { id: true },
       })

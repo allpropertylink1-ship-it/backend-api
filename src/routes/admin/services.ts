@@ -163,6 +163,25 @@ router.patch("/:id/moderate", requireAdmin, requirePermission("services", "write
   }
 })
 
+router.patch("/:id", requireAdmin, requirePermission("services", "write"), async (req: Request, res: Response) => {
+  try {
+    const { images } = req.body
+    if (!images || !Array.isArray(images)) {
+      res.status(400).json({ error: "images array is required" })
+      return
+    }
+    const service = await prisma.serviceListing.update({
+      where: { id: String(req.params.id) },
+      data: { images },
+    })
+    await invalidateCache("services:*")
+    res.json({ service })
+  } catch (error) {
+    console.error("[ADMIN/SERVICES]", "Update error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 router.post("/bulk", requireAdmin, requirePermission("services", "write"), async (req: Request, res: Response) => {
   try {
     const { ids, action } = req.body as { ids?: string[]; action?: string }

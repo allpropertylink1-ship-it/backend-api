@@ -22,3 +22,17 @@ export async function resolveAplAgentId(req: any, res: Response, next: NextFunct
     res.status(500).json({ error: "Internal error" })
   }
 }
+
+export function blockAgentFromUserRoutes(req: Request, res: Response, next: NextFunction) {
+  if (req.user?.authMethod === "agent") {
+    return res.status(403).json({ error: "APL Representatives cannot access this resource" })
+  }
+  next()
+}
+
+export function requireAgent(req: Request, res: Response, next: NextFunction) {
+  if (req.user?.authMethod !== "agent") {
+    return res.status(403).json({ error: "APL Representatives only" })
+  }
+  next()
+}
