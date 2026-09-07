@@ -129,6 +129,7 @@ model User {
 
   kycStatus        KycStatus    @default(NONE)
   accountStatus    AccountStatus @default(ACTIVE)
+  accountTypeLocked Boolean   @default(false)
   approvedAt       DateTime?
   approvedBy       String?
 
