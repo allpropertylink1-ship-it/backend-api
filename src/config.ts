@@ -21,6 +21,7 @@ export const config = {
     refreshSecret: env("JWT_REFRESH_SECRET"),
     accessExpiry: process.env.JWT_ACCESS_EXPIRY || "15m",
     refreshExpiry: process.env.JWT_REFRESH_EXPIRY || "7d",
+    rememberMeExpiry: process.env.JWT_REMEMBER_ME_EXPIRY || "30d",
   },
   cors: {
     origins: (process.env.CORS_ORIGINS || "http://localhost:3000").split(",").map(s => s.trim()),

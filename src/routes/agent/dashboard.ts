@@ -3,6 +3,12 @@ import bcrypt from "bcryptjs"
 import { prisma } from "../../lib/prisma"
 import { authenticate } from "../../middleware/auth"
 import { resolveAplAgentId } from "../../middleware/agent"
+import { rateLimitMiddleware } from "../../middleware/rate-limit"
+import { uniqueSlug } from "../../lib/slug"
+import { propertyCreateSchema, type PropertyCreateInput } from "../../lib/validations"
+import { createNotification } from "../../services/notification"
+import { sendListingCreatedByRepEmail } from "../../services/email"
+import { config } from "../../config"
 
 const router = Router()
 
@@ -182,6 +188,92 @@ router.get("/referrals/:id/properties/:propertyId", authenticate, resolveAplAgen
 
   res.json({ property })
 })
+
+// POST /api/agent/referrals/:id/properties - Create listing for a referred user
+router.post(
+  "/referrals/:id/properties",
+  authenticate,
+  resolveAplAgentId,
+  rateLimitMiddleware({ max: 10, windowMs: 60 * 60 * 1000, name: "agent-create-property" }),
+  async (req: Request, res: Response) => {
+    const agentId = req.user!.aplAgentId!
+    const referralId = String(req.params.id)
+
+    // 1. Verify referral belongs to this agent
+    const referral = await prisma.user.findFirst({
+      where: { id: referralId, aplAgentId: agentId, deletedAt: null },
+      select: { id: true, email: true, firstName: true, lastName: true, kycStatus: true },
+    })
+    if (!referral) {
+      return res.status(404).json({ error: "Referred user not found" })
+    }
+
+    // 2. KYC CHECK: Referred user must have KYC verified
+    if (referral.kycStatus !== "VERIFIED") {
+      return res.status(403).json({ error: "Referred user must have KYC verified to create listings" })
+    }
+
+    // 3. Validate request body
+    const validation = propertyCreateSchema.safeParse(req.body)
+    if (!validation.success) {
+      return res.status(400).json({ error: validation.error.flatten().fieldErrors })
+    }
+    const data = validation.data as PropertyCreateInput
+
+    // 4. Create property - goes LIVE immediately
+    const property = await prisma.property.create({
+      data: {
+        slug: await uniqueSlug(data.title),
+        title: data.title,
+        description: data.description,
+        price: data.price != null ? data.price : undefined,
+        currency: data.currency || "KES",
+        propertyType: data.propertyType,
+        listingPurpose: data.listingPurpose,
+        address: data.address,
+        city: data.city,
+        region: data.region,
+        bedrooms: data.bedrooms,
+        bathrooms: data.bathrooms,
+        area: data.area,
+        features: data.features || [],
+        images: data.images || [],
+        latitude: data.latitude,
+        longitude: data.longitude,
+        agentId: referral.id,
+        moderationStatus: "APPROVED",
+        isPublished: true,
+        publishedAt: new Date(),
+      },
+    })
+
+    // 5. NOTIFICATION: In-app + Email to referred user
+    try {
+      // In-app notification
+      await createNotification({
+        userId: referral.id,
+        type: "SYSTEM",
+        title: "New Listing Created by Your Representative",
+        message: `Your All Property Link representative created a new listing "${data.title}" on your behalf.`,
+        link: `/properties/${data.city.toLowerCase()}/${property.slug}`,
+      })
+
+      // Email notification
+      if (referral.email) {
+        await sendListingCreatedByRepEmail({
+          to: referral.email,
+          userFirstName: referral.firstName,
+          listingTitle: data.title,
+          listingUrl: `${config.frontendUrl}/properties/${data.city.toLowerCase()}/${property.slug}`,
+        })
+      }
+    } catch (e) {
+      console.error("[AGENT/CREATE_PROPERTY]", "Notification error:", e)
+    }
+
+    res.status(201).json({ property })
+  }
+)
 
 router.post("/disputes", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
   const agentId = req.user!.aplAgentId!

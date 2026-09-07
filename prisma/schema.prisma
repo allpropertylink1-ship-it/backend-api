@@ -446,17 +446,26 @@ model Notification {
 }
 
 model RefreshToken {
-  id        String   @id @default(uuid())
-  token     String   @unique
-  userId    String
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-  revoked   Boolean  @default(false)
+  id              String   @id @default(uuid())
+  token           String   @unique
+  userId          String
+  authMethod      String   @default("user")
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
+  revoked         Boolean  @default(false)
+  rememberMe      Boolean  @default(false)
+  deviceId        String?
+  userAgent       String?
+  ipAddress       String?
+  sessionFamilyId String?
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([token])
   @@index([userId])
+  @@index([userId, rememberMe])
+  @@index([userId, authMethod])
+  @@index([sessionFamilyId])
   @@map("refresh_tokens")
 }
 

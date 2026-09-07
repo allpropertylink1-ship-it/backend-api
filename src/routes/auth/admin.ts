@@ -30,7 +30,8 @@ router.get("/admin/csrf-token", requireAdmin, async (req, res) => {
 
 router.post("/admin-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "admin-login" }), async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body
+    const { email, password, rememberMe } = req.body
+    const rm = rememberMe ?? true
     if (!email || !password) {
       res.status(400).json({ error: "Missing email or password" })
       return
@@ -73,7 +74,37 @@ router.post("/admin-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
     const accessToken = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
     const refreshToken = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
 
-    setTokenCookies(res, accessToken, refreshToken)
+    const userAgent = req.headers["user-agent"] || "unknown"
+    const ip = req.ip || req.socket.remoteAddress || "unknown"
+    const deviceId = crypto.createHash("sha256").update(`${userAgent}|${ip}`).digest("hex").slice(0, 16)
+    const sessionFamilyId = crypto.randomUUID()
+    const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
+
+    if (rm) {
+      const existing = await prisma.refreshToken.findMany({
+        where: { userId: admin.id, authMethod: "admin", rememberMe: true, revoked: false, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: "asc" },
+      })
+      if (existing.length >= 3) {
+        await prisma.refreshToken.update({ where: { id: existing[0].id }, data: { revoked: true } })
+      }
+    }
+
+    await prisma.refreshToken.create({
+      data: {
+        token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
+        userId: admin.id,
+        authMethod: "admin",
+        expiresAt: absoluteExpiry,
+        rememberMe: rm,
+        deviceId,
+        userAgent,
+        ipAddress: ip,
+        sessionFamilyId,
+      },
+    })
+
+    setTokenCookies(res, accessToken, refreshToken, rm)
     res.json({
       user: { id: admin.id, email: admin.email, fullName: admin.fullName, role: admin.role, authMethod: "admin", permissions },
     })
@@ -154,6 +185,12 @@ router.post("/admin-reset-password", rateLimitMiddleware({ max: 3, windowMs: 300
     await prisma.admin.update({
       where: { email: resetToken.email },
       data: { passwordHash },
+    })
+
+    // Revoke all refresh tokens for this admin (security event)
+    await prisma.refreshToken.updateMany({
+      where: { userId: admin.id, authMethod: "admin" },
+      data: { revoked: true },
     })
 
     await prisma.passwordResetToken.update({

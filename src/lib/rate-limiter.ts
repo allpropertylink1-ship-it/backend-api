@@ -9,13 +9,12 @@ interface RateLimitConfig {
 const memoryStore = new Map<string, { count: number; resetAt: number }>()
 
 export async function rateLimit(
-  clientIp: string,
+  identifier: string,
   config: RateLimitConfig
 ): Promise<{ allowed: boolean; remaining: number }> {
   const redis = getRedis()
   if (!redis) {
-    // In-memory fallback when Redis is unavailable
-    const memKey = `${config.key}:${clientIp}`
+    const memKey = `${config.key}:${identifier}`
     const now = Date.now()
     const existing = memoryStore.get(memKey)
     if (!existing || now > existing.resetAt) {
@@ -30,7 +29,7 @@ export async function rateLimit(
   }
 
   try {
-    const key = `ratelimit:${config.key}:${clientIp}`
+    const key = `ratelimit:${config.key}:${identifier}`
     const now = Date.now()
     const windowStart = now - config.windowMs
 
@@ -49,8 +48,7 @@ export async function rateLimit(
       remaining: Math.max(0, config.max - count),
     }
   } catch {
-    // In-memory fallback on Redis error
-    const memKey = `${config.key}:${clientIp}`
+    const memKey = `${config.key}:${identifier}`
     const now = Date.now()
     const existing = memoryStore.get(memKey)
     if (!existing || now > existing.resetAt) {

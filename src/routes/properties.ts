@@ -3,23 +3,9 @@ import { prisma } from "../lib/prisma"
 import { Prisma } from "@prisma/client"
 import { authenticate } from "../middleware/auth"
 import { rateLimitMiddleware } from "../middleware/rate-limit"
+import { uniqueSlug } from "../lib/slug"
 
 const router = Router()
-
-function slugify(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 60)
-}
-
-async function uniqueSlug(base: string): Promise<string> {
-  const slug = slugify(base) || "property"
-  let candidate = slug
-  let n = 2
-  while (await prisma.property.findUnique({ where: { slug: candidate } })) {
-    candidate = `${slug}-${n}`
-    n += 1
-  }
-  return candidate
-}
 
 const PROPERTY_EDITABLE = [
   "title", "description", "price", "currency", "propertyType", "listingPurpose",

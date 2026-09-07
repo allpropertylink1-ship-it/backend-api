@@ -77,7 +77,8 @@ router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "s
 
 router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "verify-otp" }), async (req: Request, res: Response) => {
   try {
-    const { identifier, token, type } = req.body
+    const { identifier, token, type, rememberMe } = req.body
+    const rm = rememberMe ?? true
     if (!identifier || !token || !type) {
       res.status(400).json({ error: "Missing identifier, token, or type" })
       return
@@ -137,14 +138,38 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
     if (user) {
       const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
       const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
+
+      const userAgent = req.headers["user-agent"] || "unknown"
+      const ip = req.ip || req.socket.remoteAddress || "unknown"
+      const deviceId = crypto.createHash("sha256").update(`${userAgent}|${ip}`).digest("hex").slice(0, 16)
+      const sessionFamilyId = crypto.randomUUID()
+      const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
+
+      if (rm) {
+        const existing = await prisma.refreshToken.findMany({
+          where: { userId: user.id, authMethod: "user", rememberMe: true, revoked: false, expiresAt: { gt: new Date() } },
+          orderBy: { createdAt: "asc" },
+        })
+        if (existing.length >= 3) {
+          await prisma.refreshToken.update({ where: { id: existing[0].id }, data: { revoked: true } })
+        }
+      }
+
       await prisma.refreshToken.create({
         data: {
           token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
           userId: user.id,
-          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          authMethod: "user",
+          expiresAt: absoluteExpiry,
+          rememberMe: rm,
+          deviceId,
+          userAgent,
+          ipAddress: ip,
+          sessionFamilyId,
         },
       })
-      setTokenCookies(res, accessToken, refreshToken)
+
+      setTokenCookies(res, accessToken, refreshToken, rm)
       res.json({
         user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar, phone: user.phone, kycStatus: user.kycStatus, accountStatus: user.accountStatus, isAgent: user.isAgent, companyName: user.companyName, userTypes: user.userTypes },
       })
@@ -202,25 +227,27 @@ router.get("/verify-magic-link", rateLimitMiddleware({ max: 5, windowMs: 60000, 
   res.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate")
   res.set("Pragma", "no-cache")
   const token = req.query.token as string
+  const rememberMe = req.query.rememberMe === "true"
   if (!token) {
     res.status(400).json({ error: "Token required" })
     return
   }
-  await verifyMagicLink(token, res)
+  await verifyMagicLink(token, res, rememberMe)
 })
 
 router.post("/verify-magic-link", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "verify-magic-link" }), async (req: Request, res: Response) => {
-  const { token } = req.body
+  const { token, rememberMe } = req.body
   if (!token) {
     res.status(400).json({ error: "Token required" })
     return
   }
-  await verifyMagicLink(token, res)
+  await verifyMagicLink(token, res, rememberMe ?? true)
 })
 
 router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "oauth-google" }), async (req: Request, res: Response) => {
   try {
-    const { credential } = req.body
+    const { credential, rememberMe } = req.body
+    const rm = rememberMe ?? true
     if (!credential) {
       res.status(400).json({ error: "Missing credential" })
       return
@@ -303,15 +330,37 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
     const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
     const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
 
+    const userAgent = req.headers["user-agent"] || "unknown"
+    const ip = req.ip || req.socket.remoteAddress || "unknown"
+    const deviceId = crypto.createHash("sha256").update(`${userAgent}|${ip}`).digest("hex").slice(0, 16)
+    const sessionFamilyId = crypto.randomUUID()
+    const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
+
+    if (rm) {
+      const existing = await prisma.refreshToken.findMany({
+        where: { userId: user.id, authMethod: "user", rememberMe: true, revoked: false, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: "asc" },
+      })
+      if (existing.length >= 3) {
+        await prisma.refreshToken.update({ where: { id: existing[0].id }, data: { revoked: true } })
+      }
+    }
+
     await prisma.refreshToken.create({
       data: {
         token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
         userId: user.id,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        authMethod: "user",
+        expiresAt: absoluteExpiry,
+        rememberMe: rm,
+        deviceId,
+        userAgent,
+        ipAddress: ip,
+        sessionFamilyId,
       },
     })
 
-    setTokenCookies(res, accessToken, refreshToken)
+    setTokenCookies(res, accessToken, refreshToken, rm)
     res.json({
       user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar },
     })
@@ -507,7 +556,8 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
 
 router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "login" }), async (req: Request, res: Response) => {
   try {
-    const { email, phone, password } = req.body
+    const { email, phone, password, rememberMe } = req.body
+    const rm = rememberMe ?? true
     if ((!email && !phone) || !password) {
       res.status(400).json({ error: "Missing email/phone or password" })
       return
@@ -554,15 +604,37 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
     const accessToken = signAccessToken({ userId: user.id, email: jwtEmail, role: user.role, authMethod: "user" })
     const refreshToken = signRefreshToken({ userId: user.id, email: jwtEmail, role: user.role, authMethod: "user" })
 
+    const userAgent = req.headers["user-agent"] || "unknown"
+    const ip = req.ip || req.socket.remoteAddress || "unknown"
+    const deviceId = crypto.createHash("sha256").update(`${userAgent}|${ip}`).digest("hex").slice(0, 16)
+    const sessionFamilyId = crypto.randomUUID()
+    const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
+
+    if (rm) {
+      const existing = await prisma.refreshToken.findMany({
+        where: { userId: user.id, authMethod: "user", rememberMe: true, revoked: false, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: "asc" },
+      })
+      if (existing.length >= 3) {
+        await prisma.refreshToken.update({ where: { id: existing[0].id }, data: { revoked: true } })
+      }
+    }
+
     await prisma.refreshToken.create({
       data: {
         token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
         userId: user.id,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        authMethod: "user",
+        expiresAt: absoluteExpiry,
+        rememberMe: rm,
+        deviceId,
+        userAgent,
+        ipAddress: ip,
+        sessionFamilyId,
       },
     })
 
-    setTokenCookies(res, accessToken, refreshToken)
+    setTokenCookies(res, accessToken, refreshToken, rm)
     res.json({
       user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar, phone: user.phone, kycStatus: user.kycStatus, accountStatus: user.accountStatus, isAgent: user.isAgent, companyName: user.companyName, userTypes: user.userTypes },
     })
@@ -658,26 +730,58 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
         return null
       }
 
+      const rememberMe = stored.rememberMe ?? false
+      const sessionFamilyId = stored.sessionFamilyId
+      const authMethod = stored.authMethod || "user"
+
+      // Calculate absolute expiry: if rememberMe and has sessionFamily, cap at original login + 30 days
+      let absoluteExpiry: Date
+      if (rememberMe && sessionFamilyId) {
+        const family = await tx.refreshToken.findFirst({
+          where: { sessionFamilyId },
+          orderBy: { createdAt: "asc" },
+        })
+        if (family) {
+          absoluteExpiry = new Date(family.createdAt.getTime() + 30 * 24 * 60 * 60 * 1000)
+        } else {
+          absoluteExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+        }
+      } else {
+        absoluteExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+      }
+
+      const newExpiry = new Date(Math.min(Date.now() + (rememberMe ? 30 : 7) * 24 * 60 * 60 * 1000, absoluteExpiry.getTime()))
+
       await tx.refreshToken.update({
         where: { id: stored.id },
         data: { revoked: true },
       })
 
-      const user = await tx.user.findUnique({ where: { id: payload.userId } })
+      let user: { id: string; email: string; role: string } | null = null
+      if (authMethod === "agent") {
+        const agent = await tx.aplAgent.findUnique({ where: { id: payload.aplAgentId! } })
+        if (agent) {
+          const linkedUser = await tx.user.findFirst({ where: { aplAgentId: agent.id } })
+          if (linkedUser && linkedUser.email) user = { id: linkedUser.id, email: linkedUser.email, role: "AGENT" }
+        }
+      } else {
+        const dbUser = await tx.user.findUnique({ where: { id: payload.userId } })
+        if (dbUser && dbUser.email) user = { id: dbUser.id, email: dbUser.email, role: dbUser.role }
+      }
       if (!user) return null
 
       const accessToken = signAccessToken({
         userId: user.id,
-        email: user.email!,
+        email: user.email,
         role: user.role,
-        authMethod: payload.authMethod,
+        authMethod: authMethod as "user" | "agent" | "admin",
         ...(payload.aplAgentId ? { aplAgentId: payload.aplAgentId } : {}),
       })
       const refreshToken = signRefreshToken({
         userId: user.id,
-        email: user.email!,
+        email: user.email,
         role: user.role,
-        authMethod: payload.authMethod,
+        authMethod: authMethod as "user" | "agent" | "admin",
         ...(payload.aplAgentId ? { aplAgentId: payload.aplAgentId } : {}),
       })
 
@@ -685,11 +789,17 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
         data: {
           token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
           userId: user.id,
-          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          authMethod,
+          expiresAt: newExpiry,
+          rememberMe,
+          deviceId: stored.deviceId,
+          userAgent: stored.userAgent,
+          ipAddress: stored.ipAddress,
+          sessionFamilyId,
         },
       })
 
-      return { accessToken, refreshToken }
+      return { accessToken, refreshToken, rememberMe }
     })
 
     if (!result) {
@@ -698,7 +808,7 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
       return
     }
 
-    setTokenCookies(res, result.accessToken, result.refreshToken)
+    setTokenCookies(res, result.accessToken, result.refreshToken, result.rememberMe)
     res.json({ success: true })
   } catch (error) {
     console.error("[AUTH]", "Refresh error:", error instanceof Error ? error.message : error)
@@ -871,6 +981,12 @@ router.post("/reset-password", rateLimitMiddleware({ max: 3, windowMs: 300000, n
     await prisma.user.update({
       where: { email: resetToken.email },
       data: { passwordHash },
+    })
+
+    // Revoke all refresh tokens for this user (security event)
+    await prisma.refreshToken.updateMany({
+      where: { userId: (await prisma.user.findUnique({ where: { email: resetToken.email } }))?.id, authMethod: "user" },
+      data: { revoked: true },
     })
 
     await prisma.passwordResetToken.update({

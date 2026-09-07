@@ -12,7 +12,8 @@ const router = Router()
 
 router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "agent-login" }), async (req: Request, res: Response) => {
   try {
-    const { agentCode, password } = req.body
+    const { agentCode, password, rememberMe } = req.body
+    const rm = rememberMe ?? true
     if (!agentCode || !password) {
       res.status(400).json({ error: "APL Representative code and password required" })
       return
@@ -75,15 +76,37 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
       authMethod: "agent",
     })
 
+    const userAgent = req.headers["user-agent"] || "unknown"
+    const ip = req.ip || req.socket.remoteAddress || "unknown"
+    const deviceId = crypto.createHash("sha256").update(`${userAgent}|${ip}`).digest("hex").slice(0, 16)
+    const sessionFamilyId = crypto.randomUUID()
+    const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
+
+    if (rm) {
+      const existing = await prisma.refreshToken.findMany({
+        where: { userId: linkedUser.id, authMethod: "agent", rememberMe: true, revoked: false, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: "asc" },
+      })
+      if (existing.length >= 3) {
+        await prisma.refreshToken.update({ where: { id: existing[0].id }, data: { revoked: true } })
+      }
+    }
+
     await prisma.refreshToken.create({
       data: {
         token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
         userId: linkedUser.id,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        authMethod: "agent",
+        expiresAt: absoluteExpiry,
+        rememberMe: rm,
+        deviceId,
+        userAgent,
+        ipAddress: ip,
+        sessionFamilyId,
       },
     })
 
-    setTokenCookies(res, accessToken, refreshToken)
+    setTokenCookies(res, accessToken, refreshToken, rm)
     res.json({
       user: {
         id: linkedUser.id,
@@ -186,6 +209,15 @@ router.post("/agent-reset-password", rateLimitMiddleware({ max: 3, windowMs: 300
       data: { passwordHash, passwordChangedAt: new Date(), mustChangePassword: false },
     })
 
+    // Revoke all refresh tokens for this agent (security event)
+    const linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agent.id } })
+    if (linkedUser) {
+      await prisma.refreshToken.updateMany({
+        where: { userId: linkedUser.id, authMethod: "agent" },
+        data: { revoked: true },
+      })
+    }
+
     await prisma.passwordResetToken.update({
       where: { id: resetToken.id },
       data: { usedAt: new Date() },
@@ -230,6 +262,15 @@ router.post("/agent-activate", rateLimitMiddleware({ max: 3, windowMs: 300000, n
       where: { email: resetToken.email },
       data: { passwordHash, passwordChangedAt: new Date(), mustChangePassword: false },
     })
+
+    // Revoke all refresh tokens for this agent (security event)
+    const linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agent.id } })
+    if (linkedUser) {
+      await prisma.refreshToken.updateMany({
+        where: { userId: linkedUser.id, authMethod: "agent" },
+        data: { revoked: true },
+      })
+    }
 
     await prisma.passwordResetToken.update({
       where: { id: resetToken.id },
@@ -282,6 +323,15 @@ router.post("/agent-verify-email-change", rateLimitMiddleware({ max: 3, windowMs
         mustChangePassword: false,
       },
     })
+
+    // Revoke all refresh tokens for this agent (security event)
+    const linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agent.id } })
+    if (linkedUser) {
+      await prisma.refreshToken.updateMany({
+        where: { userId: linkedUser.id, authMethod: "agent" },
+        data: { revoked: true },
+      })
+    }
 
     const user = await prisma.user.findFirst({ where: { aplAgentId: agent.id } })
     if (user) {

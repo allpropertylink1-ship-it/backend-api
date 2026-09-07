@@ -15,28 +15,49 @@ export function generateOtp(): string {
 
 export const FRONTEND_URL = config.frontendUrl
 
-export function setTokenCookies(res: Response, accessToken: string, refreshToken: string): void {
+export function setTokenCookies(res: Response, accessToken: string, refreshToken: string, rememberMe = false): void {
   const isProduction = process.env.NODE_ENV === "production"
+  const isLocalhost = !isProduction && (config.frontendUrl?.includes("localhost") || config.frontendUrl?.includes("127.0.0.1"))
+  const cookieDomain = isProduction ? ".allpropertylink.co.ke" : undefined
+
+  const refreshMaxAge = rememberMe
+    ? 30 * 24 * 60 * 60 * 1000
+    : 7 * 24 * 60 * 60 * 1000
+
   const cookieOptions = {
     httpOnly: true,
-    secure: true,
-    sameSite: isProduction ? "none" as const : "lax" as const,
+    secure: !isLocalhost,
+    sameSite: isLocalhost ? "lax" as const : "none" as const,
     path: "/",
+    ...(cookieDomain && { domain: cookieDomain }),
   }
+
   res.cookie("access_token", accessToken, {
     ...cookieOptions,
     maxAge: 15 * 60 * 1000,
   })
   res.cookie("refresh_token", refreshToken, {
     ...cookieOptions,
-    maxAge: 7 * 24 * 60 * 60 * 1000,
+    maxAge: refreshMaxAge,
     path: "/api/auth",
   })
 }
 
 export function clearTokenCookies(res: Response): void {
-  res.clearCookie("access_token", { path: "/" })
-  res.clearCookie("refresh_token", { path: "/api/auth" })
+  const isProduction = process.env.NODE_ENV === "production"
+  const isLocalhost = !isProduction && (config.frontendUrl?.includes("localhost") || config.frontendUrl?.includes("127.0.0.1"))
+  const cookieDomain = isProduction ? ".allpropertylink.co.ke" : undefined
+
+  const cookieOptions = {
+    httpOnly: true,
+    secure: !isLocalhost,
+    sameSite: isLocalhost ? "lax" as const : "none" as const,
+    path: "/",
+    ...(cookieDomain && { domain: cookieDomain }),
+  }
+
+  res.clearCookie("access_token", cookieOptions)
+  res.clearCookie("refresh_token", { ...cookieOptions, path: "/api/auth" })
 }
 
 export function baseEmailHtml(content: string) {
@@ -68,7 +89,7 @@ export function getGoogleClient(): OAuth2Client | null {
   return googleClient
 }
 
-export async function verifyMagicLink(token: string, res: Response): Promise<void> {
+export async function verifyMagicLink(token: string, res: Response, rememberMe = true): Promise<void> {
   try {
     const hashed = crypto.createHash("sha256").update(token).digest("hex")
     const record = await prisma.magicLinkToken.findUnique({ where: { token: hashed } })
@@ -93,18 +114,35 @@ export async function verifyMagicLink(token: string, res: Response): Promise<voi
       data: { failedLoginAttempts: 0, lockedUntil: null, lastLogin: new Date() },
     })
 
+    const rm = rememberMe ?? true
     const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
     const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
+
+    const sessionFamilyId = crypto.randomUUID()
+    const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
+
+    if (rm) {
+      const existing = await prisma.refreshToken.findMany({
+        where: { userId: user.id, authMethod: "user", rememberMe: true, revoked: false, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: "asc" },
+      })
+      if (existing.length >= 3) {
+        await prisma.refreshToken.update({ where: { id: existing[0].id }, data: { revoked: true } })
+      }
+    }
 
     await prisma.refreshToken.create({
       data: {
         token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
         userId: user.id,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        authMethod: "user",
+        expiresAt: absoluteExpiry,
+        rememberMe: rm,
+        sessionFamilyId,
       },
     })
 
-    setTokenCookies(res, accessToken, refreshToken)
+    setTokenCookies(res, accessToken, refreshToken, rm)
     res.json({
       user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar },
     })
