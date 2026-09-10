@@ -110,12 +110,12 @@ async function main() {
   }
   await prisma.admin.upsert({
     where: { email: "admin@allpropertylink.com" },
-    update: { fullName: "Admin User", role: "ADMIN", permissions: fullPerms },
+    update: { fullName: "Admin User", role: "ADMIN", permissions: fullPerms, passwordHash: ADMIN_HASH },
     create: { email: "admin@allpropertylink.com", passwordHash: ADMIN_HASH, fullName: "Admin User", role: "ADMIN", permissions: fullPerms },
   })
   await prisma.admin.upsert({
     where: { email: "allpropertylink1@gmail.com" },
-    update: { fullName: "All Property Link Super Admin", role: "SUPER_ADMIN", permissions: fullPerms },
+    update: { fullName: "All Property Link Super Admin", role: "SUPER_ADMIN", permissions: fullPerms, passwordHash: ADMIN_HASH },
     create: { email: "allpropertylink1@gmail.com", passwordHash: ADMIN_HASH, fullName: "All Property Link Super Admin", role: "SUPER_ADMIN", permissions: fullPerms },
   })
   const admins = await prisma.admin.findMany({ select: { id: true } })

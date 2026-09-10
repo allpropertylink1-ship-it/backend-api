@@ -35,7 +35,7 @@ import urllib.request
 import urllib.error
 
 # ── Config ────────────────────────────────────────────────────────────────────
-BACKEND_DIR = pathlib.Path(r"C:\Users\User\Desktop\All Property Link\backend")
+BACKEND_DIR = pathlib.Path(r"C:\Users\User\Documents\All Property Link\backend")
 DIST_DIR = BACKEND_DIR / "dist"
 SCHEMA_PATH = BACKEND_DIR / "prisma" / "schema.prisma"
 TMP_DIR = pathlib.Path(r"C:\Users\User\AppData\Local\Temp\opencode\apl-deploy")

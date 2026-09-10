@@ -46,6 +46,8 @@ router.get("/", async (req: Request, res: Response) => {
     const city = searchParams.get("city") || ""
     const page = Math.max(1, parseInt(searchParams.get("page") || "1"))
     const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "20")))
+    const sort = searchParams.get("sort") || "createdAt"
+    const order = (searchParams.get("order") || "desc").toLowerCase()
 
     const where: Record<string, unknown> = {
       moderationStatus: "APPROVED",
@@ -72,10 +74,16 @@ router.get("/", async (req: Request, res: Response) => {
       }
     }
 
+    const allowedSort = ["createdAt", "price", "viewCount"]
+    const allowedOrder = ["asc", "desc"]
+    const orderBy = allowedSort.includes(sort) && allowedOrder.includes(order)
+      ? { [sort]: order }
+      : { createdAt: "desc" }
+
     const [services, total] = await Promise.all([
       prisma.serviceListing.findMany({
         where: where as any,
-        orderBy: { createdAt: "desc" },
+        orderBy: orderBy as any,
         skip: (page - 1) * limit,
         take: limit,
         select: {

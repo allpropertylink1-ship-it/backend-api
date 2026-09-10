@@ -49,6 +49,11 @@ router.post("/admin-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
       return
     }
 
+    if (!admin.passwordHash) {
+      res.status(401).json({ error: "Invalid credentials" })
+      return
+    }
+
     const valid = await bcrypt.compare(password, admin.passwordHash)
     if (!valid) {
       const newAttempts = admin.failedLoginAttempts + 1
@@ -73,36 +78,6 @@ router.post("/admin-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
 
     const accessToken = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
     const refreshToken = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
-
-    const userAgent = req.headers["user-agent"] || "unknown"
-    const ip = req.ip || req.socket.remoteAddress || "unknown"
-    const deviceId = crypto.createHash("sha256").update(`${userAgent}|${ip}`).digest("hex").slice(0, 16)
-    const sessionFamilyId = crypto.randomUUID()
-    const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
-
-    if (rm) {
-      const existing = await prisma.refreshToken.findMany({
-        where: { userId: admin.id, authMethod: "admin", rememberMe: true, revoked: false, expiresAt: { gt: new Date() } },
-        orderBy: { createdAt: "asc" },
-      })
-      if (existing.length >= 3) {
-        await prisma.refreshToken.update({ where: { id: existing[0].id }, data: { revoked: true } })
-      }
-    }
-
-    await prisma.refreshToken.create({
-      data: {
-        token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
-        userId: admin.id,
-        authMethod: "admin",
-        expiresAt: absoluteExpiry,
-        rememberMe: rm,
-        deviceId,
-        userAgent,
-        ipAddress: ip,
-        sessionFamilyId,
-      },
-    })
 
     setTokenCookies(res, accessToken, refreshToken, rm)
     res.json({

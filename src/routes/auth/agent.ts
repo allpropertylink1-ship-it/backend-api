@@ -45,20 +45,30 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
 
     let linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agent.id }, select: { id: true } })
     if (!linkedUser) {
-      const nameParts = agent.fullName.trim().split(/\s+/)
-      linkedUser = await prisma.user.create({
-        data: {
-          email: agent.email,
-          firstName: nameParts[0] || agent.fullName,
-          lastName: nameParts.slice(1).join(" ") || ".",
-          phone: agent.phone,
-          role: "AGENT",
-          isAgent: true,
-          aplAgentId: agent.id,
-          accountStatus: "ACTIVE",
-        },
-        select: { id: true },
-      })
+      // Check if a user with this email already exists (from migration)
+      let existingUser = await prisma.user.findFirst({ where: { email: agent.email, deletedAt: null } })
+      if (existingUser) {
+        linkedUser = await prisma.user.update({
+          where: { id: existingUser.id },
+          data: { aplAgentId: agent.id, isAgent: true, role: "AGENT", accountStatus: "ACTIVE" },
+          select: { id: true },
+        })
+      } else {
+        const nameParts = agent.fullName.trim().split(/\s+/)
+        linkedUser = await prisma.user.create({
+          data: {
+            email: agent.email,
+            firstName: nameParts[0] || agent.fullName,
+            lastName: nameParts.slice(1).join(" ") || ".",
+            phone: agent.phone,
+            role: "AGENT",
+            isAgent: true,
+            aplAgentId: agent.id,
+            accountStatus: "ACTIVE",
+          },
+          select: { id: true },
+        })
+      }
     }
 
     const accessToken = signAccessToken({

@@ -39,7 +39,7 @@ export function setTokenCookies(res: Response, accessToken: string, refreshToken
   res.cookie("refresh_token", refreshToken, {
     ...cookieOptions,
     maxAge: refreshMaxAge,
-    path: "/api/auth",
+    path: "/",
   })
 }
 
@@ -57,7 +57,7 @@ export function clearTokenCookies(res: Response): void {
   }
 
   res.clearCookie("access_token", cookieOptions)
-  res.clearCookie("refresh_token", { ...cookieOptions, path: "/api/auth" })
+  res.clearCookie("refresh_token", { ...cookieOptions, path: "/" })
 }
 
 export function baseEmailHtml(content: string) {

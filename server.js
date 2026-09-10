@@ -144,6 +144,16 @@ if (process.env.RUN_BOOTSTRAP === "0") {
   if (transferRequested) plan.push("transfer")
   fs.writeFileSync(runningMarker, new Date().toISOString())
   startBootstrap(plan)
+
+  // Wait for Prisma generate to complete before booting the app (avoids PrismaClientValidationError)
+  if (mode === "forced" || mode === "initial" || mode === "transfer-requested") {
+    console.log("[bootstrap] Waiting 35s for Prisma generate to complete...")
+    const start = Date.now()
+    while (Date.now() - start < 35000) {
+      // busy wait - acceptable for 35s during startup
+    }
+    console.log("[bootstrap] Wait complete, booting app")
+  }
 }
 
 require("./dist/index.js")

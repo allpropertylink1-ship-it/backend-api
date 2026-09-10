@@ -893,6 +893,7 @@ router.get("/me", async (req: Request, res: Response) => {
       select: {
         id: true, email: true, firstName: true, lastName: true, role: true, avatar: true,
         phone: true, kycStatus: true, accountStatus: true, isAgent: true, aplAgentId: true,
+        referredByAgentCode: true,
         companyName: true, category: true, createdAt: true, userTypes: true, primaryUserType: true,
         onboardingComplete: true,
       },

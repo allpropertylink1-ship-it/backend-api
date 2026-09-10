@@ -1,0 +1,1 @@
+put C:\Users\User\AppData\Local\Temp\opencode\apl-deploy\restart.txt /home/uurpnicr/public_html/api.allpropertylink.co.ke/tmp/restart.txt

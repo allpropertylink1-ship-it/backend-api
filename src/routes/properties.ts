@@ -36,6 +36,8 @@ router.get("/", async (req: Request, res: Response) => {
     const bedrooms = searchParams.get("bedrooms") || ""
     const page = Math.max(1, parseInt(searchParams.get("page") || "1"))
     const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "12")))
+    const sort = searchParams.get("sort") || "createdAt"
+    const order = (searchParams.get("order") || "desc").toLowerCase()
 
     const where: Record<string, unknown> = {
       deletedAt: null,
@@ -61,10 +63,16 @@ router.get("/", async (req: Request, res: Response) => {
       where.price = priceFilter
     }
 
+    const allowedSort = ["createdAt", "price", "viewCount"]
+    const allowedOrder = ["asc", "desc"]
+    const orderBy = allowedSort.includes(sort) && allowedOrder.includes(order)
+      ? { [sort]: order }
+      : { createdAt: "desc" }
+
     const [properties, total] = await Promise.all([
       prisma.property.findMany({
         where: where as any,
-        orderBy: { createdAt: "desc" },
+        orderBy: orderBy as any,
         skip: (page - 1) * limit,
         take: limit,
         select: {
