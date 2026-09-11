@@ -118,12 +118,11 @@ export async function verifyMagicLink(token: string, res: Response, rememberMe =
     const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
     const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
 
-    const sessionFamilyId = crypto.randomUUID()
     const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
 
     if (rm) {
       const existing = await prisma.refreshToken.findMany({
-        where: { userId: user.id, authMethod: "user", rememberMe: true, revoked: false, expiresAt: { gt: new Date() } },
+        where: { userId: user.id, revoked: false, expiresAt: { gt: new Date() } },
         orderBy: { createdAt: "asc" },
       })
       if (existing.length >= 3) {
@@ -135,10 +134,7 @@ export async function verifyMagicLink(token: string, res: Response, rememberMe =
       data: {
         token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
         userId: user.id,
-        authMethod: "user",
         expiresAt: absoluteExpiry,
-        rememberMe: rm,
-        sessionFamilyId,
       },
     })
 

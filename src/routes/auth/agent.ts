@@ -86,15 +86,11 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
       authMethod: "agent",
     })
 
-    const userAgent = req.headers["user-agent"] || "unknown"
-    const ip = req.ip || req.socket.remoteAddress || "unknown"
-    const deviceId = crypto.createHash("sha256").update(`${userAgent}|${ip}`).digest("hex").slice(0, 16)
-    const sessionFamilyId = crypto.randomUUID()
     const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
 
     if (rm) {
       const existing = await prisma.refreshToken.findMany({
-        where: { userId: linkedUser.id, authMethod: "agent", rememberMe: true, revoked: false, expiresAt: { gt: new Date() } },
+        where: { userId: linkedUser.id, revoked: false, expiresAt: { gt: new Date() } },
         orderBy: { createdAt: "asc" },
       })
       if (existing.length >= 3) {
@@ -106,13 +102,7 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
       data: {
         token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
         userId: linkedUser.id,
-        authMethod: "agent",
         expiresAt: absoluteExpiry,
-        rememberMe: rm,
-        deviceId,
-        userAgent,
-        ipAddress: ip,
-        sessionFamilyId,
       },
     })
 
@@ -223,7 +213,7 @@ router.post("/agent-reset-password", rateLimitMiddleware({ max: 3, windowMs: 300
     const linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agent.id } })
     if (linkedUser) {
       await prisma.refreshToken.updateMany({
-        where: { userId: linkedUser.id, authMethod: "agent" },
+        where: { userId: linkedUser.id },
         data: { revoked: true },
       })
     }
@@ -277,7 +267,7 @@ router.post("/agent-activate", rateLimitMiddleware({ max: 3, windowMs: 300000, n
     const linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agent.id } })
     if (linkedUser) {
       await prisma.refreshToken.updateMany({
-        where: { userId: linkedUser.id, authMethod: "agent" },
+        where: { userId: linkedUser.id },
         data: { revoked: true },
       })
     }
@@ -338,7 +328,7 @@ router.post("/agent-verify-email-change", rateLimitMiddleware({ max: 3, windowMs
     const linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agent.id } })
     if (linkedUser) {
       await prisma.refreshToken.updateMany({
-        where: { userId: linkedUser.id, authMethod: "agent" },
+        where: { userId: linkedUser.id },
         data: { revoked: true },
       })
     }

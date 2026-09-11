@@ -164,7 +164,7 @@ router.post("/admin-reset-password", rateLimitMiddleware({ max: 3, windowMs: 300
 
     // Revoke all refresh tokens for this admin (security event)
     await prisma.refreshToken.updateMany({
-      where: { userId: admin.id, authMethod: "admin" },
+      where: { userId: admin.id },
       data: { revoked: true },
     })
 

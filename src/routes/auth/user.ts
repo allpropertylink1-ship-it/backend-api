@@ -139,15 +139,11 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
       const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
       const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
 
-      const userAgent = req.headers["user-agent"] || "unknown"
-      const ip = req.ip || req.socket.remoteAddress || "unknown"
-      const deviceId = crypto.createHash("sha256").update(`${userAgent}|${ip}`).digest("hex").slice(0, 16)
-      const sessionFamilyId = crypto.randomUUID()
       const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
 
       if (rm) {
         const existing = await prisma.refreshToken.findMany({
-          where: { userId: user.id, authMethod: "user", rememberMe: true, revoked: false, expiresAt: { gt: new Date() } },
+          where: { userId: user.id, revoked: false, expiresAt: { gt: new Date() } },
           orderBy: { createdAt: "asc" },
         })
         if (existing.length >= 3) {
@@ -159,13 +155,7 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
         data: {
           token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
           userId: user.id,
-          authMethod: "user",
           expiresAt: absoluteExpiry,
-          rememberMe: rm,
-          deviceId,
-          userAgent,
-          ipAddress: ip,
-          sessionFamilyId,
         },
       })
 
@@ -330,15 +320,11 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
     const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
     const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
 
-    const userAgent = req.headers["user-agent"] || "unknown"
-    const ip = req.ip || req.socket.remoteAddress || "unknown"
-    const deviceId = crypto.createHash("sha256").update(`${userAgent}|${ip}`).digest("hex").slice(0, 16)
-    const sessionFamilyId = crypto.randomUUID()
     const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
 
     if (rm) {
       const existing = await prisma.refreshToken.findMany({
-        where: { userId: user.id, authMethod: "user", rememberMe: true, revoked: false, expiresAt: { gt: new Date() } },
+        where: { userId: user.id, revoked: false, expiresAt: { gt: new Date() } },
         orderBy: { createdAt: "asc" },
       })
       if (existing.length >= 3) {
@@ -350,13 +336,7 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
       data: {
         token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
         userId: user.id,
-        authMethod: "user",
         expiresAt: absoluteExpiry,
-        rememberMe: rm,
-        deviceId,
-        userAgent,
-        ipAddress: ip,
-        sessionFamilyId,
       },
     })
 
@@ -604,15 +584,11 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
     const accessToken = signAccessToken({ userId: user.id, email: jwtEmail, role: user.role, authMethod: "user" })
     const refreshToken = signRefreshToken({ userId: user.id, email: jwtEmail, role: user.role, authMethod: "user" })
 
-    const userAgent = req.headers["user-agent"] || "unknown"
-    const ip = req.ip || req.socket.remoteAddress || "unknown"
-    const deviceId = crypto.createHash("sha256").update(`${userAgent}|${ip}`).digest("hex").slice(0, 16)
-    const sessionFamilyId = crypto.randomUUID()
     const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
 
     if (rm) {
       const existing = await prisma.refreshToken.findMany({
-        where: { userId: user.id, authMethod: "user", rememberMe: true, revoked: false, expiresAt: { gt: new Date() } },
+        where: { userId: user.id, revoked: false, expiresAt: { gt: new Date() } },
         orderBy: { createdAt: "asc" },
       })
       if (existing.length >= 3) {
@@ -624,13 +600,7 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
       data: {
         token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
         userId: user.id,
-        authMethod: "user",
         expiresAt: absoluteExpiry,
-        rememberMe: rm,
-        deviceId,
-        userAgent,
-        ipAddress: ip,
-        sessionFamilyId,
       },
     })
 
@@ -731,23 +701,24 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
       }
 
       const rememberMe = stored.rememberMe ?? false
-      const sessionFamilyId = stored.sessionFamilyId
-      const authMethod = stored.authMethod || "user"
+      const authMethod = payload.authMethod || stored.authMethod || "user"
 
-      // Calculate absolute expiry: if rememberMe and has sessionFamily, cap at original login + 30 days
-      let absoluteExpiry: Date
+      // Absolute expiry cap via session family (newer Prisma client); fall back
+      // to a rolling window when the column is unavailable on the server.
+      let absoluteExpiry = new Date(Date.now() + (rememberMe ? 30 : 7) * 24 * 60 * 60 * 1000)
+      const sessionFamilyId = stored.sessionFamilyId
       if (rememberMe && sessionFamilyId) {
-        const family = await tx.refreshToken.findFirst({
-          where: { sessionFamilyId },
-          orderBy: { createdAt: "asc" },
-        })
-        if (family) {
-          absoluteExpiry = new Date(family.createdAt.getTime() + 30 * 24 * 60 * 60 * 1000)
-        } else {
-          absoluteExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+        try {
+          const family = await tx.refreshToken.findFirst({
+            where: { sessionFamilyId },
+            orderBy: { createdAt: "asc" },
+          })
+          if (family) {
+            absoluteExpiry = new Date(family.createdAt.getTime() + 30 * 24 * 60 * 60 * 1000)
+          }
+        } catch {
+          // Older Prisma client without sessionFamilyId: keep rolling window
         }
-      } else {
-        absoluteExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
       }
 
       const newExpiry = new Date(Math.min(Date.now() + (rememberMe ? 30 : 7) * 24 * 60 * 60 * 1000, absoluteExpiry.getTime()))
@@ -789,13 +760,7 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
         data: {
           token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
           userId: user.id,
-          authMethod,
           expiresAt: newExpiry,
-          rememberMe,
-          deviceId: stored.deviceId,
-          userAgent: stored.userAgent,
-          ipAddress: stored.ipAddress,
-          sessionFamilyId,
         },
       })
 
@@ -986,7 +951,7 @@ router.post("/reset-password", rateLimitMiddleware({ max: 3, windowMs: 300000, n
 
     // Revoke all refresh tokens for this user (security event)
     await prisma.refreshToken.updateMany({
-      where: { userId: (await prisma.user.findUnique({ where: { email: resetToken.email } }))?.id, authMethod: "user" },
+      where: { userId: (await prisma.user.findUnique({ where: { email: resetToken.email } }))?.id },
       data: { revoked: true },
     })
 
