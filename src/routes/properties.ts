@@ -2,8 +2,10 @@ import { Router, Request, Response } from "express"
 import { prisma } from "../lib/prisma"
 import { Prisma } from "@prisma/client"
 import { authenticate } from "../middleware/auth"
+import { rejectRep, requireUserTypes } from "../middleware/persona"
 import { rateLimitMiddleware } from "../middleware/rate-limit"
 import { uniqueSlug } from "../lib/slug"
+import { SUB_TYPES } from "../lib/validations"
 
 const router = Router()
 
@@ -107,13 +109,20 @@ router.get("/", async (req: Request, res: Response) => {
   }
 })
 
-router.post("/", authenticate, async (req: Request, res: Response) => {
+router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AGENT"), async (req: Request, res: Response) => {
   try {
-    const { title, description, price, currency, propertyType, listingPurpose, address, city, region, bedrooms, bathrooms, area, features, images, latitude, longitude } = req.body
+    const { title, description, price, currency, propertyType, listingPurpose, subType, address, city, region, bedrooms, bathrooms, area, features, images, latitude, longitude } = req.body
 
     if (!title || !description || !address || !city || !region || !propertyType) {
       res.status(400).json({ error: "title, description, address, city, region, and propertyType are required" })
       return
+    }
+    if (subType) {
+      const allowed = (SUB_TYPES[propertyType] || []).map((s) => s.value)
+      if (!allowed.includes(subType)) {
+        res.status(400).json({ error: `Invalid subType for ${propertyType}` })
+        return
+      }
     }
 
     const property = await prisma.property.create({
@@ -125,6 +134,7 @@ router.post("/", authenticate, async (req: Request, res: Response) => {
         currency: currency || "KES",
         propertyType,
         listingPurpose: listingPurpose || undefined,
+        subType: subType || undefined,
         address,
         city,
         region,
@@ -234,12 +244,18 @@ router.delete("/:id", authenticate, async (req: Request, res: Response) => {
     const propertyId = String(req.params.id)
     const userId = req.user!.userId
 
-    const existing = await prisma.property.findUnique({ where: { id: propertyId } })
+    const existing = await prisma.property.findUnique({
+      where: { id: propertyId },
+      include: { agent: { select: { id: true, aplAgentId: true } } },
+    })
     if (!existing || existing.deletedAt) {
       res.status(404).json({ error: "Property not found" })
       return
     }
-    if (existing.agentId !== userId && req.user!.role !== "ADMIN") {
+    const isOwner = existing.agentId === userId
+    const isAdmin = req.user!.role === "ADMIN"
+    const isRep = !isOwner && !isAdmin && req.user!.aplAgentId != null && existing.agent?.aplAgentId === req.user!.aplAgentId
+    if (!isOwner && !isAdmin && !isRep) {
       res.status(403).json({ error: "Not authorized to delete this property" })
       return
     }
@@ -248,6 +264,34 @@ router.delete("/:id", authenticate, async (req: Request, res: Response) => {
       where: { id: propertyId },
       data: { deletedAt: new Date() },
     })
+
+    if (isRep) {
+      try {
+        await prisma.auditLog.create({
+          data: {
+            action: "PROPERTY_REP_DELETE",
+            entityType: "PROPERTY",
+            entityId: propertyId,
+            oldData: { title: existing.title } as unknown as Prisma.InputJsonValue,
+            ipAddress: req.ip || null,
+            userId: req.user!.userId,
+          },
+        })
+        if (existing.agentId) {
+          await prisma.notification.create({
+            data: {
+              userId: existing.agentId,
+              type: "SYSTEM",
+              title: "Listing deleted by your representative",
+              message: `Your All Property Link representative deleted "${existing.title}".`,
+              link: "/dashboard/listings",
+            },
+          })
+        }
+      } catch (error) {
+        console.error("[PROPERTIES]", "Rep delete audit/notification error:", error instanceof Error ? error.message : error)
+      }
+    }
 
     res.json({ success: true })
   } catch (error) {

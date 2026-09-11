@@ -1,5 +1,37 @@
 import { z } from "zod"
 
+// Optional sub-type per physical structure. A subType is only valid for its
+// own propertyType (e.g. PENTHOUSE is an APARTMENT, never LAND).
+export const SUB_TYPES: Record<string, { value: string; label: string }[]> = {
+  HOUSE: [
+    { value: "BUNGALOW", label: "Bungalow" },
+    { value: "MAISONETTE", label: "Maisonette" },
+    { value: "VILLA", label: "Villa" },
+    { value: "TOWNHOUSE", label: "Townhouse" },
+    { value: "MANSION", label: "Mansion" },
+  ],
+  APARTMENT: [
+    { value: "BEDSITTER", label: "Bedsitter" },
+    { value: "STUDIO", label: "Studio" },
+    { value: "1_BEDROOM", label: "1 Bedroom" },
+    { value: "2_BEDROOM", label: "2 Bedroom" },
+    { value: "3_BEDROOM", label: "3 Bedroom" },
+    { value: "PENTHOUSE", label: "Penthouse" },
+  ],
+  LAND: [
+    { value: "EMPTY_PLOT", label: "Empty Plot" },
+    { value: "AGRICULTURAL", label: "Agricultural" },
+    { value: "COMMERCIAL_PLOT", label: "Commercial Plot" },
+  ],
+  COMMERCIAL: [
+    { value: "OFFICE", label: "Office" },
+    { value: "SHOP", label: "Shop" },
+    { value: "WAREHOUSE", label: "Warehouse" },
+    { value: "FACTORY", label: "Factory" },
+    { value: "RESTAURANT", label: "Restaurant" },
+  ],
+}
+
 export const propertyCreateSchema = z.object({
   title: z.string().min(3, "Title must be at least 3 characters"),
   description: z.string().min(10, "Description must be at least 10 characters"),
@@ -7,6 +39,7 @@ export const propertyCreateSchema = z.object({
   currency: z.string().default("KES"),
   propertyType: z.enum(["APARTMENT", "HOUSE", "LAND", "COMMERCIAL"]),
   listingPurpose: z.enum(["FOR_SALE", "FOR_RENT_LONG_TERM", "FOR_RENT_SHORT_TERM"]).optional(),
+  subType: z.string().optional(),
   address: z.string().min(1, "Address is required"),
   city: z.string().min(1, "City is required"),
   region: z.string().min(1, "Region is required"),
@@ -17,6 +50,13 @@ export const propertyCreateSchema = z.object({
   images: z.array(z.string()).optional(),
   latitude: z.number().optional(),
   longitude: z.number().optional(),
+}).superRefine((v, ctx) => {
+  if (v.subType) {
+    const allowed = (SUB_TYPES[v.propertyType] || []).map((s) => s.value)
+    if (!allowed.includes(v.subType)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["subType"], message: `Invalid subType for ${v.propertyType}` })
+    }
+  }
 })
 
 export type PropertyCreateInput = z.infer<typeof propertyCreateSchema>

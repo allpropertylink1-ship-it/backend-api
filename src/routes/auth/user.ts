@@ -29,6 +29,15 @@ router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "s
       return
     }
 
+    // Banned / suspended / rejected / deleted accounts cannot request codes.
+    const statusRow = type === "EMAIL_VERIFICATION"
+      ? await prisma.user.findUnique({ where: { email: identifier }, select: { accountStatus: true, deletedAt: true } })
+      : await prisma.user.findFirst({ where: { phone: identifier }, select: { accountStatus: true, deletedAt: true } })
+    if (statusRow && (statusRow.deletedAt || ["BANNED", "SUSPENDED", "REJECTED"].includes(statusRow.accountStatus))) {
+      res.status(403).json({ error: "This account is not eligible for verification codes" })
+      return
+    }
+
     const lastOtp = await prisma.otpToken.findFirst({
       where: { identifier, type, usedAt: null, expiresAt: { gt: new Date() } },
       orderBy: { createdAt: "desc" },
@@ -128,10 +137,13 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
       }
       user = await prisma.user.create({ data: data as any })
     } else if (user) {
+      // Never upgrade a banned / suspended / rejected account back to ACTIVE
+      // via OTP verification; leave its status untouched.
+      const reactivate = user.accountStatus === "ACTIVE" || user.accountStatus === "PENDING_APPROVAL"
       if (type === "EMAIL_VERIFICATION") {
-        await prisma.user.update({ where: { id: user.id }, data: { emailVerified: new Date(), accountStatus: "ACTIVE" } })
+        await prisma.user.update({ where: { id: user.id }, data: { emailVerified: new Date(), ...(reactivate ? { accountStatus: "ACTIVE" as const } : {}) } })
       } else {
-        await prisma.user.update({ where: { id: user.id }, data: { phoneVerified: true, accountStatus: "ACTIVE" } })
+        await prisma.user.update({ where: { id: user.id }, data: { phoneVerified: true, ...(reactivate ? { accountStatus: "ACTIVE" as const } : {}) } })
       }
     }
 
@@ -183,6 +195,12 @@ router.post("/magic-link", rateLimitMiddleware({ max: 3, windowMs: 60000, name: 
 
     const user = await prisma.user.findFirst({ where: { email, deletedAt: null } })
     if (!user) {
+      res.json({ success: true })
+      return
+    }
+    // Suspended / banned / rejected accounts cannot request magic links.
+    // Respond success without sending anything to avoid account enumeration.
+    if (user.accountStatus !== "ACTIVE") {
       res.json({ success: true })
       return
     }
@@ -310,6 +328,11 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
           </table>
         `))
       }
+    }
+
+    if (user.accountStatus !== "ACTIVE" && user.role !== "ADMIN") {
+      res.status(403).json({ error: "Account is not active. Please contact support." })
+      return
     }
 
     await prisma.user.update({
@@ -661,7 +684,19 @@ router.post("/phone-login", rateLimitMiddleware({ max: 3, windowMs: 60000, name:
   }
 })
 
-router.post("/logout", (_req: Request, res: Response) => {
+router.post("/logout", async (req: Request, res: Response) => {
+  try {
+    const token = req.cookies?.access_token
+    if (token) {
+      const payload = verifyAccessToken(token)
+      await prisma.refreshToken.updateMany({
+        where: { userId: payload.userId, revoked: false },
+        data: { revoked: true },
+      })
+    }
+  } catch {
+    // Best-effort: logout succeeds even if the token is already invalid
+  }
   clearTokenCookies(res)
   res.json({ success: true })
 })
@@ -731,13 +766,14 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
       let user: { id: string; email: string; role: string } | null = null
       if (authMethod === "agent") {
         const agent = await tx.aplAgent.findUnique({ where: { id: payload.aplAgentId! } })
-        if (agent) {
-          const linkedUser = await tx.user.findFirst({ where: { aplAgentId: agent.id } })
-          if (linkedUser && linkedUser.email) user = { id: linkedUser.id, email: linkedUser.email, role: "AGENT" }
-        }
+        if (!agent || agent.status !== "ACTIVE") return null
+        const linkedUser = await tx.user.findFirst({ where: { aplAgentId: agent.id } })
+        if (linkedUser && linkedUser.email) user = { id: linkedUser.id, email: linkedUser.email, role: "AGENT" }
       } else {
         const dbUser = await tx.user.findUnique({ where: { id: payload.userId } })
-        if (dbUser && dbUser.email) user = { id: dbUser.id, email: dbUser.email, role: dbUser.role }
+        if (!dbUser || dbUser.deletedAt || dbUser.email == null) return null
+        if (dbUser.accountStatus !== "ACTIVE" && dbUser.role !== "ADMIN") return null
+        user = { id: dbUser.id, email: dbUser.email, role: dbUser.role }
       }
       if (!user) return null
 
@@ -875,7 +911,7 @@ router.get("/me", async (req: Request, res: Response) => {
       }
     }
 
-    res.json({ user: user ? { ...user, ...agentInfo, authMethod, aplAgentId: tokenAplAgentId || user.aplAgentId } : null })
+    res.json({ user: user ? { ...user, ...agentInfo, isAgent: user.isAgent || user.aplAgentId != null, authMethod, aplAgentId: tokenAplAgentId || user.aplAgentId } : null })
   } catch (error) {
     console.error("[AUTH]", "Me error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })

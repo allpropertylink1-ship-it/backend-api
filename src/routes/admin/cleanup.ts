@@ -9,7 +9,7 @@ interface CleanupResult {
   kept: string[]
 }
 
-router.post("/", requireAdmin, async (_req: Request, res: Response) => {
+router.post("/", requireAdmin, (req, res, next) => { if (req.adminRole !== "SUPER_ADMIN") { res.status(403).json({ error: "Only super admins can run cleanup" }); return }; next() }, async (_req: Request, res: Response) => {
   try {
     const result: CleanupResult = { deleted: {}, kept: [] }
 

@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express"
 import bcrypt from "bcryptjs"
 import { prisma } from "../../lib/prisma"
+import { Prisma } from "@prisma/client"
 import { authenticate } from "../../middleware/auth"
 import { resolveAplAgentId } from "../../middleware/agent"
 import { rateLimitMiddleware } from "../../middleware/rate-limit"
@@ -213,6 +214,11 @@ router.post(
       return res.status(403).json({ error: "Referred user must have KYC verified to create listings" })
     }
 
+    // 2b. OWNER CONSENT: rep must confirm the owner agreed to this listing
+    if (req.body.ownerConsent !== true) {
+      return res.status(400).json({ error: "Owner consent confirmation is required" })
+    }
+
     // 3. Validate request body
     const validation = propertyCreateSchema.safeParse(req.body)
     if (!validation.success) {
@@ -228,9 +234,10 @@ router.post(
         description: data.description,
         price: data.price != null ? data.price : undefined,
         currency: data.currency || "KES",
-        propertyType: data.propertyType,
-        listingPurpose: data.listingPurpose,
-        address: data.address,
+          propertyType: data.propertyType,
+          listingPurpose: data.listingPurpose,
+          subType: data.subType || undefined,
+          address: data.address,
         city: data.city,
         region: data.region,
         bedrooms: data.bedrooms,
@@ -419,5 +426,249 @@ router.post("/first-password-change", authenticate, resolveAplAgentId, async (re
 
   res.json({ success: true })
 })
+
+// ─── Rep services for referrals ─────────────────────────────────────
+// Mirrors the property flow: create goes LIVE immediately (KYC-verified
+// referrals only), edits re-enter review with an audit trail, deletes are
+// hard deletes with owner notification. Consent checkbox required on create.
+
+// GET /api/agent/services/categories - category tree for rep service forms
+router.get("/services/categories", authenticate, resolveAplAgentId, async (_req: Request, res: Response) => {
+  try {
+    const categories = await prisma.serviceCategory.findMany({
+      orderBy: { name: "asc" },
+      include: { children: { orderBy: { name: "asc" } } },
+    })
+    res.json({ categories: categories.filter((c) => !c.parentId) })
+  } catch (error) {
+    console.error("[AGENT/SERVICES]", "Categories error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+// POST /api/agent/referrals/:id/services - Create service for a referred user
+router.post(
+  "/referrals/:id/services",
+  authenticate,
+  resolveAplAgentId,
+  rateLimitMiddleware({ max: 10, windowMs: 60 * 60 * 1000, name: "agent-create-service" }),
+  async (req: Request, res: Response) => {
+    const agentId = req.user!.aplAgentId!
+    const referralId = String(req.params.id)
+
+    const referral = await prisma.user.findFirst({
+      where: { id: referralId, aplAgentId: agentId, deletedAt: null },
+      select: { id: true, email: true, firstName: true, lastName: true, kycStatus: true },
+    })
+    if (!referral) {
+      return res.status(404).json({ error: "Referred user not found" })
+    }
+    if (referral.kycStatus !== "VERIFIED") {
+      return res.status(403).json({ error: "Referred user must have KYC verified to create listings" })
+    }
+    if (req.body.ownerConsent !== true) {
+      return res.status(400).json({ error: "Owner consent confirmation is required" })
+    }
+
+    const { categoryId, title, description, price, currency, pricePeriod, location, city, region, images } = req.body
+    if (!categoryId || !title || !description) {
+      return res.status(400).json({ error: "categoryId, title, and description are required" })
+    }
+    const category = await prisma.serviceCategory.findUnique({ where: { id: String(categoryId) }, select: { id: true } })
+    if (!category) {
+      return res.status(400).json({ error: "Invalid categoryId" })
+    }
+
+    const service = await prisma.serviceListing.create({
+      data: {
+        userId: referral.id,
+        categoryId: category.id,
+        title,
+        description,
+        price: price != null ? parseFloat(price) : undefined,
+        currency: currency || "KES",
+        pricePeriod: pricePeriod || "TOTAL",
+        location,
+        city,
+        region,
+        images: Array.isArray(images) ? images : [],
+        moderationStatus: "APPROVED",
+        status: "ACTIVE",
+      },
+    })
+
+    try {
+      await createNotification({
+        userId: referral.id,
+        type: "SYSTEM",
+        title: "New Service Created by Your Representative",
+        message: `Your All Property Link representative created a new service "${title}" on your behalf.`,
+        link: "/dashboard/services",
+      })
+      if (referral.email) {
+        await sendListingCreatedByRepEmail({
+          to: referral.email,
+          userFirstName: referral.firstName,
+          listingTitle: title,
+          listingUrl: `${config.frontendUrl}/dashboard/services`,
+        })
+      }
+    } catch (e) {
+      console.error("[AGENT/CREATE_SERVICE]", "Notification error:", e)
+    }
+
+    res.status(201).json({ service })
+  }
+)
+
+// GET /api/agent/referrals/:id/services/:serviceId - Single referral service
+router.get(
+  "/referrals/:id/services/:serviceId",
+  authenticate,
+  resolveAplAgentId,
+  async (req: Request, res: Response) => {
+    const agentId = req.user!.aplAgentId!
+    const referralId = String(req.params.id)
+    const serviceId = String(req.params.serviceId)
+
+    const referral = await prisma.user.findFirst({
+      where: { id: referralId, aplAgentId: agentId, deletedAt: null },
+      select: { id: true },
+    })
+    if (!referral) {
+      return res.status(404).json({ error: "Referred user not found" })
+    }
+    const service = await prisma.serviceListing.findFirst({
+      where: { id: serviceId, userId: referral.id },
+      include: { category: { select: { id: true, name: true, slug: true } } },
+    })
+    if (!service) {
+      return res.status(404).json({ error: "Service listing not found" })
+    }
+    res.json({ service })
+  }
+)
+
+// PATCH /api/agent/referrals/:id/services/:serviceId - Edit referral's service
+router.patch(
+  "/referrals/:id/services/:serviceId",
+  authenticate,
+  resolveAplAgentId,
+  async (req: Request, res: Response) => {
+    const agentId = req.user!.aplAgentId!
+    const referralId = String(req.params.id)
+    const serviceId = String(req.params.serviceId)
+
+    const referral = await prisma.user.findFirst({
+      where: { id: referralId, aplAgentId: agentId, deletedAt: null },
+      select: { id: true, email: true, firstName: true },
+    })
+    if (!referral) {
+      return res.status(404).json({ error: "Referred user not found" })
+    }
+    const existing = await prisma.serviceListing.findUnique({ where: { id: serviceId } })
+    if (!existing || existing.userId !== referral.id) {
+      return res.status(404).json({ error: "Service listing not found" })
+    }
+
+    const { categoryId, title, description, price, currency, pricePeriod, location, city, region, images } = req.body
+    const data: Record<string, unknown> = {}
+    if (categoryId !== undefined) {
+      const category = await prisma.serviceCategory.findUnique({ where: { id: String(categoryId) }, select: { id: true } })
+      if (!category) {
+        return res.status(400).json({ error: "Invalid categoryId" })
+      }
+      data.categoryId = category.id
+    }
+    if (title !== undefined) data.title = title
+    if (description !== undefined) data.description = description
+    if (price !== undefined) data.price = parseFloat(price)
+    if (currency !== undefined) data.currency = currency
+    if (pricePeriod !== undefined) data.pricePeriod = pricePeriod
+    if (location !== undefined) data.location = location
+    if (city !== undefined) data.city = city
+    if (region !== undefined) data.region = region
+    if (images !== undefined) data.images = images
+    if (Object.keys(data).length === 0) {
+      return res.status(400).json({ error: "No fields to update" })
+    }
+    data.moderationStatus = "PENDING_REVIEW"
+
+    const service = await prisma.serviceListing.update({ where: { id: serviceId }, data })
+
+    try {
+      await prisma.auditLog.create({
+        data: {
+          action: "SERVICE_REP_EDIT",
+          entityType: "SERVICE_LISTING",
+          entityId: serviceId,
+          ipAddress: req.ip || null,
+          userId: req.user!.userId,
+        },
+      })
+      await createNotification({
+        userId: referral.id,
+        type: "SYSTEM",
+        title: "Service updated by your representative",
+        message: `Your All Property Link representative updated "${existing.title}".`,
+        link: "/dashboard/services",
+      })
+    } catch (e) {
+      console.error("[AGENT/EDIT_SERVICE]", "Audit/notification error:", e)
+    }
+
+    res.json({ service })
+  }
+)
+
+// DELETE /api/agent/referrals/:id/services/:serviceId - Delete referral's service
+router.delete(
+  "/referrals/:id/services/:serviceId",
+  authenticate,
+  resolveAplAgentId,
+  async (req: Request, res: Response) => {
+    const agentId = req.user!.aplAgentId!
+    const referralId = String(req.params.id)
+    const serviceId = String(req.params.serviceId)
+
+    const referral = await prisma.user.findFirst({
+      where: { id: referralId, aplAgentId: agentId, deletedAt: null },
+      select: { id: true },
+    })
+    if (!referral) {
+      return res.status(404).json({ error: "Referred user not found" })
+    }
+    const existing = await prisma.serviceListing.findUnique({ where: { id: serviceId } })
+    if (!existing || existing.userId !== referral.id) {
+      return res.status(404).json({ error: "Service listing not found" })
+    }
+
+    await prisma.serviceListing.delete({ where: { id: serviceId } })
+
+    try {
+      await prisma.auditLog.create({
+        data: {
+          action: "SERVICE_REP_DELETE",
+          entityType: "SERVICE_LISTING",
+          entityId: serviceId,
+          oldData: { title: existing.title } as unknown as Prisma.InputJsonValue,
+          ipAddress: req.ip || null,
+          userId: req.user!.userId,
+        },
+      })
+      await createNotification({
+        userId: referral.id,
+        type: "SYSTEM",
+        title: "Service deleted by your representative",
+        message: `Your All Property Link representative deleted "${existing.title}".`,
+        link: "/dashboard/services",
+      })
+    } catch (e) {
+      console.error("[AGENT/DELETE_SERVICE]", "Audit/notification error:", e)
+    }
+
+    res.json({ success: true })
+  }
+)
 
 export default router

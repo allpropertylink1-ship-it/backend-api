@@ -202,6 +202,12 @@ router.post("/create", authenticate, requireServiceProvider, async (req: Request
       return
     }
 
+    const category = await prisma.serviceCategory.findUnique({ where: { id: String(categoryId) }, select: { id: true } })
+    if (!category) {
+      res.status(400).json({ error: "Invalid categoryId" })
+      return
+    }
+
     const service = await prisma.serviceListing.create({
       data: {
         userId,

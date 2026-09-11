@@ -83,12 +83,12 @@ async function main() {
   }
   await prisma.admin.upsert({
     where: { email: "admin@allpropertylink.com" },
-    update: { fullName: "Admin User", role: "ADMIN", permissions: fullPerms },
+    update: { fullName: "Admin User", role: "ADMIN", permissions: fullPerms, passwordHash: ADMIN_HASH },
     create: { email: "admin@allpropertylink.com", passwordHash: ADMIN_HASH, fullName: "Admin User", role: "ADMIN", permissions: fullPerms }
   });
   await prisma.admin.upsert({
     where: { email: "allpropertylink1@gmail.com" },
-    update: { fullName: "All Property Link Super Admin", role: "SUPER_ADMIN", permissions: fullPerms },
+    update: { fullName: "All Property Link Super Admin", role: "SUPER_ADMIN", permissions: fullPerms, passwordHash: ADMIN_HASH },
     create: { email: "allpropertylink1@gmail.com", passwordHash: ADMIN_HASH, fullName: "All Property Link Super Admin", role: "SUPER_ADMIN", permissions: fullPerms }
   });
   const admins = await prisma.admin.findMany({ select: { id: true } });
@@ -103,6 +103,31 @@ async function main() {
     });
   }
   console.log(`  ${CATEGORIES.length} categories created`);
+  console.log("\n[2b/7] Access-matrix backfill...");
+  const linkedFlag = await prisma.user.updateMany({
+    where: { aplAgentId: { not: null }, isAgent: false },
+    data: { isAgent: true }
+  });
+  console.log(`  isAgent backfill: ${linkedFlag.count} linked users updated`);
+  const multiCandidates = await prisma.user.findMany({
+    where: { deletedAt: null },
+    select: { id: true, email: true, userTypes: true, primaryUserType: true }
+  });
+  let singleFixed = 0;
+  const comboCounts = {};
+  for (const u of multiCandidates) {
+    const types = u.userTypes ?? [];
+    if (types.length > 1) {
+      const keep = u.primaryUserType && types.includes(u.primaryUserType) ? u.primaryUserType : types[0];
+      comboCounts[types.slice().sort().join("+")] = (comboCounts[types.slice().sort().join("+")] || 0) + 1;
+      await prisma.user.update({
+        where: { id: u.id },
+        data: { userTypes: [keep], primaryUserType: keep }
+      });
+      singleFixed++;
+    }
+  }
+  console.log(`  single-type resolution: ${singleFixed} users fixed ${JSON.stringify(comboCounts)}`);
   const isFreshDb = await prisma.user.count() === 0 && await prisma.aplAgent.count() === 0;
   if (!isFreshDb) {
     console.log("\n[3-7/7] Database already has users/reps \u2014 skipping demo data (production-safe).");

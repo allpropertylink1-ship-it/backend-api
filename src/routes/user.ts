@@ -4,6 +4,7 @@ import * as fs from "fs"
 import * as path from "path"
 import { prisma } from "../lib/prisma"
 import { authenticate } from "../middleware/auth"
+import { rejectRep } from "../middleware/persona"
 import { sendEmail } from "../services/email"
 
 function deleteLocalFile(url: string | null | undefined): void {
@@ -20,6 +21,10 @@ function deleteLocalFile(url: string | null | undefined): void {
 
 
 const router = Router()
+
+// The /api/user/* surface is for regular user accounts only. APL
+// Representatives operate through /api/agent/* and /api/claims/*.
+router.use(authenticate, rejectRep)
 
 router.get("/profile", authenticate, async (req: Request, res: Response) => {
   try {
@@ -232,6 +237,14 @@ router.post("/kyc", authenticate, async (req: Request, res: Response) => {
       res.status(400).json({ error: "documentType and frontImage required" })
       return
     }
+    const submitter = await prisma.user.findUnique({
+      where: { id: req.user!.userId },
+      select: { primaryUserType: true },
+    })
+    if (submitter?.primaryUserType === "CUSTOMER") {
+      res.status(403).json({ error: "Customer accounts do not require KYC verification" })
+      return
+    }
     if (typeof frontImage !== "string" || !frontImage.startsWith("https://")) {
       res.status(400).json({ error: "frontImage must be a valid URL" })
       return
@@ -270,6 +283,10 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
     })
     if (!existing) {
       res.status(404).json({ error: "KYC document not found" })
+      return
+    }
+    if (existing.status !== "PENDING" && existing.status !== "REJECTED") {
+      res.status(400).json({ error: "Only pending or rejected documents can be edited" })
       return
     }
     const { frontImage, documentNumber, bioData } = req.body
@@ -343,6 +360,14 @@ router.delete("/kyc/:id", authenticate, async (req: Request, res: Response) => {
 
 router.post("/onboarding", authenticate, async (req: Request, res: Response) => {
   try {
+    const requester = await prisma.user.findUnique({
+      where: { id: req.user!.userId },
+      select: { primaryUserType: true },
+    })
+    if (requester?.primaryUserType === "CUSTOMER") {
+      res.status(403).json({ error: "Customer accounts do not require onboarding" })
+      return
+    }
     const data: Record<string, unknown> = {}
     const allowed = ["companyName", "contactPerson", "category", "specialties", "website", "estateSubLocation", "aplAgentId"]
     for (const key of allowed) {

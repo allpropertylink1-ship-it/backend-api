@@ -8,13 +8,18 @@ export async function resolveAplAgentId(req: any, res: Response, next: NextFunct
     }
     const agent = await prisma.aplAgent.findUnique({
       where: { id: req.user.aplAgentId },
-      select: { status: true },
+      select: { status: true, mustChangePassword: true },
     })
     if (!agent) {
       return res.status(403).json({ error: "APL representative account not found" })
     }
     if (agent.status !== "ACTIVE") {
       return res.status(403).json({ error: "APL representative account is not active" })
+    }
+    // First-login password change is enforced server-side: only the
+    // password-change endpoints themselves are reachable until done.
+    if (agent.mustChangePassword && req.path !== "/first-password-change" && req.path !== "/change-password") {
+      return res.status(403).json({ error: "Password change required", mustChangePassword: true })
     }
     next()
   } catch (error) {

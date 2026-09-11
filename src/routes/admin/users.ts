@@ -107,6 +107,7 @@ router.patch("/:id", requireAdmin, requirePermission("users", "write"), async (r
         }
         data.aplAgentId = agent.id
         data.referredByAgentCode = agent.agentCode
+        data.isAgent = true
       }
     }
     await prisma.user.update({ where: { id: String(req.params.id) }, data })

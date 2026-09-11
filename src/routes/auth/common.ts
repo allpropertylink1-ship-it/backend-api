@@ -108,6 +108,12 @@ export async function verifyMagicLink(token: string, res: Response, rememberMe =
       res.status(401).json({ error: "User not found" })
       return
     }
+    // Suspended / banned / deleted accounts cannot sign in via magic link.
+    // Respond success without sending anything to avoid account enumeration.
+    if (user.deletedAt || user.accountStatus !== "ACTIVE") {
+      res.json({ success: true })
+      return
+    }
 
     await prisma.user.update({
       where: { id: user.id },

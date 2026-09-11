@@ -16,7 +16,7 @@ function toPlain(obj: unknown): Record<string, unknown> {
   return JSON.parse(JSON.stringify(obj, (_key, value) => (typeof value === "bigint" ? Number(value) : value)))
 }
 
-router.get("/claims", requireAdmin, async (req: Request, res: Response) => {
+router.get("/claims", requireAdmin, requirePermission("claims", "read"), async (req: Request, res: Response) => {
   try {
     const status = (req.query.status as string) || ""
     const where: Record<string, unknown> = {}
@@ -72,7 +72,7 @@ router.get("/claims", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/users", requireAdmin, async (req: Request, res: Response) => {
+router.get("/users", requireAdmin, requirePermission("users", "read"), async (req: Request, res: Response) => {
   try {
     const users = await prisma.user.findMany({
       where: { deletedAt: null },
@@ -124,7 +124,7 @@ router.get("/users", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/properties", requireAdmin, async (req: Request, res: Response) => {
+router.get("/properties", requireAdmin, requirePermission("properties", "read"), async (req: Request, res: Response) => {
   try {
     const properties = await prisma.property.findMany({
       where: { deletedAt: null },
@@ -184,7 +184,7 @@ router.get("/properties", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/kyc", requireAdmin, async (req: Request, res: Response) => {
+router.get("/kyc", requireAdmin, requirePermission("kyc", "read"), async (req: Request, res: Response) => {
   try {
     const kycDocs = await prisma.kycDocument.findMany({
       orderBy: { createdAt: "desc" },
@@ -232,7 +232,7 @@ router.get("/kyc", requireAdmin, async (req: Request, res: Response) => {
   }
 })
 
-router.get("/audit", requireAdmin, async (req: Request, res: Response) => {
+router.get("/audit", requireAdmin, requirePermission("audit", "read"), async (req: Request, res: Response) => {
   try {
     const logs = await prisma.auditLog.findMany({
       orderBy: { createdAt: "desc" },

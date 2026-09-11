@@ -20,8 +20,14 @@ router.post("/", authenticate, resolveAplAgentId, async (req: Request, res: Resp
 
   if (propertyId) {
     const property = await prisma.property.findUnique({ where: { id: propertyId } })
-    if (!property) { res.status(404).json({ error: "Property not found" }); return }
+    if (!property || property.deletedAt) { res.status(404).json({ error: "Property not found" }); return }
     if (property.isClaimed) { res.status(400).json({ error: "This listing has already been claimed" }); return }
+    if (property.moderationStatus !== "APPROVED") { res.status(400).json({ error: "Only approved listings can be claimed" }); return }
+    // The listing must belong to one of this rep's referred users.
+    const owner = property.agentId
+      ? await prisma.user.findFirst({ where: { id: property.agentId, aplAgentId: agentId, deletedAt: null }, select: { id: true } })
+      : null
+    if (!owner) { res.status(403).json({ error: "You can only claim listings from users you referred" }); return }
   }
 
   const claim = await prisma.paymentClaim.create({

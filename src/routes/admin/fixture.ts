@@ -7,7 +7,7 @@ import { requireAdmin } from "../../middleware/admin"
 
 const router = Router()
 
-router.post("/", requireAdmin, async (req: Request, res: Response) => {
+router.post("/", requireAdmin, (req, res, next) => { if (req.adminRole !== "SUPER_ADMIN") { res.status(403).json({ error: "Only super admins can manage fixture data" }); return }; next() }, async (req: Request, res: Response) => {
   const action = req.body.action as string
   if (action === "rep-pass") {
     const email = req.body.email as string

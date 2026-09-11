@@ -133,6 +133,37 @@ async function main() {
   }
   console.log(`  ${CATEGORIES.length} categories created`)
 
+  // ── 2b. Access-matrix backfill (idempotent, runs on every seed) ──
+  // All rep-linked rows must carry isAgent=true (dashboard gates read it).
+  console.log("\n[2b/7] Access-matrix backfill...")
+  const linkedFlag = await prisma.user.updateMany({
+    where: { aplAgentId: { not: null }, isAgent: false },
+    data: { isAgent: true },
+  })
+  console.log(`  isAgent backfill: ${linkedFlag.count} linked users updated`)
+  // One account = one type: resolve multi-type rows to primaryUserType (else first).
+  const multiCandidates = await prisma.user.findMany({
+    where: { deletedAt: null },
+    select: { id: true, email: true, userTypes: true, primaryUserType: true },
+  })
+  let singleFixed = 0
+  const comboCounts: Record<string, number> = {}
+  for (const u of multiCandidates) {
+    const types = (u.userTypes ?? []) as string[]
+    if (types.length > 1) {
+      const keep = (u.primaryUserType as string | null) && types.includes(u.primaryUserType as string)
+        ? (u.primaryUserType as string)
+        : types[0]
+      comboCounts[types.slice().sort().join("+")] = (comboCounts[types.slice().sort().join("+")] || 0) + 1
+      await prisma.user.update({
+        where: { id: u.id },
+        data: { userTypes: [keep as any], primaryUserType: keep as any },
+      })
+      singleFixed++
+    }
+  }
+  console.log(`  single-type resolution: ${singleFixed} users fixed ${JSON.stringify(comboCounts)}`)
+
   // ── 3-7. Demo data: ONLY on a fresh (empty) database ────────
   // Production databases already have real users — demo users, demo reps,
   // demo KYC, demo properties and demo services must NEVER be re-created
