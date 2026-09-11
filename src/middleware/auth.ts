@@ -17,13 +17,21 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
     return
   }
 
+  let payload: JwtPayload
   try {
-    const payload = verifyAccessToken(token)
-    req.user = payload
-    // Suspended / banned / deleted accounts lose API access even with a
-    // still-valid token. Rep + admin tokens are exempt here: rep standing is
-    // enforced via resolveAplAgentId, admins via requireAdmin.
-    if (payload.authMethod !== "agent" && payload.authMethod !== "admin") {
+    payload = verifyAccessToken(token)
+  } catch {
+    res.status(401).json({ error: "Invalid or expired token" })
+    return
+  }
+  req.user = payload
+  // Suspended / banned / deleted accounts lose API access even with a
+  // still-valid token. Rep + admin tokens are exempt here: rep standing is
+  // enforced via resolveAplAgentId, admins via requireAdmin.
+  // A database outage must NOT invalidate sessions: lookup failures are a
+  // 500 (fail closed, session intact), never a 401.
+  if (payload.authMethod !== "agent" && payload.authMethod !== "admin") {
+    try {
       const row = await prisma.user.findUnique({
         where: { id: payload.userId },
         select: { accountStatus: true, deletedAt: true },
@@ -32,11 +40,12 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
         res.status(401).json({ error: "Account is not active" })
         return
       }
+    } catch {
+      res.status(500).json({ error: "Internal server error" })
+      return
     }
-    next()
-  } catch {
-    res.status(401).json({ error: "Invalid or expired token" })
   }
+  next()
 }
 
 export function requireRole(...roles: string[]) {
