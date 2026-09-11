@@ -66,6 +66,12 @@ router.post("/", requireAdmin, requirePermission("agents", "write"), async (req:
     if (existingUser && existingUser.aplAgentId) {
       res.status(409).json({ error: "This email is already linked to an APL Representative" }); return
     }
+    const existingPhoneUser = await prisma.user.findFirst({ where: { phone } })
+    if (existingPhoneUser && existingPhoneUser.id !== existingUser?.id) {
+      if (existingPhoneUser.aplAgentId || existingPhoneUser.deletedAt) {
+        res.status(409).json({ error: "This phone number is already in use by another account" }); return
+      }
+    }
 
     const count = await prisma.aplAgent.count()
     const agentCode = generateAgentCode(fullName, count)
@@ -92,6 +98,11 @@ router.post("/", requireAdmin, requirePermission("agents", "write"), async (req:
       if (existingUser) {
         await tx.user.update({
           where: { id: existingUser.id },
+          data: { isAgent: true, aplAgentId: agent.id, accountStatus: "ACTIVE" },
+        })
+      } else if (existingPhoneUser) {
+        await tx.user.update({
+          where: { id: existingPhoneUser.id },
           data: { isAgent: true, aplAgentId: agent.id, accountStatus: "ACTIVE" },
         })
       } else {
