@@ -173,7 +173,7 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
 
       setTokenCookies(res, accessToken, refreshToken, rm)
       res.json({
-        user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar, phone: user.phone, kycStatus: user.kycStatus, accountStatus: user.accountStatus, isAgent: user.isAgent, companyName: user.companyName, userTypes: user.userTypes },
+        user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar, phone: user.phone, kycStatus: user.kycStatus, accountStatus: user.accountStatus, isAgent: user.isAgent, companyName: user.companyName, userTypes: user.userTypes, aplAgentId: user.aplAgentId, referredByAgentCode: user.referredByAgentCode },
       })
       return
     }
@@ -365,7 +365,7 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
 
     setTokenCookies(res, accessToken, refreshToken, rm)
     res.json({
-      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar },
+      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar, aplAgentId: (user as { aplAgentId?: string | null }).aplAgentId ?? null, referredByAgentCode: (user as { referredByAgentCode?: string | null }).referredByAgentCode ?? null },
     })
   } catch (error) {
     console.error("[AUTH]", "Google OAuth error:", error instanceof Error ? error.message : error)
@@ -629,7 +629,7 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
 
     setTokenCookies(res, accessToken, refreshToken, rm)
     res.json({
-      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar, phone: user.phone, kycStatus: user.kycStatus, accountStatus: user.accountStatus, isAgent: user.isAgent, companyName: user.companyName, userTypes: user.userTypes },
+      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar, phone: user.phone, kycStatus: user.kycStatus, accountStatus: user.accountStatus, isAgent: user.isAgent, companyName: user.companyName, userTypes: user.userTypes, aplAgentId: user.aplAgentId, referredByAgentCode: user.referredByAgentCode },
     })
   } catch (error) {
     console.error("[AUTH]", "Login error:", error instanceof Error ? error.message : error)

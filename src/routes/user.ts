@@ -264,9 +264,13 @@ router.post("/kyc", authenticate, async (req: Request, res: Response) => {
     const document = await prisma.kycDocument.create({
       data: { userId: req.user!.userId, documentType, documentNumber, frontImage, backImage, businessPermit, bioData: bioData || undefined },
     })
+    // Keep referral attribution in sync: an edited/confirmed rep updates both the link and the display code.
+    const kycAgent = req.body.aplAgentId
+      ? await prisma.aplAgent.findUnique({ where: { id: String(req.body.aplAgentId) }, select: { id: true, agentCode: true } })
+      : null
     await prisma.user.update({
       where: { id: req.user!.userId },
-      data: { kycStatus: "PENDING", ...(req.body.aplAgentId ? { aplAgentId: String(req.body.aplAgentId) } : {}) },
+      data: { kycStatus: "PENDING", ...(kycAgent ? { aplAgentId: kycAgent.id, referredByAgentCode: kycAgent.agentCode } : {}) },
     })
     res.status(201).json({ document })
   } catch (error) {
@@ -311,9 +315,12 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
       where: { id: String(id) },
       data,
     })
+    const kycPatchAgent = req.body.aplAgentId
+      ? await prisma.aplAgent.findUnique({ where: { id: String(req.body.aplAgentId) }, select: { id: true, agentCode: true } })
+      : null
     await prisma.user.update({
       where: { id: req.user!.userId },
-      data: { kycStatus: "PENDING", ...(req.body.aplAgentId ? { aplAgentId: String(req.body.aplAgentId) } : {}) },
+      data: { kycStatus: "PENDING", ...(kycPatchAgent ? { aplAgentId: kycPatchAgent.id, referredByAgentCode: kycPatchAgent.agentCode } : {}) },
     })
     res.json({ document })
   } catch (error) {
