@@ -2,7 +2,7 @@ import { Request, Response } from "express"
 import crypto from "crypto"
 import { OAuth2Client } from "google-auth-library"
 import { prisma } from "../../lib/prisma"
-import { signAccessToken, signRefreshToken } from "../../lib/jwt"
+import { signAccessToken, signRefreshToken, verifyRefreshToken } from "../../lib/jwt"
 import { config } from "../../config"
 
 export const OTP_LENGTH = 6
@@ -58,6 +58,117 @@ export function clearTokenCookies(res: Response): void {
 
   res.clearCookie("access_token", cookieOptions)
   res.clearCookie("refresh_token", { ...cookieOptions, path: "/" })
+}
+
+export interface RotatedSession {
+  accessToken: string
+  refreshToken: string
+  rememberMe: boolean
+}
+
+/**
+ * Validate a refresh token and rotate it (revoke the old row, issue a new
+ * pair). Returns null when the token is missing, invalid, revoked, expired,
+ * or the account is gone/inactive. Shared by POST /refresh and GET /me so an
+ * expired (or browser-GC'd) access cookie never strands a valid session.
+ */
+export async function rotateRefreshToken(refreshTokenValue: string): Promise<RotatedSession | null> {
+  let payload
+  try {
+    payload = verifyRefreshToken(refreshTokenValue)
+  } catch {
+    return null
+  }
+
+  if (payload.authMethod === "admin" && payload.adminId) {
+    const admin = await prisma.admin.findUnique({ where: { id: payload.adminId } })
+    if (!admin) return null
+    const permissions = admin.permissions as Record<string, { read: boolean; write: boolean }> | undefined
+    const accessToken = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
+    const refreshToken = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
+    return { accessToken, refreshToken, rememberMe: false }
+  }
+
+  const hashed = crypto.createHash("sha256").update(refreshTokenValue).digest("hex")
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const stored = await tx.refreshToken.findUnique({ where: { token: hashed } })
+
+      if (!stored || stored.revoked || stored.expiresAt < new Date()) {
+        return null
+      }
+
+      const rememberMe = stored.rememberMe ?? false
+      const authMethod = payload.authMethod || stored.authMethod || "user"
+
+      // Absolute expiry cap via session family (newer Prisma client); fall back
+      // to a rolling window when the column is unavailable on the server.
+      let absoluteExpiry = new Date(Date.now() + (rememberMe ? 30 : 7) * 24 * 60 * 60 * 1000)
+      const sessionFamilyId = stored.sessionFamilyId
+      if (rememberMe && sessionFamilyId) {
+        try {
+          const family = await tx.refreshToken.findFirst({
+            where: { sessionFamilyId },
+            orderBy: { createdAt: "asc" },
+          })
+          if (family) {
+            absoluteExpiry = new Date(family.createdAt.getTime() + 30 * 24 * 60 * 60 * 1000)
+          }
+        } catch {
+          // Older Prisma client without sessionFamilyId: keep rolling window
+        }
+      }
+
+      const newExpiry = new Date(Math.min(Date.now() + (rememberMe ? 30 : 7) * 24 * 60 * 60 * 1000, absoluteExpiry.getTime()))
+
+      await tx.refreshToken.update({
+        where: { id: stored.id },
+        data: { revoked: true },
+      })
+
+      let user: { id: string; email: string; role: string } | null = null
+      if (authMethod === "agent") {
+        const agent = await tx.aplAgent.findUnique({ where: { id: payload.aplAgentId! } })
+        if (!agent || agent.status !== "ACTIVE") return null
+        const linkedUser = await tx.user.findFirst({ where: { aplAgentId: agent.id } })
+        if (linkedUser && linkedUser.email) user = { id: linkedUser.id, email: linkedUser.email, role: "AGENT" }
+      } else {
+        const dbUser = await tx.user.findUnique({ where: { id: payload.userId } })
+        if (!dbUser || dbUser.deletedAt || dbUser.email == null) return null
+        if (dbUser.accountStatus !== "ACTIVE" && dbUser.role !== "ADMIN") return null
+        user = { id: dbUser.id, email: dbUser.email, role: dbUser.role }
+      }
+      if (!user) return null
+
+      const accessToken = signAccessToken({
+        userId: user.id,
+        email: user.email,
+        role: user.role,
+        authMethod: authMethod as "user" | "agent" | "admin",
+        ...(payload.aplAgentId ? { aplAgentId: payload.aplAgentId } : {}),
+      })
+      const refreshToken = signRefreshToken({
+        userId: user.id,
+        email: user.email,
+        role: user.role,
+        authMethod: authMethod as "user" | "agent" | "admin",
+        ...(payload.aplAgentId ? { aplAgentId: payload.aplAgentId } : {}),
+      })
+
+      await tx.refreshToken.create({
+        data: {
+          token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
+          userId: user.id,
+          expiresAt: newExpiry,
+        },
+      })
+
+      return { accessToken, refreshToken, rememberMe }
+    })
+  } catch {
+    return null
+  }
 }
 
 export function baseEmailHtml(content: string) {

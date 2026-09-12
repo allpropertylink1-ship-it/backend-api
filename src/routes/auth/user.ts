@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express"
 import bcrypt from "bcryptjs"
 import crypto from "crypto"
 import { prisma } from "../../lib/prisma"
-import { signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToken } from "../../lib/jwt"
+import { signAccessToken, signRefreshToken, verifyAccessToken } from "../../lib/jwt"
 import { authenticate } from "../../middleware/auth"
 import { rateLimitMiddleware } from "../../middleware/rate-limit"
 import { sendEmail } from "../../services/email"
@@ -12,7 +12,7 @@ import { generateCsrfToken } from "../../middleware/csrf"
 import {
   OTP_LENGTH, OTP_EXPIRY_MS, OTP_COOLDOWN_MS,
   generateOtp, FRONTEND_URL, setTokenCookies, clearTokenCookies,
-  baseEmailHtml, getGoogleClient, verifyMagicLink,
+  baseEmailHtml, getGoogleClient, verifyMagicLink, rotateRefreshToken,
 } from "./common"
 
 const router = Router()
@@ -709,99 +709,7 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
       return
     }
 
-    const payload = verifyRefreshToken(token)
-
-    if (payload.authMethod === "admin" && payload.adminId) {
-      const admin = await prisma.admin.findUnique({ where: { id: payload.adminId } })
-      if (!admin) {
-        clearTokenCookies(res)
-        res.status(401).json({ error: "Admin account no longer exists" })
-        return
-      }
-      const permissions = admin.permissions as Record<string, { read: boolean; write: boolean }> | undefined
-      const accessToken = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
-      const refreshToken = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
-      setTokenCookies(res, accessToken, refreshToken)
-      res.json({ success: true })
-      return
-    }
-
-    const hashed = crypto.createHash("sha256").update(token).digest("hex")
-
-    const result = await prisma.$transaction(async (tx) => {
-      const stored = await tx.refreshToken.findUnique({ where: { token: hashed } })
-
-      if (!stored || stored.revoked || stored.expiresAt < new Date()) {
-        return null
-      }
-
-      const rememberMe = stored.rememberMe ?? false
-      const authMethod = payload.authMethod || stored.authMethod || "user"
-
-      // Absolute expiry cap via session family (newer Prisma client); fall back
-      // to a rolling window when the column is unavailable on the server.
-      let absoluteExpiry = new Date(Date.now() + (rememberMe ? 30 : 7) * 24 * 60 * 60 * 1000)
-      const sessionFamilyId = stored.sessionFamilyId
-      if (rememberMe && sessionFamilyId) {
-        try {
-          const family = await tx.refreshToken.findFirst({
-            where: { sessionFamilyId },
-            orderBy: { createdAt: "asc" },
-          })
-          if (family) {
-            absoluteExpiry = new Date(family.createdAt.getTime() + 30 * 24 * 60 * 60 * 1000)
-          }
-        } catch {
-          // Older Prisma client without sessionFamilyId: keep rolling window
-        }
-      }
-
-      const newExpiry = new Date(Math.min(Date.now() + (rememberMe ? 30 : 7) * 24 * 60 * 60 * 1000, absoluteExpiry.getTime()))
-
-      await tx.refreshToken.update({
-        where: { id: stored.id },
-        data: { revoked: true },
-      })
-
-      let user: { id: string; email: string; role: string } | null = null
-      if (authMethod === "agent") {
-        const agent = await tx.aplAgent.findUnique({ where: { id: payload.aplAgentId! } })
-        if (!agent || agent.status !== "ACTIVE") return null
-        const linkedUser = await tx.user.findFirst({ where: { aplAgentId: agent.id } })
-        if (linkedUser && linkedUser.email) user = { id: linkedUser.id, email: linkedUser.email, role: "AGENT" }
-      } else {
-        const dbUser = await tx.user.findUnique({ where: { id: payload.userId } })
-        if (!dbUser || dbUser.deletedAt || dbUser.email == null) return null
-        if (dbUser.accountStatus !== "ACTIVE" && dbUser.role !== "ADMIN") return null
-        user = { id: dbUser.id, email: dbUser.email, role: dbUser.role }
-      }
-      if (!user) return null
-
-      const accessToken = signAccessToken({
-        userId: user.id,
-        email: user.email,
-        role: user.role,
-        authMethod: authMethod as "user" | "agent" | "admin",
-        ...(payload.aplAgentId ? { aplAgentId: payload.aplAgentId } : {}),
-      })
-      const refreshToken = signRefreshToken({
-        userId: user.id,
-        email: user.email,
-        role: user.role,
-        authMethod: authMethod as "user" | "agent" | "admin",
-        ...(payload.aplAgentId ? { aplAgentId: payload.aplAgentId } : {}),
-      })
-
-      await tx.refreshToken.create({
-        data: {
-          token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
-          userId: user.id,
-          expiresAt: newExpiry,
-        },
-      })
-
-      return { accessToken, refreshToken, rememberMe }
-    })
+    const result = await rotateRefreshToken(token)
 
     if (!result) {
       clearTokenCookies(res)
@@ -834,43 +742,28 @@ router.get("/me", async (req: Request, res: Response) => {
         authMethod = payload.authMethod
         tokenAplAgentId = payload.aplAgentId || null
       } catch {
-        const refreshTokenValue = req.cookies?.refresh_token
-        if (refreshTokenValue) {
+        // Expired/invalid access token: fall through to the refresh attempt.
+      }
+    }
+
+    // No usable access token (missing, expired, or invalid): a valid refresh
+    // token still rescues the session. Without this, the browser's 15-minute
+    // access-cookie expiry signs users out on every refresh.
+    if (!userId) {
+      const refreshTokenValue = req.cookies?.refresh_token
+      if (refreshTokenValue) {
+        const rotated = await rotateRefreshToken(refreshTokenValue)
+        if (rotated) {
+          setTokenCookies(res, rotated.accessToken, rotated.refreshToken, rotated.rememberMe)
           try {
-            const payload = verifyRefreshToken(refreshTokenValue)
+            const payload = verifyAccessToken(rotated.accessToken)
             userId = payload.userId || null
             adminId = payload.adminId || null
             authMethod = payload.authMethod
             tokenAplAgentId = payload.aplAgentId || null
-
-            let newAccess: string
-            let newRefresh: string
-            if (authMethod === "admin" && adminId) {
-              const admin = await prisma.admin.findUnique({ where: { id: adminId } })
-              if (admin) {
-                const perms = admin.permissions as Record<string, { read: boolean; write: boolean }> | undefined
-                newAccess = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions: perms })
-                newRefresh = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions: perms })
-                setTokenCookies(res, newAccess, newRefresh)
-              }
-            } else if (userId) {
-              const hashed = crypto.createHash("sha256").update(refreshTokenValue).digest("hex")
-              const stored = await prisma.refreshToken.findUnique({ where: { token: hashed } })
-              if (stored && stored.expiresAt > new Date()) {
-                newAccess = signAccessToken({ userId: payload.userId!, email: payload.email, role: payload.role, authMethod: payload.authMethod, ...(payload.aplAgentId ? { aplAgentId: payload.aplAgentId } : {}) })
-                newRefresh = signRefreshToken({ userId: payload.userId!, email: payload.email, role: payload.role, authMethod: payload.authMethod, ...(payload.aplAgentId ? { aplAgentId: payload.aplAgentId } : {}) })
-                await prisma.refreshToken.delete({ where: { id: stored.id } })
-                await prisma.refreshToken.create({
-                  data: {
-                    token: crypto.createHash("sha256").update(newRefresh).digest("hex"),
-                    userId: payload.userId!,
-                    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-                  },
-                })
-                setTokenCookies(res, newAccess, newRefresh)
-              }
-            }
-          } catch {}
+          } catch {
+            // Newly minted token should always verify; ignore defensively.
+          }
         }
       }
     }

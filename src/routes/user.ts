@@ -114,6 +114,7 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
       include: {
         kycDocuments: { select: { frontImage: true, backImage: true, businessPermit: true } },
         properties: { select: { id: true, images: true } },
+        serviceListings: { select: { id: true, images: true } },
       },
     })
     if (!user) {
@@ -123,6 +124,17 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
 
     const userName = `${user.firstName} ${user.lastName}`
     const userEmail = user.email
+    const userPhone = user.phone
+
+    function parseImages(raw: unknown): string[] {
+      try {
+        if (!raw) return []
+        const arr = typeof raw === "string" ? JSON.parse(raw) : raw
+        return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === "string") : []
+      } catch {
+        return []
+      }
+    }
 
     // Clean up local files (best-effort)
     try { deleteLocalFile(user.avatar) } catch {}
@@ -135,51 +147,54 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
       try { deleteLocalFile(doc.businessPermit) } catch {}
     }
     for (const prop of user.properties) {
-      const images: string[] = typeof prop.images === "string" ? JSON.parse(prop.images) : prop.images || []
-      for (const img of images) { try { deleteLocalFile(img) } catch {} }
+      for (const img of parseImages(prop.images)) { try { deleteLocalFile(img) } catch {} }
+    }
+    for (const svc of user.serviceListings) {
+      for (const img of parseImages(svc.images)) { try { deleteLocalFile(img) } catch {} }
     }
 
-    // Hard-delete child records and anonymize user in a single transaction
+    const propertyIds = user.properties.map((p) => p.id)
+    const serviceIds = user.serviceListings.map((s) => s.id)
+    const listingIds = [...propertyIds, ...serviceIds]
+
+    // Permanent hard-delete: remove the user row and everything linked to them
+    // in a single transaction. Claims on their properties detach via SetNull;
+    // audit rows detach (userId -> null) so history keeps no link to the person.
     await prisma.$transaction(async (tx) => {
+      if (listingIds.length > 0) {
+        await tx.review.deleteMany({
+          where: { OR: [{ userId }, { targetId: { in: listingIds } }] },
+        })
+      } else {
+        await tx.review.deleteMany({ where: { userId } })
+      }
       await tx.property.deleteMany({ where: { agentId: userId } })
       await tx.serviceListing.deleteMany({ where: { userId } })
       await tx.kycDocument.deleteMany({ where: { userId } })
-      await tx.review.deleteMany({ where: { userId } })
       await tx.notification.deleteMany({ where: { userId } })
       await tx.refreshToken.deleteMany({ where: { userId } })
       await tx.pdfFile.deleteMany({ where: { userId } })
       await tx.account.deleteMany({ where: { userId } })
       await tx.session.deleteMany({ where: { userId } })
+      await tx.csrfToken.deleteMany({ where: { userId } })
 
       await tx.auditLog.updateMany({ where: { userId }, data: { userId: null } })
 
-      await tx.user.update({
-        where: { id: userId },
-        data: {
-          passwordHash: null,
-          avatar: null,
-          businessLogo: null,
-          businessProfilePhoto: null,
-          companyName: null,
-          contactPerson: null,
-          category: null,
-          specialties: [],
-          location: null,
-          city: null,
-          address: null,
-          postalCode: null,
-          website: null,
-          estateSubLocation: null,
-          kycStatus: "NONE",
-          accountStatus: "DELETED",
-          deletedAt: new Date(),
-          isAgent: false,
-          agentLicense: null,
-          agencyName: null,
-          onboardingComplete: false,
-          failedLoginAttempts: 0,
-          lockedUntil: null,
-        },
+      // Email/phone-keyed tokens are not FK-linked to the user row — kill them
+      // explicitly so no reset/OTP/magic-link survives the deletion.
+      if (userEmail) {
+        await tx.passwordResetToken.deleteMany({ where: { email: userEmail } })
+        await tx.magicLinkToken.deleteMany({ where: { email: userEmail } })
+      }
+      const identifiers = [userEmail, userPhone].filter((v): v is string => !!v)
+      if (identifiers.length > 0) {
+        await tx.otpToken.deleteMany({ where: { identifier: { in: identifiers } } })
+      }
+
+      await tx.user.delete({ where: { id: userId } })
+
+      await tx.auditLog.create({
+        data: { action: "DELETE", entityType: "USER", entityId: userId, newData: { selfDeleted: true } },
       })
     })
 
