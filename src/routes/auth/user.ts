@@ -111,7 +111,7 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
     })
 
     let user = await prisma.user.findFirst({
-      where: type === "EMAIL_VERIFICATION" ? { email: identifier } : { phone: identifier },
+      where: type === "EMAIL_VERIFICATION" ? { email: identifier, deletedAt: null } : { phone: identifier, deletedAt: null },
     })
 
     if (!user && metadata) {
@@ -134,6 +134,14 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
         ...(referredAgentId ? { referredByAgentCode: referredCode as string, aplAgentId: referredAgentId } : {}),
         accountStatus: "ACTIVE",
         ...(type === "EMAIL_VERIFICATION" ? { emailVerified: new Date() } : { phoneVerified: true }),
+      }
+      // Free the unique email/phone from legacy soft-deleted stubs (admin
+      // single-delete kept them before it nulled identifiers on delete).
+      if (metadata.email) {
+        await prisma.user.updateMany({ where: { email: metadata.email as string, deletedAt: { not: null } }, data: { email: null } })
+      }
+      if (metadata.phone) {
+        await prisma.user.updateMany({ where: { phone: metadata.phone as string, deletedAt: { not: null } }, data: { phone: null } })
       }
       user = await prisma.user.create({ data: data as any })
     } else if (user) {
@@ -387,7 +395,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     }
 
     if (email) {
-      const existing = await prisma.user.findUnique({ where: { email } })
+      const existing = await prisma.user.findFirst({ where: { email, deletedAt: null } })
       if (existing) {
         res.status(409).json({ error: "Email already registered" })
         return
@@ -492,7 +500,7 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
     }
 
     if (email && email !== oldIdentifier) {
-      const existing = await prisma.user.findUnique({ where: { email } })
+      const existing = await prisma.user.findFirst({ where: { email, deletedAt: null } })
       if (existing) {
         res.status(409).json({ error: "Email already registered" })
         return
@@ -567,7 +575,7 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
     }
 
     const user = email
-      ? await prisma.user.findUnique({ where: { email } })
+      ? await prisma.user.findFirst({ where: { email, deletedAt: null } })
       : await prisma.user.findFirst({ where: { phone, deletedAt: null } })
     if (!user || !user.passwordHash) {
       res.status(401).json({ error: "Invalid email/phone or password" })

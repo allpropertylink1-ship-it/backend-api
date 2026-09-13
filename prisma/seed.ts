@@ -105,7 +105,7 @@ async function main() {
   // ── 1. Admin accounts ──────────────────────────────────────
   console.log("\n[1/7] Admin accounts...")
   const fullPerms = {} as Record<string, { read: boolean; write: boolean }>
-  for (const s of ["dashboard", "users", "properties", "services", "agents", "claims", "disputes", "kyc", "approvals", "reports", "audit", "settings"]) {
+  for (const s of ["dashboard", "users", "properties", "services", "agents", "claims", "disputes", "kyc", "approvals", "reports", "audit", "settings", "messages", "reviews"]) {
     fullPerms[s] = { read: true, write: true }
   }
   await prisma.admin.upsert({

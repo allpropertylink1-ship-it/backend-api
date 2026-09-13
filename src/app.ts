@@ -45,6 +45,9 @@ import adminSyncOldSiteRoutes from "./routes/admin/sync-old-site"
 import featureFlagsRoutes from "./routes/feature-flags"
 import adminFeatureFlagsRoutes from "./routes/admin/feature-flags"
 import adminFixtureRoutes from "./routes/admin/fixture"
+import adminMessagesRoutes from "./routes/admin/messages"
+import adminReviewsRoutes from "./routes/admin/reviews"
+import adminCategoriesRoutes from "./routes/admin/categories"
 
 const app = express()
 app.set("trust proxy", 1)
@@ -118,6 +121,9 @@ app.use("/api/admin/sync-old-site", adminSyncOldSiteRoutes)
 app.use("/api/feature-flags", featureFlagsRoutes)
 app.use("/api/admin/feature-flags", adminFeatureFlagsRoutes)
 app.use("/api/admin/fixture", adminFixtureRoutes)
+app.use("/api/admin/messages", adminMessagesRoutes)
+app.use("/api/admin/reviews", adminReviewsRoutes)
+app.use("/api/admin/categories", adminCategoriesRoutes)
 
 app.use(errorHandler)
 

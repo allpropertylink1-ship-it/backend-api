@@ -18,6 +18,18 @@ function deleteLocalFile(url: string | null | undefined): void {
   } catch {}
 }
 
+// Images may be Cloudinary/https URLs or local-storage relative paths
+// returned by uploadImage() (e.g. "/uploads/kyc/<uuid>-id.jpg").
+function isValidImageRef(v: unknown): v is string {
+  if (typeof v !== "string" || v.length === 0) return false
+  return (
+    v.startsWith("https://") ||
+    v.startsWith("http://localhost") ||
+    v.startsWith("http://127.0.0.1") ||
+    v.startsWith("/uploads/")
+  )
+}
+
 
 
 const router = Router()
@@ -260,12 +272,12 @@ router.post("/kyc", authenticate, async (req: Request, res: Response) => {
       res.status(403).json({ error: "Customer accounts do not require KYC verification" })
       return
     }
-    if (typeof frontImage !== "string" || !frontImage.startsWith("https://")) {
-      res.status(400).json({ error: "frontImage must be a valid URL" })
+    if (!isValidImageRef(frontImage)) {
+      res.status(400).json({ error: "frontImage must be a valid URL or /uploads/ path" })
       return
     }
-    if (backImage && (typeof backImage !== "string" || !backImage.startsWith("https://"))) {
-      res.status(400).json({ error: "backImage must be a valid URL" })
+    if (backImage && !isValidImageRef(backImage)) {
+      res.status(400).json({ error: "backImage must be a valid URL or /uploads/ path" })
       return
     }
     if (businessPermit && typeof businessPermit !== "string") {
@@ -313,8 +325,8 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
       res.status(400).json({ error: "Nothing to update — provide frontImage, documentNumber, bioData, or businessPermit" })
       return
     }
-    if (frontImage && (typeof frontImage !== "string" || !frontImage.startsWith("https://"))) {
-      res.status(400).json({ error: "frontImage must be a valid URL" })
+    if (frontImage && !isValidImageRef(frontImage)) {
+      res.status(400).json({ error: "frontImage must be a valid URL or /uploads/ path" })
       return
     }
     if (req.body.aplAgentId) {

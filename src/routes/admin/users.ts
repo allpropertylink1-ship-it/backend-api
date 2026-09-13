@@ -28,7 +28,8 @@ router.get("/", requireAdmin, requirePermission("users", "read"), async (req: Re
     const where: Record<string, unknown> = {}
     if (status !== "DELETED") where.deletedAt = null
     where.role = { not: "ADMIN" }
-    where.aplAgentId = null
+    // NOTE: do NOT filter on aplAgentId — that column is referral attribution
+    // to apl_agents. Filtering it hides every user referred by an APL rep.
     if (search) where.OR = [{ firstName: { contains: search, mode: "insensitive" } }, { lastName: { contains: search, mode: "insensitive" } }, { email: { contains: search, mode: "insensitive" } }, { companyName: { contains: search, mode: "insensitive" } }]
     if (status) where.accountStatus = status
     if (userType) where.userTypes = { has: userType }
@@ -36,7 +37,7 @@ router.get("/", requireAdmin, requirePermission("users", "read"), async (req: Re
     const [users, total] = await Promise.all([
       prisma.user.findMany({
         where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * pageSize, take: pageSize,
-        select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, accountStatus: true, kycStatus: true, isAgent: true, aplAgentId: true, companyName: true, category: true, userTypes: true, primaryUserType: true, location: true, city: true, avatar: true, createdAt: true, approvedAt: true, lastLogin: true, deletedAt: true, kycDocuments: { select: { id: true, documentType: true, status: true } }, _count: { select: { properties: true, serviceListings: true } } },
+        select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, accountStatus: true, kycStatus: true, isAgent: true, aplAgentId: true, referredByAgentCode: true, companyName: true, category: true, specialties: true, website: true, estateSubLocation: true, onboardingComplete: true, userTypes: true, primaryUserType: true, location: true, city: true, avatar: true, createdAt: true, approvedAt: true, lastLogin: true, deletedAt: true, aplAgent: { select: { id: true, fullName: true, agentCode: true } }, kycDocuments: { select: { id: true, documentType: true, status: true } }, _count: { select: { properties: true, serviceListings: true } } },
       }),
       prisma.user.count({ where: where as any }),
     ])
@@ -194,6 +195,8 @@ router.delete("/:id", requireAdmin, requirePermission("users", "write"), async (
       await tx.user.update({
         where: { id: userId },
         data: {
+          email: null,
+          phone: null,
           passwordHash: null,
           avatar: null,
           businessLogo: null,

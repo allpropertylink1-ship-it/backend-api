@@ -611,3 +611,20 @@ model TransferMarker {
 
   @@map("transfer_markers")
 }
+
+model ContactMessage {
+  id        String   @id @default(uuid())
+  name      String
+  email     String
+  subject   String?
+  message   String
+  read      Boolean  @default(false)
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([read])
+  @@index([resolved])
+  @@index([createdAt])
+  @@map("contact_messages")
+}

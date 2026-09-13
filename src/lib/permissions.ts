@@ -11,6 +11,8 @@ export const PERMISSION_SECTIONS = {
   reports: { label: "Reports", readOnly: true },
   audit: { label: "Audit Log", readOnly: true },
   settings: { label: "Settings", readOnly: false },
+  messages: { label: "Contact Messages", readOnly: false },
+  reviews: { label: "Reviews", readOnly: false },
 } as const;
 
 export type PermissionSection = keyof typeof PERMISSION_SECTIONS;

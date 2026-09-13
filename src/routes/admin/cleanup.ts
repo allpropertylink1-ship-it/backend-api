@@ -48,6 +48,9 @@ router.post("/", requireAdmin, (req, res, next) => { if (req.adminRole !== "SUPE
     // 11. AuditLog (FK to User)
     result.deleted.auditLogs = (await prisma.auditLog.deleteMany()).count
 
+    // 11b. ContactMessage (no FK — contact inbox)
+    result.deleted.contactMessages = (await prisma.contactMessage.deleteMany()).count
+
     // 12. Dispute (FK to AplAgent, PaymentClaim)
     result.deleted.disputes = (await prisma.dispute.deleteMany()).count
 

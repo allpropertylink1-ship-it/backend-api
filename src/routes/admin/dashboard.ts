@@ -10,13 +10,16 @@ router.get("/", requireAdmin, requirePermission("dashboard", "read"), async (_re
     const now = new Date()
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
 
-    const [totalUsers, pendingApprovals, activeProperties, pendingReviews, kycPending, totalAgents, recentRegistrations, userRegistrations, topCities] = await Promise.all([
+    const [totalUsers, pendingApprovals, activeProperties, pendingReviews, kycPending, totalAgents, totalServices, totalReviews, unreadMessages, recentRegistrations, userRegistrations, topCities] = await Promise.all([
       prisma.user.count({ where: { deletedAt: null } }),
       prisma.user.count({ where: { accountStatus: "PENDING_APPROVAL", deletedAt: null } }),
       prisma.property.count({ where: { moderationStatus: "APPROVED", isPublished: true, deletedAt: null } }),
       prisma.property.count({ where: { moderationStatus: "PENDING_REVIEW", deletedAt: null } }),
       prisma.kycDocument.count({ where: { status: "PENDING" } }),
       prisma.aplAgent.count(),
+      prisma.serviceListing.count(),
+      prisma.review.count(),
+      prisma.contactMessage.count({ where: { read: false } }),
       prisma.user.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, firstName: true, lastName: true, email: true, role: true, accountStatus: true, createdAt: true, avatar: true } }),
       prisma.user.findMany({ where: { deletedAt: null, createdAt: { gte: thirtyDaysAgo } }, select: { createdAt: true } }),
       prisma.property.groupBy({ by: ["city"], _count: { city: true }, where: { deletedAt: null }, orderBy: { _count: { city: "desc" } }, take: 10 }),
@@ -32,7 +35,7 @@ router.get("/", requireAdmin, requirePermission("dashboard", "read"), async (_re
 
     res.json({
       totalUsers, pendingApprovals, activeProperties, pendingReviews,
-      kycPending, totalAgents,
+      kycPending, totalAgents, totalServices, totalReviews, unreadMessages,
       recentRegistrations,
       topCities: topCities.map((c) => ({ city: c.city, count: c._count.city })),
       registrationsByDay,
