@@ -305,7 +305,7 @@ router.get("/:slug", async (req: Request, res: Response) => {
     const property = await prisma.property.findUnique({
       where: { slug: String(req.params.slug) },
       include: {
-        agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true, companyName: true } },
+        agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true, companyName: true, userTypes: true, primaryUserType: true } },
       },
     })
 
