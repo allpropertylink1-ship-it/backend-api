@@ -5,8 +5,17 @@ import { requirePermission } from "../../middleware/permission"
 
 const router = Router()
 
+// Shared-host: dashboard fans out to 12 queries; cache 60s so concurrent
+// admin tabs don't hammer PG. Invalidated on writes via dashboard:* key
+// would be overkill — TTL is sufficient for these aggregates.
+let dashboardCache: { at: number; data: unknown } | null = null
+const DASHBOARD_TTL_MS = 60 * 1000
+
 router.get("/", requireAdmin, requirePermission("dashboard", "read"), async (_req: Request, res: Response) => {
   try {
+    if (dashboardCache && Date.now() - dashboardCache.at < DASHBOARD_TTL_MS) {
+      return res.json(dashboardCache.data)
+    }
     const now = new Date()
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
 
@@ -33,13 +42,15 @@ router.get("/", requireAdmin, requirePermission("dashboard", "read"), async (_re
       cursor.setDate(cursor.getDate() + 1)
     }
 
-    res.json({
+    const payload = {
       totalUsers, pendingApprovals, activeProperties, pendingReviews,
       kycPending, totalAgents, totalServices, totalReviews, unreadMessages,
       recentRegistrations,
       topCities: topCities.map((c) => ({ city: c.city, count: c._count.city })),
       registrationsByDay,
-    })
+    }
+    dashboardCache = { at: Date.now(), data: payload }
+    res.json(payload)
   } catch (error) {
     console.error("[ADMIN/DASHBOARD]", "Dashboard API error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })

@@ -88,20 +88,12 @@ router.get("/", async (req: Request, res: Response) => {
       prisma.property.count({ where: where as any }),
     ])
 
-    const cities = await prisma.property.groupBy({
-      by: ["city"],
-      where: { deletedAt: null },
-      _count: { city: true },
-      orderBy: { _count: { city: "desc" } },
-    })
-
     res.json({
       properties,
       total,
       page,
       pageSize: limit,
       totalPages: Math.ceil(total / limit),
-      cities: cities.map((c) => ({ city: c.city, count: c._count.city })),
     })
   } catch (error) {
     console.error("[PROPERTIES]", "Properties list error:", error instanceof Error ? error.message : error)
@@ -296,6 +288,25 @@ router.delete("/:id", authenticate, async (req: Request, res: Response) => {
     res.json({ success: true })
   } catch (error) {
     console.error("[PROPERTIES]", "Delete error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+// Dedicated cities endpoint (cached 120s by the /api/properties cache
+// middleware under its own URL key). Previously every list request paid
+// for a full-table groupBy just to harvest this sidecar — MUST stay
+// registered BEFORE "/:slug" below or the slug route swallows it.
+router.get("/cities", async (_req: Request, res: Response) => {
+  try {
+    const cities = await prisma.property.groupBy({
+      by: ["city"],
+      where: { deletedAt: null },
+      _count: { city: true },
+      orderBy: { _count: { city: "desc" } },
+    })
+    res.json({ cities: cities.map((c) => ({ city: c.city, count: c._count.city })) })
+  } catch (error) {
+    console.error("[PROPERTIES]", "Cities error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

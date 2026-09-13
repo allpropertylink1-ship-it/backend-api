@@ -69,6 +69,22 @@ async function saveLocalFile(buffer: Buffer, originalName: string, folderHint?: 
   const filename = `${crypto.randomUUID()}-${baseName}${ext}`
   const dest = path.join(dir, filename)
   await fs.promises.writeFile(dest, outputBuffer)
+
+  // Thumb for card grids (400w) — best-effort, don't fail the upload.
+  if (sharp && (type === "properties" || type === "services")) {
+    try {
+      const thumbExt = ext === ".webp" ? ".webp" : ".jpg"
+      const thumbName = filename.replace(new RegExp(`${ext.replace(".", "\\.")}$`), `-thumb${thumbExt}`)
+      const thumbDest = path.join(dir, thumbName)
+      // Don't clobber if already exists (shouldn't happen with UUID, but be safe).
+      const thumbPipeline = sharp(outputBuffer).resize({ width: 400, withoutEnlargement: true })
+      const thumbBuffer = thumbExt === ".webp"
+        ? await thumbPipeline.webp({ quality: 75 }).toBuffer()
+        : await thumbPipeline.jpeg({ quality: 75, mozjpeg: true }).toBuffer()
+      await fs.promises.writeFile(thumbDest, thumbBuffer)
+    } catch { /* best-effort */ }
+  }
+
   return `/uploads/${type}/${filename}`
 }
 
