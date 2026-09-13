@@ -7,7 +7,10 @@ Every step is error-checked; the script exits non-zero on ANY failure
 so callers (agent or human) can't miss a problem.
 
 Usage:
-  py backend-deploy.py [--skip-schema]   # schema.prisma included by default
+  py backend-deploy.py [--skip-schema] [--skip-force]
+    --skip-schema: omit prisma/schema.prisma from the zip
+    --skip-force:  omit .bootstrap-force (no db push + seed on restart;
+                  use when the deploy has no schema change)
 
 Requirements (all pre-installed):
   - Python 3.12+          (py command)
@@ -46,6 +49,7 @@ API_BASE = "https://api.allpropertylink.co.ke"
 CURL = r"C:\Windows\System32\curl.exe"
 
 SKIP_SCHEMA = "--skip-schema" in sys.argv
+SKIP_FORCE = "--skip-force" in sys.argv
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 def fail(step: str, msg: str):
@@ -113,11 +117,13 @@ entry_count = 0
 try:
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
 
-        # .bootstrap-force marker
-        marker = TMP_DIR / ".bootstrap-force"
-        marker.write_bytes(b"")
-        zf.write(marker, ".bootstrap-force")
-        entry_count += 1
+        # .bootstrap-force marker (skip with --skip-force: no schema change,
+        # so no db push + seed cycle needed on restart)
+        if not SKIP_FORCE:
+            marker = TMP_DIR / ".bootstrap-force"
+            marker.write_bytes(b"")
+            zf.write(marker, ".bootstrap-force")
+            entry_count += 1
 
         # prisma/schema.prisma — ALWAYS include (prevents stale-schema class of bugs)
         if not SKIP_SCHEMA:

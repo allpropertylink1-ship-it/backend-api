@@ -27,18 +27,41 @@ router.get("/", async (_req: Request, res: Response) => {
         _count: { select: { users: true } },
       },
     })
-    const agentsWithPropertyCounts = await Promise.all(
-      agents.map(async (a) => {
-        const referredUserIds = (await prisma.user.findMany({
-          where: { aplAgentId: a.id, deletedAt: null },
-          select: { id: true },
-        })).map((u) => u.id)
-        const propertyCount = await prisma.property.count({
-          where: { agentId: { in: referredUserIds }, deletedAt: null },
-        })
-        return { ...a, propertyCount }
-      })
-    )
+    const agentIds = agents.map((a) => a.id)
+    // Batched: 1 user query + 1 property groupBy (was 2N queries).
+    const referred =
+      agentIds.length > 0
+        ? await prisma.user.findMany({
+            where: { aplAgentId: { in: agentIds }, deletedAt: null },
+            select: { id: true, aplAgentId: true },
+          })
+        : []
+    const userIdsByAgent = new Map<string, string[]>()
+    for (const u of referred) {
+      if (!u.aplAgentId) continue
+      const list = userIdsByAgent.get(u.aplAgentId) ?? []
+      list.push(u.id)
+      userIdsByAgent.set(u.aplAgentId, list)
+    }
+    const allReferredIds = referred.map((u) => u.id)
+    const propGroups =
+      allReferredIds.length > 0
+        ? await prisma.property.groupBy({
+            by: ["agentId"],
+            where: { agentId: { in: allReferredIds }, deletedAt: null },
+            _count: { agentId: true },
+          })
+        : []
+    const propCountByUserId = new Map<string, number>()
+    for (const g of propGroups) {
+      if (g.agentId) propCountByUserId.set(g.agentId, g._count.agentId)
+    }
+    const agentsWithPropertyCounts = agents.map((a) => {
+      const referredIds = userIdsByAgent.get(a.id) ?? []
+      let propertyCount = 0
+      for (const uid of referredIds) propertyCount += propCountByUserId.get(uid) ?? 0
+      return { ...a, propertyCount }
+    })
     res.json({ agents: agentsWithPropertyCounts })
   } catch (error) {
     console.error("[APL-AGENTS]", "List error:", error instanceof Error ? error.message : error)

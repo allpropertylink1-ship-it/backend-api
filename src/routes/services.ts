@@ -165,10 +165,12 @@ router.get("/:id", async (req: Request, res: Response) => {
       return
     }
 
-    await prisma.serviceListing.update({
+    // Fire-and-forget: response doesn't include viewCount, so don't block
+    // the read on a write + WAL flush. Rating agg is still awaited.
+    prisma.serviceListing.update({
       where: { id: service.id },
       data: { viewCount: { increment: 1 } },
-    })
+    }).catch(() => {})
 
     const ratingAgg = await prisma.review.aggregate({
       where: {

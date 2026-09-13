@@ -314,10 +314,12 @@ router.get("/:slug", async (req: Request, res: Response) => {
       return
     }
 
-    await prisma.property.update({
+    // Fire-and-forget: response doesn't include the count, so don't block
+    // the read (or the edge cache) on a write + WAL flush.
+    prisma.property.update({
       where: { id: property.id },
       data: { viewCount: { increment: 1 } },
-    })
+    }).catch(() => {})
 
     res.json({ property })
   } catch (error) {

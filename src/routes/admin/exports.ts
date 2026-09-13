@@ -16,6 +16,16 @@ function toPlain(obj: unknown): Record<string, unknown> {
   return JSON.parse(JSON.stringify(obj, (_key, value) => (typeof value === "bigint" ? Number(value) : value)))
 }
 
+// Guard for shared-host Passenger: cap export rows so a full-table
+// findMany + in-memory workbook can't OOM the single worker.
+// Same xlsx shape/columns; ?limit=1..max opts into fewer rows.
+const EXPORT_MAX_ROWS = 5000
+function getExportLimit(req: Request, max = EXPORT_MAX_ROWS): number {
+  const raw = parseInt(req.query.limit as string)
+  if (!Number.isFinite(raw)) return max
+  return Math.min(max, Math.max(1, raw))
+}
+
 router.get("/claims", requireAdmin, requirePermission("claims", "read"), async (req: Request, res: Response) => {
   try {
     const status = (req.query.status as string) || ""
@@ -25,6 +35,7 @@ router.get("/claims", requireAdmin, requirePermission("claims", "read"), async (
     const claims = await prisma.paymentClaim.findMany({
       where: where as any,
       orderBy: { createdAt: "desc" },
+      take: getExportLimit(req),
       include: {
         aplAgent: { select: { fullName: true, agentCode: true, email: true } },
         property: { select: { title: true } },
@@ -77,6 +88,7 @@ router.get("/users", requireAdmin, requirePermission("users", "read"), async (re
     const users = await prisma.user.findMany({
       where: { deletedAt: null },
       orderBy: { createdAt: "desc" },
+      take: getExportLimit(req),
       select: {
         firstName: true, lastName: true, email: true, phone: true,
         role: true, kycStatus: true, accountStatus: true, isAgent: true,
@@ -129,6 +141,7 @@ router.get("/properties", requireAdmin, requirePermission("properties", "read"),
     const properties = await prisma.property.findMany({
       where: { deletedAt: null },
       orderBy: { createdAt: "desc" },
+      take: getExportLimit(req),
       include: {
         agent: { select: { firstName: true, lastName: true, email: true } },
       },
@@ -188,6 +201,7 @@ router.get("/kyc", requireAdmin, requirePermission("kyc", "read"), async (req: R
   try {
     const kycDocs = await prisma.kycDocument.findMany({
       orderBy: { createdAt: "desc" },
+      take: getExportLimit(req),
       include: {
         user: { select: { firstName: true, lastName: true, email: true, phone: true } },
       },
@@ -236,7 +250,7 @@ router.get("/audit", requireAdmin, requirePermission("audit", "read"), async (re
   try {
     const logs = await prisma.auditLog.findMany({
       orderBy: { createdAt: "desc" },
-      take: 10000,
+      take: getExportLimit(req, 10000),
       include: {
         user: { select: { firstName: true, lastName: true, email: true } },
       },
