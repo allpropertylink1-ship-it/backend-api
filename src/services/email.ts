@@ -9,6 +9,8 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
       return false
     }
 
+    const controller = new AbortController()
+    const t = setTimeout(() => controller.abort(), 8000)
     const res = await fetch(BREVO_API, {
       method: "POST",
       headers: {
@@ -22,7 +24,8 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
         subject,
         htmlContent: html,
       }),
-    })
+      signal: controller.signal,
+    }).finally(() => clearTimeout(t))
 
     if (!res.ok) {
       const body = await res.text()

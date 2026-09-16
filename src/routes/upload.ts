@@ -8,6 +8,7 @@ import * as path from "path"
 import { authenticate } from "../middleware/auth"
 import { rateLimitMiddleware } from "../middleware/rate-limit"
 import { prisma } from "../lib/prisma"
+import { getUploadsDir } from "../lib/uploads"
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } })
 const router = Router()
@@ -15,10 +16,6 @@ const router = Router()
 // ---------------------------------------------------------------------------
 // Local filesystem helpers
 // ---------------------------------------------------------------------------
-function getUploadsDir(): string {
-  return path.resolve(__dirname, "../../uploads")
-}
-
 function sanitizeFilename(original: string): string {
   const base = path.basename(original).replace(/[^a-zA-Z0-9._-]/g, "-").replace(/-+/g, "-")
   return base.slice(0, 80) || "file"

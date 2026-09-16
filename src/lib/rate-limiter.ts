@@ -7,6 +7,27 @@ interface RateLimitConfig {
 }
 
 const memoryStore = new Map<string, { count: number; resetAt: number }>()
+// Periodic GC for in-memory fallback (no Redis on shared hosting) — sweep expired entries every 5 min
+let gcTimer: ReturnType<typeof setInterval> | null = null
+function ensureGc() {
+  if (gcTimer || typeof setInterval === "undefined") return
+  gcTimer = setInterval(() => {
+    const now = Date.now()
+    for (const [k, v] of memoryStore.entries()) {
+      if (now > v.resetAt) memoryStore.delete(k)
+      // Hard cap 500 entries (matches cache.ts policy) — delete oldest if over
+      if (memoryStore.size > 500) break
+    }
+    if (memoryStore.size > 500) {
+      const oldest = memoryStore.keys().next().value
+      if (oldest) memoryStore.delete(oldest as string)
+    }
+  }, 5 * 60 * 1000)
+  // Don't block process exit
+  const t = gcTimer as unknown as { unref?: () => void }
+  if (t.unref) t.unref()
+}
+ensureGc()
 
 export async function rateLimit(
   identifier: string,

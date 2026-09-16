@@ -6,7 +6,9 @@ import { rejectRep, requireUserTypes } from "../middleware/persona"
 import { rateLimitMiddleware } from "../middleware/rate-limit"
 import { uniqueSlug } from "../lib/slug"
 import { SUB_TYPES } from "../lib/validations"
+import { buildPropertyWhere } from "../lib/property-filters"
 import { invalidateCache } from "../lib/cache-invalidate"
+import { getUploadsDir } from "../lib/uploads"
 import * as fs from "fs"
 import * as path from "path"
 
@@ -26,10 +28,6 @@ function editableSnapshot(property: Record<string, unknown>): Record<string, unk
     if (property[key] !== undefined) snap[key] = property[key]
   }
   return snap
-}
-
-function getUploadsDir(): string {
-  return path.resolve(__dirname, "../../uploads")
 }
 
 async function unlinkIfOrphan(oldUrl: string | null | undefined, excludeId: string): Promise<void> {
@@ -86,29 +84,17 @@ router.get("/", async (req: Request, res: Response) => {
     const sort = searchParams.get("sort") || "createdAt"
     const order = (searchParams.get("order") || "desc").toLowerCase()
 
-    const where: Record<string, unknown> = {
-      deletedAt: null,
-    }
-
-    if (search) {
-      where.OR = [
-        { title: { contains: search, mode: "insensitive" } },
-        { description: { contains: search, mode: "insensitive" } },
-        { city: { contains: search, mode: "insensitive" } },
-        { region: { contains: search, mode: "insensitive" } },
-      ]
-    }
-    if (type) where.propertyType = type
-    if (purpose) where.listingPurpose = purpose
-    if (city) where.city = { equals: city, mode: "insensitive" }
-    if (agentId) where.agentId = agentId
-    if (bedrooms) where.bedrooms = { gte: parseInt(bedrooms) }
-    if (minPrice || maxPrice) {
-      const priceFilter: Record<string, number> = {}
-      if (minPrice) priceFilter.gte = parseFloat(minPrice)
-      if (maxPrice) priceFilter.lte = parseFloat(maxPrice)
-      where.price = priceFilter
-    }
+    const where = buildPropertyWhere({
+      search,
+      type,
+      purpose,
+      city,
+      agentId,
+      minPrice,
+      maxPrice,
+      bedrooms,
+      includeLand: searchParams.get("includeLand") === "1",
+    })
 
     const allowedSort = ["createdAt", "price", "viewCount"]
     const allowedOrder = ["asc", "desc"]
@@ -417,11 +403,22 @@ router.delete("/:id", authenticate, async (req: Request, res: Response) => {
 // middleware under its own URL key). Previously every list request paid
 // for a full-table groupBy just to harvest this sidecar — MUST stay
 // registered BEFORE "/:slug" below or the slug route swallows it.
-router.get("/cities", async (_req: Request, res: Response) => {
+router.get("/cities", async (req: Request, res: Response) => {
   try {
+    const { searchParams: cityParams } = new URL(req.url, `http://${req.headers.host}`)
+    const cityType = cityParams.get("type") || ""
+    // Mirrors the listing default: untyped counts exclude LAND so each
+    // section's dropdown reflects its own inventory. Pass type=LAND for
+    // land counts, includeLand=1 for the combined total.
+    const cityWhere: Record<string, unknown> = { deletedAt: null }
+    if (cityType) {
+      cityWhere.propertyType = cityType
+    } else if (cityParams.get("includeLand") !== "1") {
+      cityWhere.propertyType = { not: "LAND" }
+    }
     const cities = await prisma.property.groupBy({
       by: ["city"],
-      where: { deletedAt: null },
+      where: cityWhere as any,
       _count: { city: true },
       orderBy: { _count: { city: "desc" } },
     })

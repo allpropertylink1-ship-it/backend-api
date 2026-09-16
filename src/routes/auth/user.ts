@@ -439,7 +439,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     })
 
     if (isEmail) {
-      await sendEmail(email, "Verify your email - All Property Link", baseEmailHtml(`
+      const emailOk = await sendEmail(email, "Verify your email - All Property Link", baseEmailHtml(`
         <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Verify your email</h2>
         <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Use the code below to verify your email address on All Property Link.</p>
         <div style="background:#F6F4EF;border-radius:8px;padding:20px;text-align:center;margin:0 0 20px">
@@ -448,6 +448,12 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
         <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in 10 minutes.</p>
         <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
       `))
+      if (!emailOk) {
+        // OTP is still stored; surface deliverability so client doesn't hang on "Failed to fetch"
+        console.error("[AUTH] Register Brevo failed for", email)
+        res.status(502).json({ error: "We couldn't send the verification email — please try again or use phone instead." })
+        return
+      }
     } else {
       const smsDelivered = await sendSms(phone!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
       if (!smsDelivered) {
@@ -909,11 +915,14 @@ router.get("/csrf-token", authenticate, async (req, res) => {
     const userId = req.user?.userId
     const adminId = req.user?.adminId
     const token = await generateCsrfToken(userId, adminId)
+    const isProd = process.env.NODE_ENV === "production"
     res.cookie("csrf-token", token, {
       httpOnly: false,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+      secure: isProd,
+      sameSite: isProd ? "none" as const : "lax" as const,
       maxAge: 24 * 60 * 60 * 1000,
+      path: "/",
+      ...(isProd ? { domain: ".allpropertylink.co.ke" } : {}),
     })
     res.json({ token })
   } catch {

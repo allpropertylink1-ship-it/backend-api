@@ -17,6 +17,8 @@ export async function generateCsrfToken(userId?: string, adminId?: string): Prom
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
     },
   })
+  // Best-effort prune expired tokens (avoid unbounded growth) — don't block issuance
+  prisma.csrfToken.deleteMany({ where: { expiresAt: { lt: new Date() } } }).catch(() => {})
   return token
 }
 
@@ -32,19 +34,36 @@ export async function csrfProtection(req: Request, res: Response, next: NextFunc
   if (req.path.startsWith("/api/admin/sync-old-site")) return next()
 
   // Non-browser clients (server-to-server, curl) do not send an Origin header.
-  const origin = req.headers.origin
+  const origin = req.headers.origin as string | undefined
   if (!origin) return next()
 
   // Allow the registered frontends (Vercel + custom domains) without a token.
-  const allowedOrigins = config.cors.origins.map((o) => new URL(o).origin)
+  let allowedOrigins: string[]
+  try {
+    allowedOrigins = config.cors.origins.map((o) => new URL(o).origin)
+  } catch {
+    res.status(500).json({ error: "Server misconfiguration: invalid CORS_ORIGINS" })
+    return
+  }
   if (allowedOrigins.includes(origin)) return next()
 
   // Accept same-site variants (e.g. www vs apex) of an allowed origin.
-  const originHostname = new URL(origin).hostname
-  const sameSite = allowedOrigins.some((o) => {
-    const h = new URL(o).hostname
-    return originHostname === h || originHostname.endsWith("." + h)
-  })
+  let originHostname: string
+  try {
+    originHostname = new URL(origin).hostname
+  } catch {
+    res.status(403).json({ error: "Invalid Origin header" })
+    return
+  }
+  let sameSite = false
+  try {
+    sameSite = allowedOrigins.some((o) => {
+      const h = new URL(o).hostname
+      return originHostname === h || originHostname.endsWith("." + h)
+    })
+  } catch {
+    sameSite = false
+  }
   if (sameSite) return next()
 
   const cookieToken = req.cookies?.[CSRF_COOKIE]

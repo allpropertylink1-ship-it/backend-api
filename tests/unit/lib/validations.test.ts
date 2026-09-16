@@ -17,6 +17,7 @@ describe("propertyCreateSchema", () => {
     area: 1500,
     features: ["parking", "pool", "garden"],
     images: ["https://example.com/image1.jpg"],
+    coverImage: "https://example.com/image1.jpg",
     latitude: -1.2921,
     longitude: 36.8219,
   }
@@ -33,6 +34,8 @@ describe("propertyCreateSchema", () => {
     })
 
     it("accepts minimal required fields", () => {
+      // coverImage is required and must be one of images — minimal means
+      // "no optional extras", not "no photos".
       const minimal = {
         title: "Minimal Property",
         description: "Minimal description here",
@@ -40,6 +43,8 @@ describe("propertyCreateSchema", () => {
         address: "456 Minimal Ave",
         city: "Mombasa",
         region: "Coast",
+        images: ["https://example.com/minimal.jpg"],
+        coverImage: "https://example.com/minimal.jpg",
       }
       const result = propertyCreateSchema.safeParse(minimal)
       expect(result.success).toBe(true)
@@ -80,7 +85,6 @@ describe("propertyCreateSchema", () => {
         bathrooms: undefined,
         area: undefined,
         features: undefined,
-        images: undefined,
         latitude: undefined,
         longitude: undefined,
       }
@@ -97,13 +101,21 @@ describe("propertyCreateSchema", () => {
       }
     })
 
-    it("accepts empty arrays for features and images", () => {
-      const input = { ...validInput, features: [], images: [] }
+    it("accepts empty array for features", () => {
+      const input = { ...validInput, features: [] }
       const result = propertyCreateSchema.safeParse(input)
       expect(result.success).toBe(true)
       if (result.success) {
         expect(result.data.features).toEqual([])
-        expect(result.data.images).toEqual([])
+      }
+    })
+
+    it("rejects empty images when a cover photo is required", () => {
+      const input = { ...validInput, images: [] }
+      const result = propertyCreateSchema.safeParse(input)
+      expect(result.success).toBe(false)
+      if (!result.success) {
+        expect(result.error.flatten().fieldErrors.coverImage?.[0]).toContain("one of the uploaded images")
       }
     })
   })

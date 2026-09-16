@@ -1,17 +1,12 @@
 import { Router, Request, Response } from "express"
 import * as fs from "fs"
 import * as path from "path"
+import { getUploadsDir } from "../lib/uploads"
 
 const router = Router()
 
 // Allowed upload types — maps to subdirectories under /uploads
 const ALLOWED_TYPES = new Set(["properties", "services", "kyc", "avatars", "business", "misc"])
-
-function getUploadsDir(): string {
-  // __dirname after build = dist/routes, so ../../uploads = project root /uploads
-  // On cPanel: /home/uurpnicr/public_html/api.allpropertylink.co.ke/uploads
-  return path.resolve(__dirname, "../../uploads")
-}
 
 function safeFilename(name: string): string | null {
   // Prevent directory traversal � only allow alphanumeric, dash, underscore, dot

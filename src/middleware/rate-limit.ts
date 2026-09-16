@@ -11,15 +11,15 @@ interface RateLimitConfig {
 export function rateLimitMiddleware(config: RateLimitConfig) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const ip = req.ip || req.socket.remoteAddress || "unknown"
-    const rememberMe = req.body?.rememberMe ?? true
-    
-    // Use user-based identifier for rememberMe (email/phone/agentCode), IP-based otherwise
+    // Only treat explicit rememberMe=true as rememberMe; undefined (register/send-otp etc.) must NOT default to true
+    const rawRememberMe = req.body?.rememberMe
+    const isRememberMe = rawRememberMe === true || rawRememberMe === "true"
+    // Per-user bucket only when caller explicitly sent rememberMe=true with an identifier; otherwise per-IP
     const userIdentifier = req.body?.email || req.body?.phone || req.body?.agentCode
-    const identifier = rememberMe && userIdentifier
-      ? `user:${userIdentifier.toLowerCase()}`
+    const identifier = isRememberMe && userIdentifier
+      ? `user:${String(userIdentifier).toLowerCase()}`
       : `ip:${ip}`
     
-    const isRememberMe = rememberMe === true || rememberMe === "true"
     const max = isRememberMe ? 3 : config.max
     const key = isRememberMe ? "login-remember" : config.name
 

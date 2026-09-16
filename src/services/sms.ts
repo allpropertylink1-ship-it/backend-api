@@ -19,6 +19,8 @@ export async function sendSms(to: string, message: string): Promise<boolean> {
       from: senderId,
     })
 
+    const controller = new AbortController()
+    const t = setTimeout(() => controller.abort(), 8000)
     const res = await fetch(`${baseUrl}/version1/messaging`, {
       method: "POST",
       headers: {
@@ -26,7 +28,8 @@ export async function sendSms(to: string, message: string): Promise<boolean> {
         apiKey,
       },
       body: formData.toString(),
-    })
+      signal: controller.signal,
+    }).finally(() => clearTimeout(t))
 
     const text = await res.text()
     console.log("[SMS_DEBUG] AT response:", res.status, text)

@@ -4,12 +4,9 @@ import * as path from "path"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
+import { getUploadsDir } from "../../lib/uploads"
 
 const router = Router()
-
-function getUploadsDir(): string {
-  return path.resolve(__dirname, "../../../uploads")
-}
 
 function deleteLocalFile(url: string | null | undefined): void {
   if (!url) return

@@ -142,8 +142,16 @@ if (process.env.RUN_BOOTSTRAP === "0") {
   }
   const plan = ["dbPush", "seed"]
   if (transferRequested) plan.push("transfer")
-  fs.writeFileSync(runningMarker, new Date().toISOString())
-  startBootstrap(plan)
+  try {
+    fs.writeFileSync(runningMarker, new Date().toISOString())
+    startBootstrap(plan)
+  } catch (e) {
+    // If spawn/setup fails synchronously, clean marker so next restart can retry
+    try { fs.unlinkSync(runningMarker) } catch {}
+    console.error("[bootstrap] setup failed:", e && e.message ? e.message : e)
+    // Also ensure log is flushed if opened
+    try { if (typeof log !== "undefined" && log) fs.writeSync(log, `[bootstrap] SETUP FAILED: ${e && e.message ? e.message : e}\n`) } catch {}
+  }
 }
 
 require("./dist/index.js")

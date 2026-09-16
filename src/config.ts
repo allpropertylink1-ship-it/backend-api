@@ -7,6 +7,30 @@ function env(key: string, fallback?: string): string {
   return val
 }
 
+function parseCorsOrigins(raw: string | undefined): string[] {
+  const list = (raw || "http://localhost:3000")
+    .split(",")
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map(s => s.replace(/\/+$/, ""))
+  // Validate each origin is a proper URL
+  for (const o of list) {
+    try {
+      const u = new URL(o)
+      if (!u.protocol.startsWith("http")) throw new Error("must be http(s)")
+    } catch {
+      throw new Error(`Invalid CORS_ORIGINS entry: "${o}" — must be valid http(s) URL`)
+    }
+  }
+  if (list.length === 0) throw new Error("CORS_ORIGINS must contain at least one origin")
+  return list
+}
+
+function assertSecret(name: string, val: string): string {
+  if (val.length < 32) throw new Error(`${name} must be at least 32 characters (got ${val.length})`)
+  return val
+}
+
 export const config = {
   port: parseInt(process.env.PORT || "8080", 10),
   nodeEnv: process.env.NODE_ENV || "development",
@@ -17,14 +41,14 @@ export const config = {
     url: process.env.REDIS_URL || "",
   },
   jwt: {
-    accessSecret: env("JWT_ACCESS_SECRET"),
-    refreshSecret: env("JWT_REFRESH_SECRET"),
+    accessSecret: assertSecret("JWT_ACCESS_SECRET", env("JWT_ACCESS_SECRET")),
+    refreshSecret: assertSecret("JWT_REFRESH_SECRET", env("JWT_REFRESH_SECRET")),
     accessExpiry: process.env.JWT_ACCESS_EXPIRY || "15m",
     refreshExpiry: process.env.JWT_REFRESH_EXPIRY || "7d",
     rememberMeExpiry: process.env.JWT_REMEMBER_ME_EXPIRY || "30d",
   },
   cors: {
-    origins: (process.env.CORS_ORIGINS || "http://localhost:3000").split(",").map(s => s.trim()),
+    origins: parseCorsOrigins(process.env.CORS_ORIGINS),
   },
   brevo: {
     apiKey: process.env.BREVO_API_KEY || "",
@@ -40,4 +64,9 @@ export const config = {
   frontendUrl: process.env.FRONTEND_URL || "https://allpropertylink.co.ke",
   adminUrl: process.env.ADMIN_URL || "https://admin.allpropertylink.co.ke",
   isProduction: process.env.NODE_ENV === "production",
+}
+
+// Startup diagnostics — visible in cPanel logs and bootstrap.log
+if (process.env.NODE_ENV !== "test") {
+  console.log(`[config] NODE_ENV=${process.env.NODE_ENV} CORS_ORIGINS=${config.cors.origins.join(", ")}`)
 }

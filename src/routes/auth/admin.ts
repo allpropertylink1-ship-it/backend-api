@@ -16,11 +16,14 @@ router.get("/admin/csrf-token", requireAdmin, async (req, res) => {
   try {
     const adminId = req.adminId
     const token = await generateCsrfToken(undefined, adminId)
+    const isProd = process.env.NODE_ENV === "production"
     res.cookie("csrf-token", token, {
       httpOnly: false,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+      secure: isProd,
+      sameSite: isProd ? "none" as const : "lax" as const,
       maxAge: 24 * 60 * 60 * 1000,
+      path: "/",
+      ...(isProd ? { domain: ".allpropertylink.co.ke" } : {}),
     })
     res.json({ token })
   } catch {
