@@ -51,7 +51,7 @@ async function downloadToLocal(url: string, folder: string): Promise<string | nu
 
 router.post("/", requireAdmin, async (_req: Request, res: Response) => {
   try {
-    const stats = { kycFront: 0, kycBack: 0, kycPermit: 0, properties: 0, services: 0, placeholders: 0, failed: 0, skipped: 0 }
+    const stats = { kycFront: 0, kycBack: 0, kycPermit: 0, properties: 0, services: 0, users: 0, placeholders: 0, failed: 0, skipped: 0 }
 
     // 1. KYC Documents
     const allKyc = await prisma.kycDocument.findMany({ select: { id: true, frontImage: true, backImage: true, businessPermit: true } })
@@ -110,6 +110,29 @@ router.post("/", requireAdmin, async (_req: Request, res: Response) => {
         }
       }
       if (changed) await prisma.serviceListing.update({ where: { id: svc.id }, data: { images: newImages } })
+    }
+
+    // 4. User profile images (avatar, passportPhoto, businessLogo, businessProfilePhoto)
+    const allUsers = await prisma.user.findMany({ select: { id: true, avatar: true, passportPhoto: true, businessLogo: true, businessProfilePhoto: true } })
+    for (const u of allUsers) {
+      const updates: Record<string, string> = {}
+      for (const field of ["avatar", "passportPhoto", "businessLogo", "businessProfilePhoto"] as const) {
+        const val = u[field]
+        if (isRemoteUrl(val)) {
+          const newUrl = await downloadToLocal(val!, "avatars")
+          if (newUrl) {
+            updates[field] = newUrl
+            stats.users++
+          } else {
+            stats.failed++
+          }
+        }
+      }
+      if (Object.keys(updates).length > 0) {
+        await prisma.user.update({ where: { id: u.id }, data: updates })
+      } else {
+        stats.skipped++
+      }
     }
 
     res.json({ success: true, stats })
