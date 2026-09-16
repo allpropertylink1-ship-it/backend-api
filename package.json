@@ -18,7 +18,10 @@
     "postinstall": "prisma generate",
     "import:snapshot": "tsx scripts/import-v2-snapshot.ts",
     "import:restore": "tsx scripts/import-v2-restore.ts",
-    "import:download-images": "tsx scripts/import-v2-download-images.ts"
+    "import:download-images": "tsx scripts/import-v2-download-images.ts",
+    "validate:build": "npm run build || (node scripts/log-error.js && exit 1)",
+    "validate:test": "npm run test || (node scripts/log-error.js && exit 1)",
+    "validate:lint": "npm run lint || (node scripts/log-error.js && exit 1)"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
