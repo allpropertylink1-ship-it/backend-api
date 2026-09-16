@@ -6,7 +6,8 @@ import { authenticate } from "../../middleware/auth"
 import { resolveAplAgentId } from "../../middleware/agent"
 import { rateLimitMiddleware } from "../../middleware/rate-limit"
 import { uniqueSlug } from "../../lib/slug"
-import { propertyCreateSchema, type PropertyCreateInput } from "../../lib/validations"
+import { propertyCreateSchema, SUB_TYPES, type PropertyCreateInput } from "../../lib/validations"
+import { invalidateCache } from "../../lib/cache-invalidate"
 import { createNotification } from "../../services/notification"
 import { sendListingCreatedByRepEmail } from "../../services/email"
 import { config } from "../../config"
@@ -189,6 +190,165 @@ router.get("/referrals/:id/properties/:propertyId", authenticate, resolveAplAgen
 
   res.json({ property })
 })
+
+// PATCH /api/agent/referrals/:id/properties/:propertyId - Edit a referred user's listing
+// Mirrors PATCH /api/properties/:id rep flow: slug never changes (SEO), edits
+// re-enter review, audit trail + owner notification.
+router.patch(
+  "/referrals/:id/properties/:propertyId",
+  authenticate,
+  resolveAplAgentId,
+  async (req: Request, res: Response) => {
+    const agentId = req.user!.aplAgentId!
+    const referralId = String(req.params.id)
+    const propertyId = String(req.params.propertyId)
+
+    const referral = await prisma.user.findFirst({
+      where: { id: referralId, aplAgentId: agentId, deletedAt: null },
+      select: { id: true },
+    })
+    if (!referral) {
+      return res.status(404).json({ error: "Referred user not found" })
+    }
+    const existing = await prisma.property.findFirst({
+      where: { id: propertyId, agentId: referral.id, deletedAt: null },
+    })
+    if (!existing) {
+      return res.status(404).json({ error: "Property not found" })
+    }
+
+    const EDITABLE = [
+      "title", "description", "price", "currency", "propertyType", "listingPurpose",
+      "subType", "address", "city", "region", "bedrooms", "bathrooms", "area",
+      "features", "images", "coverImage", "latitude", "longitude",
+    ] as const
+    const data: Record<string, unknown> = {}
+    for (const key of EDITABLE) {
+      if (req.body[key] !== undefined) data[key] = req.body[key]
+    }
+    if (Object.keys(data).length === 0) {
+      return res.status(400).json({ error: "No fields to update" })
+    }
+    if (data.price !== undefined && data.price !== null) data.price = parseFloat(data.price as string)
+    if (data.bedrooms !== undefined && data.bedrooms !== null) data.bedrooms = parseInt(data.bedrooms as string)
+    if (data.bathrooms !== undefined && data.bathrooms !== null) data.bathrooms = parseInt(data.bathrooms as string)
+    if (data.area !== undefined && data.area !== null) data.area = parseInt(data.area as string)
+    if (data.latitude !== undefined && data.latitude !== null) data.latitude = parseFloat(data.latitude as string)
+    if (data.longitude !== undefined && data.longitude !== null) data.longitude = parseFloat(data.longitude as string)
+    if (data.subType !== undefined && data.subType) {
+      const type = (data.propertyType as string) ?? existing.propertyType
+      const allowed = (SUB_TYPES[type] || []).map((s) => s.value)
+      if (!allowed.includes(data.subType as string)) {
+        return res.status(400).json({ error: `Invalid subType for ${type}` })
+      }
+    }
+    if (data.images !== undefined) {
+      if (!Array.isArray(data.images) || !(data.images as unknown[]).every((x) => typeof x === "string")) {
+        return res.status(400).json({ error: "Images must be an array of strings" })
+      }
+      if ((data.images as string[]).length > 10) {
+        return res.status(400).json({ error: "Maximum 10 images allowed" })
+      }
+    }
+    if (data.images !== undefined || data.coverImage !== undefined) {
+      const effectiveImages: string[] = (
+        data.images !== undefined ? (data.images as string[]) : ((existing.images as unknown as string[]) || [])
+      )
+      const effectiveCover: string | null =
+        (data.coverImage as string | undefined) ?? ((existing as unknown as { coverImage: string | null }).coverImage ?? null)
+      if (effectiveCover != null && effectiveCover !== "" && !effectiveImages.includes(effectiveCover)) {
+        return res.status(400).json({ error: "Cover photo must be one of the uploaded images" })
+      }
+    }
+    // Representative edits never change the slug (old URLs must keep resolving).
+    data.moderationStatus = "PENDING_REVIEW"
+
+    const property = await prisma.property.update({ where: { id: propertyId }, data })
+
+    try { await invalidateCache("properties:*") } catch { /* best-effort */ }
+
+    try {
+      await prisma.auditLog.create({
+        data: {
+          action: "PROPERTY_REP_EDIT",
+          entityType: "PROPERTY",
+          entityId: propertyId,
+          ipAddress: req.ip || null,
+          userId: req.user!.userId,
+        },
+      })
+      await createNotification({
+        userId: referral.id,
+        type: "SYSTEM",
+        title: "Listing updated by your representative",
+        message: `Your All Property Link representative updated "${existing.title}".`,
+        link: `/properties/${(existing.city || "unknown").toLowerCase()}/${existing.slug}`,
+      })
+    } catch (e) {
+      console.error("[AGENT/EDIT_PROPERTY]", "Audit/notification error:", e)
+    }
+
+    res.json({ property })
+  }
+)
+
+// DELETE /api/agent/referrals/:id/properties/:propertyId - Soft-delete a referred user's listing
+router.delete(
+  "/referrals/:id/properties/:propertyId",
+  authenticate,
+  resolveAplAgentId,
+  async (req: Request, res: Response) => {
+    const agentId = req.user!.aplAgentId!
+    const referralId = String(req.params.id)
+    const propertyId = String(req.params.propertyId)
+
+    const referral = await prisma.user.findFirst({
+      where: { id: referralId, aplAgentId: agentId, deletedAt: null },
+      select: { id: true },
+    })
+    if (!referral) {
+      return res.status(404).json({ error: "Referred user not found" })
+    }
+    const existing = await prisma.property.findFirst({
+      where: { id: propertyId, agentId: referral.id, deletedAt: null },
+      select: { id: true, title: true },
+    })
+    if (!existing) {
+      return res.status(404).json({ error: "Property not found" })
+    }
+
+    await prisma.property.update({
+      where: { id: propertyId },
+      data: { deletedAt: new Date() },
+    })
+
+    try { await invalidateCache("properties:*") } catch { /* best-effort */ }
+
+    try {
+      await prisma.auditLog.create({
+        data: {
+          action: "PROPERTY_REP_DELETE",
+          entityType: "PROPERTY",
+          entityId: propertyId,
+          oldData: { title: existing.title } as unknown as Prisma.InputJsonValue,
+          ipAddress: req.ip || null,
+          userId: req.user!.userId,
+        },
+      })
+      await createNotification({
+        userId: referral.id,
+        type: "SYSTEM",
+        title: "Listing deleted by your representative",
+        message: `Your All Property Link representative deleted "${existing.title}".`,
+        link: "/dashboard/listings",
+      })
+    } catch (e) {
+      console.error("[AGENT/DELETE_PROPERTY]", "Audit/notification error:", e)
+    }
+
+    res.json({ success: true })
+  }
+)
 
 // POST /api/agent/referrals/:id/properties - Create listing for a referred user
 router.post(
