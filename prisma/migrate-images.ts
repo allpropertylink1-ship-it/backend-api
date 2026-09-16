@@ -1,27 +1,33 @@
 import { PrismaClient } from "@prisma/client"
-import { v2 as cloudinary } from "cloudinary"
+import * as fs from "fs"
+import * as path from "path"
+import * as crypto from "crypto"
 import * as dotenv from "dotenv"
 dotenv.config()
 
 const prisma = new PrismaClient()
 
 const OLD_SITE = "https://allpropertylink.com"
-
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME || "",
-  api_key: process.env.CLOUDINARY_API_KEY || "",
-  api_secret: process.env.CLOUDINARY_API_SECRET || "",
-})
+const UPLOADS_ROOT = path.resolve(__dirname, "../../uploads")
 
 const CONCURRENCY = 5
 let processed = 0; let ok = 0; let fail = 0; let skipped = 0
 
 function absUrl(url: string): string {
-  if (!url || url.startsWith("https://res.cloudinary.com") || url.includes("placeholder")) return ""
+  if (!url || url.startsWith("/uploads/") || url.includes("placeholder")) return ""
   if (url.startsWith("https://") || url.startsWith("http://")) return url
   if (url.startsWith("//")) return `https:${url}`
   if (url.startsWith("/")) return `${OLD_SITE}${url}`
   return `${OLD_SITE}/${url}`
+}
+
+function extFromContentType(ct: string, fallbackUrl: string): string {
+  const c = (ct || "").toLowerCase()
+  if (c.includes("png")) return ".png"
+  if (c.includes("webp")) return ".webp"
+  if (c.includes("gif")) return ".gif"
+  const m = fallbackUrl.match(/\.(jpe?g|png|webp|gif)(\?|$)/i)
+  return m ? `.${m[1].toLowerCase()}` : ".jpg"
 }
 
 async function downloadUpload(url: string, folder: string, retries = 2): Promise<string | null> {
@@ -32,12 +38,14 @@ async function downloadUpload(url: string, folder: string, retries = 2): Promise
       const resp = await fetch(abs, { signal: AbortSignal.timeout(30000) })
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
       const buf = Buffer.from(await resp.arrayBuffer())
-      const b64 = buf.toString("base64")
       const mime = resp.headers.get("content-type") || "image/jpeg"
-      const result = await cloudinary.uploader.upload(`data:${mime};base64,${b64}`, {
-        folder: `allpropertylink/${folder}`, resource_type: "auto",
-      })
-      return result.secure_url
+      const ext = extFromContentType(mime, abs)
+      const destDir = path.join(UPLOADS_ROOT, folder === "property-listings" ? "properties" : folder === "service-listings" ? "services" : folder)
+      await fs.promises.mkdir(destDir, { recursive: true })
+      const filename = `${crypto.randomUUID()}${ext}`
+      await fs.promises.writeFile(path.join(destDir, filename), buf)
+      const localFolder = folder === "property-listings" ? "properties" : folder === "service-listings" ? "services" : folder
+      return `/uploads/${localFolder}/${filename}`
     } catch (e: any) {
       if (attempt < retries) {
         console.log(`  RETRY ${attempt+1}: ${abs.substring(0, 60)}...`)
@@ -62,7 +70,7 @@ async function main() {
   // 1. KYC documents
   console.log("[1] KYC documents...")
   const kycs = await prisma.kycDocument.findMany({
-    where: { frontImage: { not: { startsWith: "https://res.cloudinary" } } },
+    where: { frontImage: { not: { startsWith: "/uploads/" } } },
   })
   console.log(`  Found ${kycs.length} KYC records with old images\n`)
   await processQueue(kycs, async (kyc) => {
@@ -93,7 +101,7 @@ async function main() {
     const imgs: string[] = typeof prop.images === "string" ? JSON.parse(prop.images) : prop.images as any
     let changed = false
     const newImgs = await Promise.all(imgs.map(async (img) => {
-      if (img.startsWith("https://res.cloudinary")) return img
+      if (img.startsWith("/uploads/")) return img
       const newUrl = await downloadUpload(img, "property-listings")
       if (newUrl) { ok++; changed = true; return newUrl }
       if (absUrl(img)) { fail++; changed = true } else { skipped++ }
@@ -114,7 +122,7 @@ async function main() {
     const imgs: string[] = typeof svc.images === "string" ? JSON.parse(svc.images) : svc.images as any
     let changed = false
     const newImgs = await Promise.all(imgs.map(async (img) => {
-      if (img.startsWith("https://res.cloudinary") || img.includes("placeholder")) return img
+      if (img.startsWith("/uploads/") || img.includes("placeholder")) return img
       const newUrl = await downloadUpload(img, "service-listings")
       if (newUrl) { ok++; changed = true; return newUrl }
       if (absUrl(img)) { fail++; changed = true } else { skipped++ }

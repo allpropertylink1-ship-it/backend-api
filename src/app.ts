@@ -10,7 +10,7 @@ import propertiesRoutes from "./routes/properties"
 import notificationsRoutes from "./routes/notifications"
 import uploadRoutes from "./routes/upload"
 import uploadsRoutes from "./routes/uploads"
-import { uploadthingHandler } from "./routes/uploadthing"
+
 import contactRoutes from "./routes/contact"
 import userRoutes from "./routes/user"
 import aplAgentRoutes from "./routes/apl-agents"
@@ -59,7 +59,7 @@ app.use(cors({
   origin: config.cors.origins,
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "x-uploadthing-package", "x-uploadthing-version", "x-csrf-token"],
+  allowedHeaders: ["Content-Type", "Authorization", "x-csrf-token"],
 }))
 app.use(cookieParser())
 
@@ -77,7 +77,7 @@ app.use("/api/services", cacheGetResponse({ ttl: 60, keyPrefix: "services" }))
 app.use("/api/reviews", cacheGetResponse({ ttl: 30, keyPrefix: "reviews" }))
 app.use("/api/health", cacheGetResponse({ ttl: 30, keyPrefix: "health" }))
 
-app.use("/api/uploadthing", uploadthingHandler)
+
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() })

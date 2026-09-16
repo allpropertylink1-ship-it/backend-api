@@ -2,20 +2,12 @@ import { PrismaClient, Prisma } from "@prisma/client"
 import bcrypt from "bcryptjs"
 import * as fs from "fs"
 import * as path from "path"
-import { v2 as cloudinary } from "cloudinary"
 
 const prisma = new PrismaClient()
 const HASH = bcrypt.hashSync("Migrate@123", 12)
 
-// Init Cloudinary if configured
-const CLOUDINARY_CONFIGURED = !!(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET)
-if (CLOUDINARY_CONFIGURED) {
-  cloudinary.config({
-    cloud_name: process.env.CLOUDINARY_CLOUD_NAME!,
-    api_key: process.env.CLOUDINARY_API_KEY!,
-    api_secret: process.env.CLOUDINARY_API_SECRET!,
-  })
-}
+// NOTE: historic migration script — image uploads now go to cPanel local
+// storage. Use admin POST /api/admin/migrate-images instead.
 
 const OLD_SITE = "https://allpropertylink.com"
 const MIGRATE_IMAGES = process.env.MIGRATE_IMAGES === "true"
@@ -485,12 +477,10 @@ async function main() {
   }
   console.log(`  ${fundiSvcCount} fundi service listings created`)
 
-  // ── 8. Migrate images to Cloudinary ─────────────────────────
+  // ── 8. Migrate images to cPanel local storage ─────────────────────────
   if (MIGRATE_IMAGES) {
-    console.log("\n[8] Migrating images to Cloudinary...")
-    if (!CLOUDINARY_CONFIGURED) {
-      console.log("  SKIPPED — Cloudinary not configured (set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET)")
-    } else {
+    console.log("\n[8] Image migration is handled by admin POST /api/admin/migrate-images (cPanel local) — skipping legacy step.")
+    if (false) {
       let imgTotal = 0; let imgOk = 0; let imgFail = 0
 
       function absUrl(url: string): string {
@@ -501,25 +491,10 @@ async function main() {
         return `${OLD_SITE}/${url}`
       }
 
-      async function downloadUpload(url: string, folder: string): Promise<string | null> {
-        const abs = absUrl(url)
-        if (!abs || abs.includes("placeholder")) return null
-        try {
-          const resp = await fetch(abs, { signal: AbortSignal.timeout(15000) })
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
-          const buf = Buffer.from(await resp.arrayBuffer())
-          const b64 = buf.toString("base64")
-          const mime = resp.headers.get("content-type") || "image/jpeg"
-          const dataUri = `data:${mime};base64,${b64}`
-          const result = await cloudinary.uploader.upload(dataUri, {
-            folder: `allpropertylink/${folder}`,
-            resource_type: "auto",
-          })
-          return result.secure_url
-        } catch (e: any) {
-          console.error(`  FAILED: ${abs.substring(0, 80)} — ${e.message}`)
-          return null
-        }
+      async function downloadUpload(_url: string, _folder: string): Promise<string | null> {
+        // Legacy step disabled — use admin migrate-images route (cPanel local).
+        void _url; void _folder
+        return null
       }
 
       // 8a. KYC documents

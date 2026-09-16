@@ -1,19 +1,25 @@
 import { Router, Request, Response } from "express"
+import * as fs from "fs"
+import * as path from "path"
+import * as crypto from "crypto"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { invalidateCache } from "../../lib/cache-invalidate"
-import { v2 as cloudinary } from "cloudinary"
-import { config } from "../../config"
 import bcrypt from "bcryptjs"
 
 const router = Router()
 
-if (config.cloudinary.cloudName) {
-  cloudinary.config({
-    cloud_name: config.cloudinary.cloudName,
-    api_key: config.cloudinary.apiKey,
-    api_secret: config.cloudinary.apiSecret,
-  })
+function getUploadsDir(): string {
+  return path.resolve(process.cwd(), "uploads")
+}
+
+function extFromContentType(ct: string, fallbackUrl: string): string {
+  const c = (ct || "").toLowerCase()
+  if (c.includes("png")) return ".png"
+  if (c.includes("webp")) return ".webp"
+  if (c.includes("gif")) return ".gif"
+  const m = fallbackUrl.match(/\.(jpe?g|png|webp|gif)(\?|$)/i)
+  return m ? `.${m[1].toLowerCase()}` : ".jpg"
 }
 
 const OLD = "https://allpropertylink.com"
@@ -140,15 +146,25 @@ function slugify(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60)
 }
 
-async function uploadToCloudinary(url: string, folder: string): Promise<string | null> {
+async function downloadToLocal(url: string, folder: string): Promise<string | null> {
   try {
-    const result = await cloudinary.uploader.upload(url, {
-      folder: `allpropertylink/${folder}`,
-      resource_type: "auto",
-    })
-    return result.secure_url
+    if (!url) return null
+    if (url.startsWith("/uploads/")) return url
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 30000)
+    const resp = await fetch(url, { signal: controller.signal })
+    clearTimeout(timeout)
+    if (!resp.ok) return null
+    const buf = Buffer.from(await resp.arrayBuffer())
+    const ct = resp.headers.get("content-type") || "image/jpeg"
+    const ext = extFromContentType(ct, url)
+    const destDir = path.join(getUploadsDir(), folder)
+    await fs.promises.mkdir(destDir, { recursive: true })
+    const filename = `${crypto.randomUUID()}${ext}`
+    await fs.promises.writeFile(path.join(destDir, filename), buf)
+    return `/uploads/${folder}/${filename}`
   } catch (err) {
-    console.error(`[SYNC-OLD] Upload failed: ${url?.slice(0, 100)}`, err instanceof Error ? err.message : err)
+    console.error(`[SYNC-OLD] Download failed: ${url?.slice(0, 100)}`, err instanceof Error ? err.message : err)
     return null
   }
 }
@@ -160,9 +176,9 @@ async function uploadMany(urls: string[], folder: string, concurrency: number, r
     while (i < urls.length) {
       const idx = i++
       const url = urls[idx]
-      if (url.startsWith("https://res.cloudinary.com")) { out[idx] = url; continue }
-      const uploaded = await uploadToCloudinary(url, folder)
-      if (uploaded) { out[idx] = uploaded; report.imagesUploaded++ } else { out[idx] = url; report.imagesFailed++ }
+      if (url.startsWith("/uploads/")) { out[idx] = url; continue }
+      const saved = await downloadToLocal(url, folder)
+      if (saved) { out[idx] = saved; report.imagesUploaded++ } else { out[idx] = url; report.imagesFailed++ }
     }
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, urls.length) }, () => worker()))
@@ -942,7 +958,7 @@ async function syncFundi(card: Card, detail: Detail, report: Report) {
   const photo = detail.agent?.photo || card.photo || ""
   let images: string[] | null = null
   if (photo) {
-    const uploaded = await uploadToCloudinary(photo, "services")
+    const uploaded = await downloadToLocal(photo, "services")
     report.imagesUploaded++
     images = [uploaded || photo]
   }
@@ -997,7 +1013,7 @@ async function syncProvider(card: Card, detail: Detail, report: Report) {
   let images: string[] | null = null
   const photo = detail.images[0] || card.photo || ""
   if (photo) {
-    const uploaded = await uploadToCloudinary(photo, "services")
+    const uploaded = await downloadToLocal(photo, "services")
     report.imagesUploaded++
     images = [uploaded || photo]
   }

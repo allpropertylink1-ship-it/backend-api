@@ -1,24 +1,17 @@
 /**
- * migrate-resync-images.ts — Migrate all property images from old-site URLs
- * to Cloudinary with SEO public_ids. Run locally (needs Cloudinary env).
+ * migrate-resync-images.ts — Migrate all property images from remote URLs
+ * to cPanel local storage (/uploads/properties/). Historic one-shot script.
  */
 import "dotenv/config"
 import { PrismaClient } from "@prisma/client"
-import { v2 as cloudinary } from "cloudinary"
+import * as fs from "fs"
+import * as path from "path"
+import * as crypto from "crypto"
 import { absOldUrl } from "./lib/seo"
 
 const prisma = new PrismaClient()
 
-if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) {
-  console.error("Cloudinary env not configured")
-  process.exit(1)
-}
-
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME!,
-  api_key: process.env.CLOUDINARY_API_KEY!,
-  api_secret: process.env.CLOUDINARY_API_SECRET!,
-})
+const UPLOADS_DIR = path.resolve(__dirname, "../../uploads/properties")
 
 const slugifyPub = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 60) || "image"
 
@@ -40,7 +33,8 @@ async function migrateImages() {
       if (/res\.cloudinary\.com/.test(url)) { newImgs.push(url); skipped++; continue }
       if (url.includes("via.placeholder.com") || url.includes("placeholder")) { newImgs.push(url); skipped++; continue }
 
-      const abs = absOldUrl(url)
+      if (url.startsWith("/uploads/")) { newImgs.push(url); skipped++; continue }
+      const abs = absOldUrl(url) || url
       if (!abs) { newImgs.push(url); failed++; continue }
 
       try {
@@ -48,17 +42,13 @@ async function migrateImages() {
         const resp = await fetch(abs, { signal: AbortSignal.timeout(30000) })
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
         const buf = Buffer.from(await resp.arrayBuffer())
-        const mime = resp.headers.get("content-type") || "image/jpeg"
-        const publicId = `allpropertylink/property-listings/${slugifyPub(p.title)}-${i+1}-${p.slug.slice(0,12)}`
-        const result = await cloudinary.uploader.upload(`data:${mime};base64,${buf.toString("base64")}`, {
-          folder: "allpropertylink/property-listings",
-          public_id: publicId,
-          resource_type: "auto",
-          overwrite: false,
-        })
-        newImgs.push(result.secure_url)
+        await fs.promises.mkdir(UPLOADS_DIR, { recursive: true })
+        const filename = `${slugifyPub(p.title)}-${i + 1}-${crypto.randomUUID().slice(0, 8)}.jpg`
+        await fs.promises.writeFile(path.join(UPLOADS_DIR, filename), buf)
+        const localUrl = `/uploads/properties/${filename}`
+        newImgs.push(localUrl)
         migrated++
-        console.log(`    ✓ ${result.secure_url}`)
+        console.log(`    ✓ ${localUrl}`)
       } catch (e: any) {
         console.error(`    ✗ Failed: ${e.message}`)
         newImgs.push(url)
@@ -72,7 +62,7 @@ async function migrateImages() {
   }
 
   console.log(`\n=== MIGRATION COMPLETE ===`)
-  console.log(`Migrated: ${migrated} | Skipped (already Cloudinary/placeholder): ${skipped} | Failed: ${failed}`)
+  console.log(`Migrated: ${migrated} | Skipped (already local/placeholder): ${skipped} | Failed: ${failed}`)
   await prisma.$disconnect()
 }
 

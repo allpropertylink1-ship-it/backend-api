@@ -1,20 +1,30 @@
 import { Router, Request, Response } from "express"
-import { v2 as cloudinary } from "cloudinary"
+import * as fs from "fs"
+import * as path from "path"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
-import { config } from "../../config"
-import { extractPublicId } from "../../lib/cloudinary"
-
-if (config.cloudinary.cloudName) {
-  cloudinary.config({
-    cloud_name: config.cloudinary.cloudName,
-    api_key: config.cloudinary.apiKey,
-    api_secret: config.cloudinary.apiSecret,
-  })
-}
 
 const router = Router()
+
+function getUploadsDir(): string {
+  return path.resolve(__dirname, "../../../uploads")
+}
+
+function deleteLocalFile(url: string | null | undefined): void {
+  if (!url) return
+  try {
+    // Only handle local /uploads/ paths — all uploads are cPanel local storage
+    const marker = "/uploads/"
+    const idx = url.indexOf(marker)
+    if (idx === -1) return
+    const rel = url.slice(idx + marker.length)
+    if (!rel || rel.includes("..")) return
+    const full = path.resolve(path.join(getUploadsDir(), rel))
+    if (!full.startsWith(path.resolve(getUploadsDir()))) return
+    if (fs.existsSync(full)) fs.unlinkSync(full)
+  } catch { /* best-effort */ }
+}
 
 router.get("/", requireAdmin, requirePermission("users", "read"), async (req: Request, res: Response) => {
   try {
@@ -132,52 +142,22 @@ router.delete("/:id", requireAdmin, requirePermission("users", "write"), async (
     })
     if (!user) { res.status(404).json({ error: "User not found" }); return }
 
-    const cloudinaryDeletions: Promise<unknown>[] = []
-
-    if (user.avatar) {
-      const pid = extractPublicId(user.avatar)
-      if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-    }
-
-    if (user.passportPhoto) {
-      const pid = extractPublicId(user.passportPhoto)
-      if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-    }
-
-    if (user.businessLogo) {
-      const pid = extractPublicId(user.businessLogo)
-      if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-    }
-
-    if (user.businessProfilePhoto) {
-      const pid = extractPublicId(user.businessProfilePhoto)
-      if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-    }
+    // Delete corresponding cPanel local files (all uploads are local storage)
+    deleteLocalFile(user.avatar)
+    deleteLocalFile((user as any).passportPhoto)
+    deleteLocalFile((user as any).businessLogo)
+    deleteLocalFile((user as any).businessProfilePhoto)
 
     for (const doc of user.kycDocuments) {
-      if (doc.frontImage) {
-        const pid = extractPublicId(doc.frontImage)
-        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-      }
-      if (doc.backImage) {
-        const pid = extractPublicId(doc.backImage)
-        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-      }
-      if (doc.businessPermit) {
-        const pid = extractPublicId(doc.businessPermit)
-        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-      }
+      deleteLocalFile(doc.frontImage)
+      deleteLocalFile(doc.backImage)
+      deleteLocalFile(doc.businessPermit)
     }
 
     for (const prop of user.properties) {
-      const images: string[] = typeof prop.images === "string" ? JSON.parse(prop.images) : prop.images || []
-      for (const img of images) {
-        const pid = extractPublicId(img)
-        if (pid) cloudinaryDeletions.push(cloudinary.uploader.destroy(pid).catch(() => {}))
-      }
+      const images: string[] = typeof prop.images === "string" ? JSON.parse(prop.images) : (prop.images as unknown as string[]) || []
+      for (const img of images) deleteLocalFile(img)
     }
-
-    await Promise.allSettled(cloudinaryDeletions)
 
     await prisma.$transaction(async (tx) => {
       await tx.property.deleteMany({ where: { agentId: userId } })

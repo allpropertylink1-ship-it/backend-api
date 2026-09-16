@@ -120,8 +120,9 @@ router.post("/", requireAdmin, (req, res, next) => { if (req.adminRole !== "SUPE
     res.json({ affectedDocs: affected.length, totalUrls: urls.length, probes, samples: affected.slice(0, 20).map((d) => ({ id: d.id, front: d.frontImage, back: d.backImage, permit: d.businessPermit })) })
     return
   }
-  // One-shot: replace every dead Cloudinary reference with the local no-photo placeholder.
-  if (action === "sweep-cloudinary") {
+  // One-shot: replace every dead remote image reference with the local no-photo placeholder.
+  // Legacy name "sweep-cloudinary" kept as alias for existing admin tooling.
+  if (action === "sweep-legacy-images" || action === "sweep-cloudinary") {
     const PLACEHOLDER = "/uploads/misc/no-photo.jpg"
     const isDead = (v: string | null) => !!v && (v.includes("res.cloudinary.com") || v.includes("via.placeholder.com"))
     const counts = { kyc: 0, userAvatar: 0, properties: 0, services: 0 }

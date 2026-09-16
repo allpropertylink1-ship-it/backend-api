@@ -29,11 +29,6 @@ export const config = {
   brevo: {
     apiKey: process.env.BREVO_API_KEY || "",
   },
-  cloudinary: {
-    cloudName: process.env.CLOUDINARY_CLOUD_NAME || "",
-    apiKey: process.env.CLOUDINARY_API_KEY || "",
-    apiSecret: process.env.CLOUDINARY_API_SECRET || "",
-  },
   africastalking: {
     apiKey: process.env.AT_API_KEY || "",
     username: process.env.AT_USERNAME || "",
@@ -41,9 +36,6 @@ export const config = {
   },
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID || "",
-  },
-  uploadthing: {
-    token: process.env.UPLOADTHING_TOKEN || "",
   },
   frontendUrl: process.env.FRONTEND_URL || "https://allpropertylink.co.ke",
   adminUrl: process.env.ADMIN_URL || "https://admin.allpropertylink.co.ke",

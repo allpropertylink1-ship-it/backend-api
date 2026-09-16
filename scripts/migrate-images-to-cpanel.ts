@@ -1,6 +1,6 @@
 /**
- * migrate-images-to-cpanel.ts — Migrate all images from old site to local cPanel storage.
- * - No DB wipe — only updates image URL fields.
+ * migrate-images-to-cpanel.ts ï¿½ Migrate all images from old site to local cPanel storage.
+ * - No DB wipe ï¿½ only updates image URL fields.
  * - Matches by slug (properties/services) and documentNumber (KYC).
  * - Downloads from old site (allpropertylink.com) ? saves to /uploads/{type}/
  * - Updates Property.images, ServiceListing.images, KycDocument front/back/permit.
@@ -38,11 +38,8 @@ async function downloadAndSave(oldUrl: string, type: string, filename: string): 
   if (!abs) return null
   // If already a local /uploads URL, skip
   if (oldUrl.startsWith("/uploads/")) return oldUrl
-  if (oldUrl.includes("res.cloudinary.com")) {
-    // For Cloudinary URLs we need to find the original old-site URL via fresh-data mapping
-    // This function is only called with old-site URLs, so this is a fallback
-    return null
-  }
+  // Remote URLs (old-site AND legacy Cloudinary) are downloaded directly â€”
+  // all images end up in cPanel local storage.
 
   const destDir = path.join(UPLOADS_DIR, type)
   const destPath = path.join(destDir, filename)
@@ -52,12 +49,12 @@ async function downloadAndSave(oldUrl: string, type: string, filename: string): 
     try {
       const resp = await fetch(abs, { signal: AbortSignal.timeout(10000), method: "HEAD" })
       if (!resp.ok) {
-        console.error(`  HEAD fail ${abs.slice(0, 70)} — HTTP ${resp.status}`)
+        console.error(`  HEAD fail ${abs.slice(0, 70)} ï¿½ HTTP ${resp.status}`)
         return null
       }
       return `/uploads/${type}/${filename}`
     } catch (e: any) {
-      console.error(`  HEAD fail ${abs.slice(0, 70)} — ${e.message?.slice(0, 50)}`)
+      console.error(`  HEAD fail ${abs.slice(0, 70)} ï¿½ ${e.message?.slice(0, 50)}`)
       return null
     }
   }
@@ -65,7 +62,7 @@ async function downloadAndSave(oldUrl: string, type: string, filename: string): 
   try {
     const resp = await fetch(abs, { signal: AbortSignal.timeout(30000) })
     if (!resp.ok) {
-      console.error(`  dl fail ${abs.slice(0, 70)} — HTTP ${resp.status}`)
+      console.error(`  dl fail ${abs.slice(0, 70)} ï¿½ HTTP ${resp.status}`)
       return null
     }
     const buf = Buffer.from(await resp.arrayBuffer())
@@ -73,7 +70,7 @@ async function downloadAndSave(oldUrl: string, type: string, filename: string): 
     await fs.promises.writeFile(destPath, buf)
     return `/uploads/${type}/${filename}`
   } catch (e: any) {
-    console.error(`  dl fail ${abs.slice(0, 70)} — ${e.message?.slice(0, 60)}`)
+    console.error(`  dl fail ${abs.slice(0, 70)} ï¿½ ${e.message?.slice(0, 60)}`)
     return null
   }
 }
@@ -119,7 +116,7 @@ async function migrateProperties(propMap: Map<string, string[]>) {
 async function migrateServices(svcMap: Map<string, string[]>) {
   console.log("\n[SERVICES] Migrating services...")
   const svcs = await prisma.serviceListing.findMany({ select: { id: true, title: true, images: true } })
-  // Need slug — fetch via raw since ServiceListing has no slug field, match by title
+  // Need slug ï¿½ fetch via raw since ServiceListing has no slug field, match by title
   // In fresh-data, services are matched by title slug
   const allSvcs = await prisma.serviceListing.findMany({ select: { id: true, title: true, images: true } })
   console.log(`  Found ${allSvcs.length} services in DB`)
@@ -239,7 +236,7 @@ async function main() {
   const propCount = await prisma.property.count()
   const svcCount = await prisma.serviceListing.count()
   const kycCount = await prisma.kycDocument.count()
-  console.log(`\n=== DONE === ${DRY_RUN ? "(DRY RUN — no changes)" : ""}`)
+  console.log(`\n=== DONE === ${DRY_RUN ? "(DRY RUN ï¿½ no changes)" : ""}`)
   console.log(`DB counts: props ${propCount} | svcs ${svcCount} | kyc ${kycCount}`)
   await prisma.$disconnect()
 }

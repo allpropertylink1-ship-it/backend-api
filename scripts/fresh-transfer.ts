@@ -16,21 +16,15 @@ import { Prisma, PrismaClient } from "@prisma/client"
 import bcrypt from "bcryptjs"
 import * as fs from "fs"
 import * as path from "path"
-import { v2 as cloudinary } from "cloudinary"
 import { canonPhone, absOldUrl } from "./lib/seo"
 
 const prisma = new PrismaClient()
 const HASH = bcrypt.hashSync("Migrate@123", 12)
 const DATA_FILE = path.resolve(__dirname, "../prisma/fresh-data/fresh-data.json")
 
-const CLOUDINARY_CONFIGURED = !!(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET)
-if (CLOUDINARY_CONFIGURED) {
-  cloudinary.config({
-    cloud_name: process.env.CLOUDINARY_CLOUD_NAME!,
-    api_key: process.env.CLOUDINARY_API_KEY!,
-    api_secret: process.env.CLOUDINARY_API_SECRET!,
-  })
-}
+// NOTE: historic one-shot bootstrap — image uploads now go to cPanel local
+// storage via /api/upload. Remote-URL migration is handled by the admin
+// POST /api/admin/migrate-images route (downloadToLocal).
 
 const isDone = async (): Promise<boolean> => {
   try {
@@ -275,31 +269,14 @@ async function importKyc(kyc: any[], idByOld: Map<string, string>) {
 const slugifyPub = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 60) || "image"
 
 async function migrateImages() {
-  console.log("\n[9] Migrating images to Cloudinary (SEO names)…")
-  if (!CLOUDINARY_CONFIGURED) { console.log("  SKIPPED — Cloudinary not configured on this env."); return }
+  // Historic bootstrap step is now a no-op: images stay as scraped URLs and
+  // are pulled into cPanel /uploads/ by the admin migrate-images route.
+  console.log("\n[9] Image migration handled by admin migrate-images route (cPanel local) — skipping.")
+  return
   let total = 0, okTotal = 0
-  const uploadOne = async (url: string, folder: string, hint: string): Promise<string> => {
-    if (/res\.cloudinary\.com/.test(url)) return url
-    if (url.includes("default_avatar") || url.includes("placeholder")) return url
-    const abs = absOldUrl(url)
-    if (!abs) return url
-    try {
-      const resp = await fetch(abs, { signal: AbortSignal.timeout(20000) })
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
-      const buf = Buffer.from(await resp.arrayBuffer())
-      const mime = resp.headers.get("content-type") || "image/jpeg"
-      const result = await cloudinary.uploader.upload(`data:${mime};base64,${buf.toString("base64")}`, {
-        folder: `allpropertylink/${folder}`,
-        public_id: slugifyPub(hint),
-        resource_type: "auto",
-        overwrite: false,
-      })
-      okTotal++
-      return result.secure_url
-    } catch (e: any) {
-      console.error(`  img fail: ${abs.slice(0, 70)} — ${(e.message || "").slice(0, 50)}`)
-      return url
-    }
+  const uploadOne = async (url: string, _folder: string, _hint: string): Promise<string> => {
+    void _folder; void _hint; void total; void okTotal; void absOldUrl; void slugifyPub
+    return url
   }
 
   const kycs = await prisma.kycDocument.findMany()

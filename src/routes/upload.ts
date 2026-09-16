@@ -117,7 +117,7 @@ async function tryFetchUrl(url: string): Promise<{ buffer: Buffer; contentType: 
 }
 
 // ---------------------------------------------------------------------------
-// GET /api/upload/proxy?url=...  (legacy  proxies remote images)
+// GET /api/upload/proxy?url=...  (proxies local upload images)
 // ---------------------------------------------------------------------------
 router.get("/proxy", authenticate, async (req: Request, res: Response) => {
   try {
@@ -126,58 +126,46 @@ router.get("/proxy", authenticate, async (req: Request, res: Response) => {
       res.status(400).json({ error: "url query parameter required" })
       return
     }
-    // Allow both Cloudinary and local upload URLs
-    const isCloudinary = fileUrl.startsWith("https://res.cloudinary.com/")
+    // Only allow local upload URLs
     const isLocal = fileUrl.startsWith("/uploads/") || fileUrl.includes("/uploads/")
-    if (!isCloudinary && !isLocal) {
-      res.status(403).json({ error: "Only Cloudinary or local upload URLs are allowed" })
+    if (!isLocal) {
+      res.status(403).json({ error: "Only local upload URLs are allowed" })
       return
     }
 
     // For local files, serve directly from filesystem
-    if (isLocal) {
-      try {
-        const urlPath = new URL(fileUrl, "http://localhost").pathname
-        const parts = urlPath.split("/").filter(Boolean)
-        // parts = ["uploads", "properties", "file.jpg"]
-        if (parts.length >= 3 && parts[0] === "uploads") {
-          const type = parts[1]
-          const filename = parts.slice(2).join("/")
-          const filePath = path.join(getUploadsDir(), type, filename)
-          const resolved = path.resolve(filePath)
-          const uploadsDir = path.resolve(getUploadsDir())
-          if (!resolved.startsWith(uploadsDir) || !fs.existsSync(resolved)) {
-            res.status(404).json({ error: "File not found" })
-            return
-          }
-          const data = await fs.promises.readFile(resolved)
-          const ext = path.extname(filename).toLowerCase()
-          const mimeMap: Record<string, string> = {
-            ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
-            ".webp": "image/webp", ".gif": "image/gif", ".pdf": "application/pdf",
-          }
-          res.setHeader("Content-Type", mimeMap[ext] || "application/octet-stream")
-          res.setHeader("Content-Length", data.length)
-          res.setHeader("Cache-Control", "private, max-age=86400")
-          res.end(data)
+    try {
+      const urlPath = new URL(fileUrl, "http://localhost").pathname
+      const parts = urlPath.split("/").filter(Boolean)
+      // parts = ["uploads", "properties", "file.jpg"]
+      if (parts.length >= 3 && parts[0] === "uploads") {
+        const type = parts[1]
+        const filename = parts.slice(2).join("/")
+        const filePath = path.join(getUploadsDir(), type, filename)
+        const resolved = path.resolve(filePath)
+        const uploadsDir = path.resolve(getUploadsDir())
+        if (!resolved.startsWith(uploadsDir) || !fs.existsSync(resolved)) {
+          res.status(404).json({ error: "File not found" })
           return
         }
-      } catch { /* fall through to fetch */ }
-    }
-
-    let result = await tryFetchUrl(fileUrl)
-    if (!result && fileUrl.includes("/image/upload/") && fileUrl.endsWith(".pdf")) {
-      result = await tryFetchUrl(fileUrl.slice(0, -4))
-    }
-    if (!result) {
-      res.status(502).json({ error: "Failed to fetch remote file" })
+        const data = await fs.promises.readFile(resolved)
+        const ext = path.extname(filename).toLowerCase()
+        const mimeMap: Record<string, string> = {
+          ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+          ".webp": "image/webp", ".gif": "image/gif", ".pdf": "application/pdf",
+        }
+        res.setHeader("Content-Type", mimeMap[ext] || "application/octet-stream")
+        res.setHeader("Content-Length", data.length)
+        res.setHeader("Cache-Control", "private, max-age=86400")
+        res.end(data)
+        return
+      }
+    } catch {
+      res.status(500).json({ error: "Failed to serve file" })
       return
     }
-    res.setHeader("Content-Type", result.contentType)
-    res.setHeader("Content-Disposition", "inline")
-    res.setHeader("Content-Length", result.buffer.length)
-    res.setHeader("Cache-Control", "private, max-age=86400")
-    res.end(result.buffer)
+
+    res.status(404).json({ error: "File not found" })
   } catch (error) {
     console.error("[UPLOAD]", "Proxy error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Proxy fetch failed" })

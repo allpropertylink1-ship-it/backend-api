@@ -1,67 +1,51 @@
 import { Router, Request, Response } from "express"
 import fs from "fs"
 import path from "path"
+import crypto from "crypto"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
-import { v2 as cloudinary } from "cloudinary"
-import { config } from "../../config"
 
 const router = Router()
 
-if (config.cloudinary.cloudName) {
-  cloudinary.config({
-    cloud_name: config.cloudinary.cloudName,
-    api_key: config.cloudinary.apiKey,
-    api_secret: config.cloudinary.apiSecret,
-  })
-}
-
 const OLD_SITE = "allpropertylink.com"
+const LOCAL_PLACEHOLDER = "/uploads/misc/no-photo.jpg"
 
-function isOldSiteUrl(url: string | null): url is string {
-  return !!url && url.includes(OLD_SITE) && !url.startsWith("https://res.cloudinary.com")
+function isRemoteUrl(url: string | null): url is string {
+  if (!url) return false
+  if (url.startsWith("/uploads/")) return false
+  return url.includes(OLD_SITE) || url.includes("res.cloudinary.com") || /^https?:\/\//i.test(url)
 }
 
-let placeholderUrlCache: string | null | undefined
-async function getPlaceholder(): Promise<string | null> {
-  if (placeholderUrlCache !== undefined) return placeholderUrlCache
-  try {
-    const pngPath = path.join(process.cwd(), "assets", "kyc-placeholder.png")
-    const buffer = fs.readFileSync(pngPath)
-    const result = await cloudinary.uploader.upload(`data:image/png;base64,${buffer.toString("base64")}`, {
-      folder: "allpropertylink/kyc",
-      public_id: "document-unavailable",
-      overwrite: true,
-    })
-    placeholderUrlCache = result.secure_url
-  } catch (err) {
-    console.error("[MIGRATE-IMAGES] placeholder upload failed:", err instanceof Error ? err.message : err)
-    placeholderUrlCache = null
-  }
-  return placeholderUrlCache
+function extFromContentType(ct: string, fallbackUrl: string): string {
+  const c = (ct || "").toLowerCase()
+  if (c.includes("png")) return ".png"
+  if (c.includes("webp")) return ".webp"
+  if (c.includes("gif")) return ".gif"
+  if (c.includes("pdf")) return ".pdf"
+  const m = fallbackUrl.match(/\.(jpe?g|png|webp|gif|pdf)(\?|$)/i)
+  return m ? `.${m[1].toLowerCase()}` : ".jpg"
 }
 
-async function uploadToCloudinary(url: string, folder: string): Promise<string | null> {
+async function downloadToLocal(url: string, folder: string): Promise<string | null> {
   try {
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 12000)
+    const timeout = setTimeout(() => controller.abort(), 30000)
     const resp = await fetch(url, { signal: controller.signal })
     clearTimeout(timeout)
-    if (!resp.ok) return getPlaceholder()
+    if (!resp.ok) return LOCAL_PLACEHOLDER
 
     const buffer = Buffer.from(await resp.arrayBuffer())
     const contentType = resp.headers.get("content-type") || "image/jpeg"
-    const b64 = buffer.toString("base64")
-    const dataUri = `data:${contentType};base64,${b64}`
+    const ext = extFromContentType(contentType, url)
 
-    const result = await cloudinary.uploader.upload(dataUri, {
-      folder: `allpropertylink/${folder}`,
-      resource_type: "auto",
-    })
-    return result.secure_url
+    const destDir = path.resolve(process.cwd(), "uploads", folder)
+    await fs.promises.mkdir(destDir, { recursive: true })
+    const filename = `${crypto.randomUUID()}${ext}`
+    await fs.promises.writeFile(path.join(destDir, filename), buffer)
+    return `/uploads/${folder}/${filename}`
   } catch (err) {
     console.error(`[MIGRATE-IMAGES] Failed: ${url?.slice(0, 80)}`, err instanceof Error ? err.message : err)
-    return getPlaceholder()
+    return LOCAL_PLACEHOLDER
   }
 }
 
@@ -73,16 +57,16 @@ router.post("/", requireAdmin, async (_req: Request, res: Response) => {
     const allKyc = await prisma.kycDocument.findMany({ select: { id: true, frontImage: true, backImage: true, businessPermit: true } })
     for (const doc of allKyc) {
       const updates: Record<string, string | null> = {}
-      if (isOldSiteUrl(doc.frontImage)) {
-        const newUrl = await uploadToCloudinary(doc.frontImage, "kyc")
+      if (isRemoteUrl(doc.frontImage)) {
+        const newUrl = await downloadToLocal(doc.frontImage, "kyc")
         if (newUrl) { updates.frontImage = newUrl; if (newUrl.includes("document-unavailable")) stats.placeholders++; else stats.kycFront++ } else stats.failed++
       }
-      if (isOldSiteUrl(doc.backImage)) {
-        const newUrl = await uploadToCloudinary(doc.backImage!, "kyc")
+      if (isRemoteUrl(doc.backImage)) {
+        const newUrl = await downloadToLocal(doc.backImage!, "kyc")
         if (newUrl) { updates.backImage = newUrl; if (newUrl.includes("document-unavailable")) stats.placeholders++; else stats.kycBack++ } else stats.failed++
       }
-      if (isOldSiteUrl(doc.businessPermit)) {
-        const newUrl = await uploadToCloudinary(doc.businessPermit!, "kyc")
+      if (isRemoteUrl(doc.businessPermit)) {
+        const newUrl = await downloadToLocal(doc.businessPermit!, "kyc")
         if (newUrl) { updates.businessPermit = newUrl; if (newUrl.includes("document-unavailable")) stats.placeholders++; else stats.kycPermit++ } else stats.failed++
       }
       if (Object.keys(updates).length > 0) {
@@ -94,12 +78,12 @@ router.post("/", requireAdmin, async (_req: Request, res: Response) => {
     const allProps = await prisma.property.findMany({ select: { id: true, images: true } })
     for (const prop of allProps) {
       const oldImages: string[] = (prop.images || []) as string[]
-      if (!oldImages.some(isOldSiteUrl)) { stats.skipped++; continue }
+      if (!oldImages.some(isRemoteUrl)) { stats.skipped++; continue }
       const newImages: string[] = []
       let changed = false
       for (const img of oldImages) {
-        if (isOldSiteUrl(img)) {
-          const newUrl = await uploadToCloudinary(img, "properties")
+        if (isRemoteUrl(img)) {
+          const newUrl = await downloadToLocal(img, "properties")
           if (newUrl) { newImages.push(newUrl); stats.properties++; changed = true }
           else { newImages.push(img); stats.failed++ }
         } else {
@@ -113,12 +97,12 @@ router.post("/", requireAdmin, async (_req: Request, res: Response) => {
     const allSvcs = await prisma.serviceListing.findMany({ select: { id: true, images: true } })
     for (const svc of allSvcs) {
       const oldImages: string[] = (svc.images || []) as string[]
-      if (!oldImages.some(isOldSiteUrl)) { stats.skipped++; continue }
+      if (!oldImages.some(isRemoteUrl)) { stats.skipped++; continue }
       const newImages: string[] = []
       let changed = false
       for (const img of oldImages) {
-        if (isOldSiteUrl(img)) {
-          const newUrl = await uploadToCloudinary(img, "services")
+        if (isRemoteUrl(img)) {
+          const newUrl = await downloadToLocal(img, "services")
           if (newUrl) { newImages.push(newUrl); stats.services++; changed = true }
           else { newImages.push(img); stats.failed++ }
         } else {
