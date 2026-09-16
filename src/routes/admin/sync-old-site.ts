@@ -249,10 +249,19 @@ async function scrapePropertyDetail(id: number): Promise<Detail | null> {
   if (descM) {
     d.description = decodeHtml(descM[1]).replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/\n{3,}/g, "\n\n").trim()
   }
-  d.images = [...html.matchAll(/class="apl-thumb" data-img="([^"]+)"/g)].map(m => absUrl(m[1]))
-  if (d.images.length === 0) {
-    const cover = html.match(/<div class="border rounded-xl overflow-hidden mb-6">\s*<img src="([^"]+)"/)
-    if (cover) d.images = [absUrl(cover[1])]
+  const coverMatch = html.match(/<div class="border rounded-xl overflow-hidden mb-6">\s*<img src="([^"]+)"/)
+  const coverUrl = coverMatch ? absUrl(coverMatch[1]) : null
+  const thumbs = [...html.matchAll(/class="apl-thumb" data-img="([^"]+)"/g)].map(m => absUrl(m[1]))
+  if (coverUrl && thumbs.length > 0) {
+    const dedup = new Set<string>([coverUrl])
+    const rest = thumbs.filter(u => !dedup.has(u))
+    d.images = [coverUrl, ...rest]
+  } else if (thumbs.length > 0) {
+    d.images = thumbs
+  } else if (coverUrl) {
+    d.images = [coverUrl]
+  } else {
+    d.images = []
   }
   const agent = { company: "", phone: "", email: "", contactPerson: "", photo: "" }
   agent.company = clean(html.match(/>Listing Agent<\/div>\s*<div class="font-semibold">\s*(.*?)\s*<\/div>/s)?.[1] || "")
@@ -308,10 +317,18 @@ async function scrapeStayDetail(id: number): Promise<Detail | null> {
   }
   const descM = html.match(/<p class="text-slate-700 leading-relaxed">([\s\S]*?)<\/p>/)
   if (descM) d.description = clean(descM[1])
-  d.images = [...html.matchAll(/class="apl-thumb" data-img="([^"]+)"/g)].map(m => absUrl(m[1]))
-  if (d.images.length === 0) {
-    const cover = html.match(/<img src="([^"]+)"[^>]*class="w-full max-h-\[420px\] object-cover"/)
-    if (cover) d.images = [absUrl(cover[1])]
+  const stayCoverMatch = html.match(/<img src="([^"]+)"[^>]*class="w-full max-h-\[420px\] object-cover"/)
+  const stayCover = stayCoverMatch ? absUrl(stayCoverMatch[1]) : null
+  const stayThumbs = [...html.matchAll(/class="apl-thumb" data-img="([^"]+)"/g)].map(m => absUrl(m[1]))
+  if (stayCover && stayThumbs.length > 0) {
+    const dedup = new Set<string>([stayCover])
+    d.images = [stayCover, ...stayThumbs.filter(u => !dedup.has(u))]
+  } else if (stayThumbs.length > 0) {
+    d.images = stayThumbs
+  } else if (stayCover) {
+    d.images = [stayCover]
+  } else {
+    d.images = []
   }
   const agent = { company: "", phone: "", email: "", contactPerson: "", photo: "" }
   const nameM = html.match(/agent-company[^>]*>\s*([\s\S]*?)\s*<\/div>/)
@@ -368,11 +385,19 @@ async function scrapeLandDetail(id: number): Promise<Detail | null> {
   d.status = html.match(/(Available|Sold|Pending|Rented|Booked)/i)?.[1] || "Available"
   const detM = html.match(/<h3[^>]*>Property Details<\/h3>\s*<div[^>]*>([\s\S]*?)<\/div>/)
   if (detM) d.description = decodeHtml(detM[1]).replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/\n{3,}/g, "\n\n").trim()
-  d.images = [...html.matchAll(/class="apl-thumb[^"]*"[^>]*data-img="([^"]+)"/g)].map(m => absUrl(m[1]))
-  if (d.images.length === 0) d.images = [...html.matchAll(/class="apl-thumb[^"]*"[^>]*>\s*<img[^>]+src="([^"]+)"/g)].map(m => absUrl(m[1]))
-  if (d.images.length === 0) {
-    const hero = html.match(/class="apl-hero[^"]*"[^>]*>\s*<img[^>]+src="([^"]+)"/)
-    if (hero) d.images = [absUrl(hero[1])]
+  const landThumbsA = [...html.matchAll(/class="apl-thumb[^"]*"[^>]*data-img="([^"]+)"/g)].map(m => absUrl(m[1]))
+  const landThumbsB = landThumbsA.length === 0 ? [...html.matchAll(/class="apl-thumb[^"]*"[^>]*>\s*<img[^>]+src="([^"]+)"/g)].map(m => absUrl(m[1])) : landThumbsA
+  const landHeroMatch = html.match(/class="apl-hero[^"]*"[^>]*>\s*<img[^>]+src="([^"]+)"/)
+  const landHero = landHeroMatch ? absUrl(landHeroMatch[1]) : null
+  if (landHero && landThumbsB.length > 0) {
+    const dedup = new Set<string>([landHero])
+    d.images = [landHero, ...landThumbsB.filter(u => !dedup.has(u))]
+  } else if (landThumbsB.length > 0) {
+    d.images = landThumbsB
+  } else if (landHero) {
+    d.images = [landHero]
+  } else {
+    d.images = []
   }
   const agent = { company: "", phone: "", email: "", contactPerson: "", photo: "" }
   agent.company = clean(html.match(/agent-company[^>]*>\s*([\s\S]*?)\s*<\/div>/s)?.[1] || "")
