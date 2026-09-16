@@ -91,34 +91,6 @@ async function saveLocalFile(buffer: Buffer, originalName: string, folderHint?: 
 }
 
 // ---------------------------------------------------------------------------
-// Helpers for legacy Cloudinary proxy (kept for backwards compat)
-// ---------------------------------------------------------------------------
-function parseCloudinaryUrl(url: string): { publicId: string; version: string } | null {
-  try {
-    const u = new URL(url)
-    const segs = u.pathname.split("/")
-    const uploadIdx = segs.indexOf("upload")
-    if (uploadIdx === -1 || uploadIdx >= segs.length - 2) return null
-    const version = segs[uploadIdx + 1].replace(/^v/, "")
-    const publicId = segs.slice(uploadIdx + 2).join("/").replace(/\.\w+$/, "")
-    return { publicId, version }
-  } catch { return null }
-}
-
-async function tryFetchUrl(url: string): Promise<{ buffer: Buffer; contentType: string } | null> {
-  try {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 10000)
-    const resp = await fetch(url, { signal: controller.signal })
-    clearTimeout(timeout)
-    if (!resp.ok) return null
-    const buffer = Buffer.from(await resp.arrayBuffer())
-    const contentType = resp.headers.get("content-type") || "application/octet-stream"
-    return { buffer, contentType }
-  } catch { return null }
-}
-
-// ---------------------------------------------------------------------------
 // GET /api/upload/proxy?url=...  (proxies local upload images)
 // ---------------------------------------------------------------------------
 router.get("/proxy", authenticate, async (req: Request, res: Response) => {

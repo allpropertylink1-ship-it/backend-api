@@ -717,6 +717,7 @@ async function syncProperty(card: Card, detail: Detail, report: Report) {
     agentId = res.user.id
   }
 
+  const coverImage = images && images.length > 0 ? images[0] : null
   const data: Record<string, unknown> = {
     title, description,
     price: detail.price === null ? null : detail.price,
@@ -727,6 +728,7 @@ async function syncProperty(card: Card, detail: Detail, report: Report) {
     address, city, region,
     bedrooms: detail.beds ? parseInt(detail.beds) : undefined,
     images: images ?? undefined,
+    coverImage: coverImage ?? undefined,
     agentId,
     moderationStatus: "APPROVED",
     isPublished: true,
@@ -801,6 +803,7 @@ async function syncStay(card: Card, detail: Detail, report: Report) {
     agentId = res.user.id
   }
 
+  const coverImage = images && images.length > 0 ? images[0] : null
   const data: Record<string, unknown> = {
     title, description,
     price: detail.price === null ? null : detail.price,
@@ -811,6 +814,7 @@ async function syncStay(card: Card, detail: Detail, report: Report) {
     address, city, region,
     bedrooms: detail.beds ? parseInt(detail.beds) : undefined,
     images: images ?? undefined,
+    coverImage: coverImage ?? undefined,
     agentId,
     moderationStatus: "APPROVED",
     isPublished: true,
@@ -884,6 +888,7 @@ async function syncLand(card: Card, detail: Detail, report: Report) {
     agentId = res.user.id
   }
 
+  const coverImage = images && images.length > 0 ? images[0] : null
   const data: Record<string, unknown> = {
     title, description,
     price: detail.price === null ? null : detail.price,
@@ -894,6 +899,7 @@ async function syncLand(card: Card, detail: Detail, report: Report) {
     address, city, region,
     status,
     images: images ?? undefined,
+    coverImage: coverImage ?? undefined,
     agentId,
     moderationStatus: "APPROVED",
     isPublished: true,

@@ -27,7 +27,7 @@ router.get("/", requireAdmin, requirePermission("properties", "read"), async (re
     const [properties, total, cities] = await Promise.all([
       prisma.property.findMany({
         where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
-        select: { id: true, slug: true, title: true, description: true, price: true, currency: true, pricePeriod: true, propertyType: true, listingPurpose: true, subType: true, status: true, moderationStatus: true, address: true, city: true, region: true, country: true, bedrooms: true, bathrooms: true, area: true, features: true, isPublished: true, isFeatured: true, viewCount: true, createdAt: true, updatedAt: true, publishedAt: true, images: true, agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true } } },
+        select: { id: true, slug: true, title: true, description: true, price: true, currency: true, pricePeriod: true, propertyType: true, listingPurpose: true, subType: true, status: true, moderationStatus: true, address: true, city: true, region: true, country: true, bedrooms: true, bathrooms: true, area: true, features: true, isPublished: true, isFeatured: true, viewCount: true, createdAt: true, updatedAt: true, publishedAt: true, images: true, coverImage: true, agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true } } },
       }),
       prisma.property.count({ where: where as any }),
       prisma.property.findMany({ where: { deletedAt: null }, select: { city: true }, distinct: ["city"], orderBy: { city: "asc" } }),
@@ -71,7 +71,22 @@ router.patch("/:id", requireAdmin, requirePermission("properties", "write"), asy
     if (req.body.rejectionReason) data.rejectionReason = req.body.rejectionReason
     if (typeof req.body.isPublished === "boolean") data.isPublished = req.body.isPublished
     if (typeof req.body.isFeatured === "boolean") { data.isFeatured = req.body.isFeatured; data.featuredUntil = req.body.isFeatured ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) : null }
-    if (Array.isArray(req.body.images)) data.images = req.body.images
+    if (Array.isArray(req.body.images)) {
+      if (req.body.images.length > 10) { res.status(400).json({ error: "Maximum 10 images allowed" }); return }
+      data.images = req.body.images
+    }
+    if (typeof req.body.coverImage === "string" && req.body.coverImage.trim().length > 0) {
+      data.coverImage = req.body.coverImage.trim()
+    }
+    if (data.coverImage && data.images && Array.isArray(data.images) && !(data.images as string[]).includes(data.coverImage as string)) {
+      res.status(400).json({ error: "Cover photo must be one of the uploaded images" }); return
+    }
+    if (data.coverImage && !data.images) {
+      const effectiveImages = (property.images as unknown as string[]) || []
+      if (!effectiveImages.includes(data.coverImage as string)) {
+        res.status(400).json({ error: "Cover photo must be one of the uploaded images" }); return
+      }
+    }
 
     await prisma.property.update({ where: { id: String(req.params.id) }, data })
     await invalidateCache("properties:*")

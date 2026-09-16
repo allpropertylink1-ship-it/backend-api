@@ -324,6 +324,7 @@ model Property {
   area        Int?
   features    String[]
   images      Json
+  coverImage  String?
   isPublished Boolean  @default(false)
 
   isFeatured  Boolean   @default(false)

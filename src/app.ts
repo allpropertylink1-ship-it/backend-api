@@ -50,6 +50,7 @@ import adminMessagesRoutes from "./routes/admin/messages"
 import adminReviewsRoutes from "./routes/admin/reviews"
 import adminCategoriesRoutes from "./routes/admin/categories"
 import adminMaintenanceBypassRoutes from "./routes/admin/maintenance-bypass"
+import adminBackfillCoverRoutes from "./routes/admin/backfill-cover"
 
 const app = express()
 app.set("trust proxy", 1)
@@ -128,6 +129,7 @@ app.use("/api/admin/messages", adminMessagesRoutes)
 app.use("/api/admin/reviews", adminReviewsRoutes)
 app.use("/api/admin/categories", adminCategoriesRoutes)
 app.use("/api/admin/maintenance-bypass", adminMaintenanceBypassRoutes)
+app.use("/api/admin/backfill-cover", adminBackfillCoverRoutes)
 
 app.use(errorHandler)
 

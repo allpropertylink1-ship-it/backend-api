@@ -6,13 +6,16 @@ import { rejectRep, requireUserTypes } from "../middleware/persona"
 import { rateLimitMiddleware } from "../middleware/rate-limit"
 import { uniqueSlug } from "../lib/slug"
 import { SUB_TYPES } from "../lib/validations"
+import { invalidateCache } from "../lib/cache-invalidate"
+import * as fs from "fs"
+import * as path from "path"
 
 const router = Router()
 
 const PROPERTY_EDITABLE = [
   "title", "description", "price", "currency", "propertyType", "listingPurpose",
   "subType", "address", "city", "region", "bedrooms", "bathrooms", "area",
-  "features", "images", "latitude", "longitude",
+  "features", "images", "coverImage", "latitude", "longitude",
 ] as const
 
 const EDITABLE_SNAPSHOT = [...PROPERTY_EDITABLE, "slug"] as const
@@ -23,6 +26,48 @@ function editableSnapshot(property: Record<string, unknown>): Record<string, unk
     if (property[key] !== undefined) snap[key] = property[key]
   }
   return snap
+}
+
+function getUploadsDir(): string {
+  return path.resolve(__dirname, "../../uploads")
+}
+
+async function unlinkIfOrphan(oldUrl: string | null | undefined, excludeId: string): Promise<void> {
+  if (!oldUrl || typeof oldUrl !== "string" || !oldUrl.startsWith("/uploads/properties/")) return
+  try {
+    const referencedCover = await prisma.property.findFirst({
+      where: { id: { not: excludeId }, coverImage: oldUrl },
+      select: { id: true },
+    })
+    if (referencedCover) return
+    const candidates = await prisma.property.findMany({
+      where: { id: { not: excludeId } },
+      select: { images: true },
+    })
+    for (const row of candidates) {
+      const imgs = (row.images as unknown as string[]) || []
+      if (Array.isArray(imgs) && imgs.includes(oldUrl)) return
+    }
+    const uploadsDir = getUploadsDir()
+    const relative = oldUrl.replace(/^\/uploads\//, "")
+    const filePath = path.join(uploadsDir, relative)
+    const resolved = path.resolve(filePath)
+    const propertiesDir = path.resolve(path.join(uploadsDir, "properties"))
+    if (!resolved.startsWith(propertiesDir)) return
+    try { if (fs.existsSync(resolved)) fs.unlinkSync(resolved) } catch {}
+    const ext = path.extname(resolved)
+    const baseWithoutExt = resolved.slice(0, -ext.length)
+    const thumb = `${baseWithoutExt}-thumb${ext}`
+    try { if (fs.existsSync(thumb)) fs.unlinkSync(thumb) } catch {}
+    // also try alternative thumb ext (jpeg/webp interop)
+    const altExt = ext === ".webp" ? ".jpg" : ext === ".jpg" ? ".webp" : null
+    if (altExt) {
+      const altThumb = `${baseWithoutExt}-thumb${altExt}`
+      try { if (fs.existsSync(altThumb)) fs.unlinkSync(altThumb) } catch {}
+    }
+  } catch {
+    // best-effort never fail
+  }
 }
 
 router.get("/", async (req: Request, res: Response) => {
@@ -80,7 +125,7 @@ router.get("/", async (req: Request, res: Response) => {
         select: {
           id: true, slug: true, title: true, price: true, currency: true,
           propertyType: true, listingPurpose: true, status: true, city: true, region: true,
-          bedrooms: true, bathrooms: true, area: true, images: true,
+          bedrooms: true, bathrooms: true, area: true, images: true, coverImage: true,
           isFeatured: true, createdAt: true,
           agent: { select: { id: true, firstName: true, lastName: true, avatar: true, phone: true } },
         },
@@ -103,7 +148,7 @@ router.get("/", async (req: Request, res: Response) => {
 
 router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AGENT"), async (req: Request, res: Response) => {
   try {
-    const { title, description, price, currency, propertyType, listingPurpose, subType, address, city, region, bedrooms, bathrooms, area, features, images, latitude, longitude } = req.body
+    const { title, description, price, currency, propertyType, listingPurpose, subType, address, city, region, bedrooms, bathrooms, area, features, images, coverImage: rawCoverImage, latitude, longitude } = req.body
 
     if (!title || !description || !address || !city || !region || !propertyType) {
       res.status(400).json({ error: "title, description, address, city, region, and propertyType are required" })
@@ -115,6 +160,30 @@ router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AG
         res.status(400).json({ error: `Invalid subType for ${propertyType}` })
         return
       }
+    }
+
+    const imagesArr: string[] = Array.isArray(images) ? images : []
+    if (imagesArr.length > 10) {
+      res.status(400).json({ error: "Maximum 10 images allowed" })
+      return
+    }
+    let coverImage: string | undefined
+    if (typeof rawCoverImage === "string" && rawCoverImage.trim().length > 0) {
+      coverImage = rawCoverImage.trim()
+    } else if (rawCoverImage != null && String(rawCoverImage).trim().length > 0) {
+      coverImage = String(rawCoverImage).trim()
+    }
+    if (!coverImage) {
+      if (imagesArr.length > 0 && typeof imagesArr[0] === "string" && imagesArr[0].trim().length > 0) {
+        coverImage = imagesArr[0].trim()
+      } else {
+        res.status(400).json({ error: "Cover photo is required" })
+        return
+      }
+    }
+    if (!imagesArr.includes(coverImage)) {
+      res.status(400).json({ error: "Cover photo must be one of the uploaded images" })
+      return
     }
 
     const property = await prisma.property.create({
@@ -134,13 +203,16 @@ router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AG
         bathrooms: bathrooms != null ? parseInt(bathrooms) : undefined,
         area: area != null ? parseInt(area) : undefined,
         features: Array.isArray(features) ? features : [],
-        images: Array.isArray(images) ? images : [],
+        images: imagesArr,
+        coverImage,
         latitude: latitude != null ? parseFloat(latitude) : undefined,
         longitude: longitude != null ? parseFloat(longitude) : undefined,
         agentId: req.user!.userId,
         moderationStatus: "PENDING_REVIEW",
       },
     })
+
+    await invalidateCache("properties:*")
 
     res.status(201).json({ property })
   } catch (error) {
@@ -181,6 +253,14 @@ router.patch("/:id", authenticate, rateLimitMiddleware({ max: 40, windowMs: 60 *
     if (data.area !== undefined) data.area = parseInt(data.area as string)
     if (data.latitude !== undefined) data.latitude = parseFloat(data.latitude as string)
     if (data.longitude !== undefined) data.longitude = parseFloat(data.longitude as string)
+    if (data.coverImage !== undefined) {
+      if (typeof data.coverImage === "string") data.coverImage = (data.coverImage as string).trim()
+      else data.coverImage = String(data.coverImage).trim()
+      if ((data.coverImage as string) === "") {
+        res.status(400).json({ error: "Cover photo is required" })
+        return
+      }
+    }
     // Representative edits are SEO-driven: never change the slug (old URLs must keep resolving).
     if (data.title !== undefined && !isRep) {
       const title = data.title as string
@@ -188,10 +268,49 @@ router.patch("/:id", authenticate, rateLimitMiddleware({ max: 40, windowMs: 60 *
     }
     if (!isAdmin) data.moderationStatus = "PENDING_REVIEW"
 
+    // Validate coverImage ∈ images and len(images) <=10 when either is being updated
+    if (data.images !== undefined || data.coverImage !== undefined) {
+      const newImagesRaw = data.images !== undefined ? data.images : (existing.images as unknown)
+      const newImages: string[] | null = Array.isArray(newImagesRaw) ? (newImagesRaw as string[]) : null
+      if (data.images !== undefined) {
+        if (!Array.isArray(data.images)) {
+          res.status(400).json({ error: "Images must be an array of strings" })
+          return
+        }
+        if ((data.images as string[]).length > 10) {
+          res.status(400).json({ error: "Maximum 10 images allowed" })
+          return
+        }
+        if (!(data.images as string[]).every((x) => typeof x === "string")) {
+          res.status(400).json({ error: "Images must be an array of strings" })
+          return
+        }
+      } else if (newImages !== null && newImages.length > 10) {
+        res.status(400).json({ error: "Maximum 10 images allowed" })
+        return
+      }
+      const effectiveImages: string[] = (newImages as string[]) ?? ((existing.images as unknown as string[]) || [])
+      const effectiveCover: string | null = (data.coverImage as string) ?? ((existing as any).coverImage as string | null) ?? null
+      if (effectiveCover != null && effectiveCover !== "" && !effectiveImages.includes(effectiveCover)) {
+        res.status(400).json({ error: "Cover photo must be one of the uploaded images" })
+        return
+      }
+    }
+
     const oldSnapshot = editableSnapshot(existing as unknown as Record<string, unknown>)
+    const oldCover = (existing as any).coverImage as string | null | undefined
     let updated: { [key: string]: unknown } | null = null
     if (Object.keys(data).length > 0) {
       updated = await prisma.property.update({ where: { id: propertyId }, data })
+    }
+
+    // delete-on-replace: unlink old file+thumb only if no other row references it, best-effort never fail
+    if (data.coverImage !== undefined && oldCover && data.coverImage !== oldCover) {
+      try { await unlinkIfOrphan(oldCover, propertyId) } catch {}
+    }
+
+    if (Object.keys(data).length > 0) {
+      try { await invalidateCache("properties:*") } catch {}
     }
 
     if (isRep) {
@@ -256,6 +375,8 @@ router.delete("/:id", authenticate, async (req: Request, res: Response) => {
       where: { id: propertyId },
       data: { deletedAt: new Date() },
     })
+
+    try { await invalidateCache("properties:*") } catch {}
 
     if (isRep) {
       try {

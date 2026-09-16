@@ -126,7 +126,7 @@ router.get("/:id", async (req: Request, res: Response) => {
       select: {
         id: true, slug: true, title: true, price: true, currency: true,
         propertyType: true, listingPurpose: true, status: true, city: true, region: true,
-        bedrooms: true, bathrooms: true, area: true, images: true,
+        bedrooms: true, bathrooms: true, area: true, images: true, coverImage: true,
         isFeatured: true, createdAt: true,
       },
     })
