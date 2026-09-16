@@ -7,9 +7,13 @@ import { requireAdmin } from "../../middleware/admin"
 
 const router = Router()
 
-const UPLOADS_DIR = path.resolve(process.cwd(), "uploads")
+function getUploadsDir(): string {
+  // __dirname after build = dist/routes/admin, so ../../../uploads = project root /uploads (same as upload.ts)
+  return path.resolve(__dirname, "../../uploads")
+}
+const UPLOADS_DIR = getUploadsDir()
 
-let job: { running: boolean; startedAt?: string; finishedAt?: string; stats?: any; error?: string; log: string[] } = { running: false, log: [] }
+let job: { running: boolean; startedAt?: string; finishedAt?: string; stats?: any; error?: string; log: string[]; sharpAvailable?: boolean } = { running: false, log: [] }
 function log(msg: string) {
   const line = `[${new Date().toISOString()}] ${msg}`
   console.log(line)
@@ -56,11 +60,18 @@ async function compressFile(filePath: string): Promise<{ original: number; compr
 }
 
 async function runCompress() {
-  job = { running: true, startedAt: new Date().toISOString(), log: [] }
+  job = { running: true, startedAt: new Date().toISOString(), log: [], sharpAvailable: !!sharp }
+  if (!sharp) {
+    job.error = "sharp not available on server — install sharp linux binary"
+    log("SKIP: sharp not available, cannot compress")
+    job.finishedAt = new Date().toISOString()
+    job.running = false
+    return
+  }
   try {
     const stats = { scanned: 0, compressed: 0, skipped: 0, savedBytes: 0, originalBytes: 0 }
 
-    for (const type of ["properties", "services", "kyc"] as const) {
+    for (const type of ["properties", "services", "kyc", "avatars", "business", "misc"] as const) {
       const dir = path.join(UPLOADS_DIR, type)
       if (!fs.existsSync(dir)) { log(`Skip ${type}: no dir`); continue }
       const files = fs.readdirSync(dir).filter(f => /\.(jpe?g|png|webp)$/i.test(f))
@@ -104,7 +115,7 @@ router.post("/", requireAdmin, async (_req: Request, res: Response) => {
 })
 
 router.get("/status", requireAdmin, async (_req: Request, res: Response) => {
-  res.json(job)
+  res.json({ ...job, sharpAvailable: !!sharp })
 })
 
 export default router

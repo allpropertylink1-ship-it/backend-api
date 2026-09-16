@@ -30,7 +30,10 @@ function resolveUploadType(folderParam?: string): string {
   if (f.includes("service")) return "services"
   if (f.includes("kyc")) return "kyc"
   if (f.includes("avatar")) return "avatars"
-  if (["properties", "services", "kyc", "avatars", "misc"].includes(f)) return f
+  if (f.includes("profile")) return "avatars"
+  if (f.includes("business")) return "business"
+  if (f.includes("logo")) return "business"
+  if (["properties", "services", "kyc", "avatars", "business", "misc"].includes(f)) return f
   return "misc"
 }
 
@@ -43,7 +46,6 @@ async function saveLocalFile(buffer: Buffer, originalName: string, folderHint?: 
   let outputBuffer = buffer
   let ext = path.extname(originalName).toLowerCase()
   try {
-    if (!sharp) throw new Error("sharp not available")
     if (!sharp) throw new Error("sharp not available")
     const metadata = await sharp(buffer).metadata()
     if ((metadata.width && metadata.width > 1200) || buffer.length > 100 * 1024) {
@@ -227,9 +229,9 @@ router.get("/config", async (_req: Request, res: Response) => {
 })
 
 // ---------------------------------------------------------------------------
-// POST /api/upload/public   unauthenticated image upload (local FS)
+// POST /api/upload/public   unauthenticated image upload (local FS) — rate-limited
 // ---------------------------------------------------------------------------
-router.post("/public", upload.single("file"), async (req: Request, res: Response) => {
+router.post("/public", rateLimitMiddleware({ max: 20, windowMs: 60000, name: "public-upload" }), upload.single("file"), async (req: Request, res: Response) => {
   try {
     if (!req.file) { res.status(400).json({ error: "No file provided" }); return }
     if (!["image/jpeg", "image/png", "image/webp"].includes(req.file.mimetype)) {

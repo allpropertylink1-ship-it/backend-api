@@ -4,8 +4,8 @@ import * as path from "path"
 
 const router = Router()
 
-// Allowed upload types — maps to subdirectories under /uploads
-const ALLOWED_TYPES = new Set(["properties", "services", "kyc", "avatars", "misc"])
+// Allowed upload types â€” maps to subdirectories under /uploads
+const ALLOWED_TYPES = new Set(["properties", "services", "kyc", "avatars", "business", "misc"])
 
 function getUploadsDir(): string {
   // __dirname after build = dist/routes, so ../../uploads = project root /uploads
@@ -14,7 +14,7 @@ function getUploadsDir(): string {
 }
 
 function safeFilename(name: string): string | null {
-  // Prevent directory traversal — only allow alphanumeric, dash, underscore, dot
+  // Prevent directory traversal ï¿½ only allow alphanumeric, dash, underscore, dot
   if (!name || name.includes("..") || name.includes("/") || name.includes("\\")) return null
   if (!/^[a-zA-Z0-9._-]+$/.test(name)) return null
   return name
