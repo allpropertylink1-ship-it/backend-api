@@ -3,7 +3,7 @@ import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 
-const DEFAULT_SETTINGS = { platformName: "All Property Link", platformUrl: "https://allpropertylink.com", contactEmail: "info@allpropertylink.com", fromName: "All Property Link", fromEmail: "noreply@allpropertylink.com", replyTo: "info@allpropertylink.com", businessNumber: "+254 700 000 000", responseTime: "1hour" }
+export const DEFAULT_SETTINGS = { platformName: "All Property Link", platformUrl: "https://allpropertylink.com", contactEmail: "info@allpropertylink.com", fromName: "All Property Link", fromEmail: "noreply@allpropertylink.com", replyTo: "info@allpropertylink.com", businessNumber: "+254 700 000 000", responseTime: "1hour", maintenanceMode: false, maintenanceTitle: "We'll be back shortly", maintenanceMessage: "Our site is currently undergoing scheduled maintenance. Thank you for your patience and understanding." }
 
 const router = Router()
 
@@ -17,7 +17,7 @@ router.get("/", requireAdmin, requirePermission("settings", "read"), async (_req
   }
 })
 
-router.patch("/", requireAdmin, requirePermission("settings", "write"), async (req: Request, res: Response) => {
+async function saveSettings(req: Request, res: Response) {
   try {
     const merged = { ...DEFAULT_SETTINGS, ...req.body }
     await prisma.platformSettings.upsert({
@@ -30,7 +30,6 @@ router.patch("/", requireAdmin, requirePermission("settings", "write"), async (r
         action: "UPDATE_SETTINGS",
         entityType: "SETTINGS",
         newData: { ...req.body, adminId: req.adminId, adminEmail: req.adminEmail },
-        userId: req.adminId || null,
       },
     })
     res.json({ success: true })
@@ -38,6 +37,10 @@ router.patch("/", requireAdmin, requirePermission("settings", "write"), async (r
     console.error("[ADMIN/SETTINGS]", "Settings save error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
-})
+}
+
+// PATCH (documented) + PUT (admin panel api.put) share one handler.
+router.patch("/", requireAdmin, requirePermission("settings", "write"), saveSettings)
+router.put("/", requireAdmin, requirePermission("settings", "write"), saveSettings)
 
 export default router

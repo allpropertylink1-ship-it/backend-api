@@ -43,6 +43,7 @@ import adminMigrateToLocalRoutes from "./routes/admin/migrate-to-local"
 import adminCompressImagesRoutes from "./routes/admin/compress-images"
 import adminSyncOldSiteRoutes from "./routes/admin/sync-old-site"
 import featureFlagsRoutes from "./routes/feature-flags"
+import siteStatusRoutes from "./routes/site-status"
 import adminFeatureFlagsRoutes from "./routes/admin/feature-flags"
 import adminFixtureRoutes from "./routes/admin/fixture"
 import adminMessagesRoutes from "./routes/admin/messages"
@@ -119,6 +120,7 @@ app.use("/api/admin/migrate-to-local", adminMigrateToLocalRoutes)
 app.use("/api/admin/compress-images", adminCompressImagesRoutes)
 app.use("/api/admin/sync-old-site", adminSyncOldSiteRoutes)
 app.use("/api/feature-flags", featureFlagsRoutes)
+app.use("/api/site-status", siteStatusRoutes)
 app.use("/api/admin/feature-flags", adminFeatureFlagsRoutes)
 app.use("/api/admin/fixture", adminFixtureRoutes)
 app.use("/api/admin/messages", adminMessagesRoutes)
