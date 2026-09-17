@@ -63,7 +63,15 @@ router.patch("/profile", authenticate, async (req: Request, res: Response) => {
   try {
     if (req.body.category !== undefined || req.body.userTypes !== undefined || req.body.primaryUserType !== undefined) {
       const existing = await prisma.user.findUnique({ where: { id: req.user!.userId }, select: { category: true, userTypes: true, primaryUserType: true, onboardingComplete: true } })
-      if (existing?.onboardingComplete && existing?.category) {
+      const categoryChanged = req.body.category !== undefined && req.body.category !== existing?.category
+      const primaryChanged = req.body.primaryUserType !== undefined && req.body.primaryUserType !== existing?.primaryUserType
+      let userTypesChanged = false
+      if (req.body.userTypes !== undefined) {
+        const incoming = Array.isArray(req.body.userTypes) ? [...req.body.userTypes].sort() : []
+        const current = Array.isArray(existing?.userTypes) ? [...(existing!.userTypes as unknown as string[])].sort() : []
+        userTypesChanged = JSON.stringify(incoming) !== JSON.stringify(current)
+      }
+      if (existing?.onboardingComplete && existing?.category && (categoryChanged || primaryChanged || userTypesChanged)) {
         res.status(403).json({ error: "Account type cannot be changed after onboarding. Contact support." })
         return
       }
