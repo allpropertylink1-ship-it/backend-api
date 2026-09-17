@@ -40,6 +40,46 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
   }
 }
 
+export async function sendKycSubmittedAdminEmail(params: {
+  adminEmails: string[]
+  submitterName: string
+  submitterEmail: string
+  documentType: string
+  isResubmit: boolean
+  reviewUrl: string
+}): Promise<boolean> {
+  const recipients = params.adminEmails.map((e) => e.trim()).filter(Boolean)
+  if (recipients.length === 0) return false
+  const esc = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+  const action = params.isResubmit ? "resubmitted" : "submitted"
+  const subject = params.isResubmit
+    ? "KYC Resubmitted — Review Required"
+    : "New KYC Verification Request — Review Required"
+  const html = `
+    <div style="font-family: system-ui; max-width: 600px; margin: 0 auto;">
+      <h2>KYC ${action} — action required</h2>
+      <p>A user has ${action} KYC documents for verification:</p>
+      <table style="width:100%;border-collapse:collapse;margin:16px 0">
+        <tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Name</td><td style="padding:8px;border:1px solid #ddd;font-size:13px">${esc(params.submitterName)}</td></tr>
+        <tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Email</td><td style="padding:8px;border:1px solid #ddd;font-size:13px">${esc(params.submitterEmail)}</td></tr>
+        <tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Document type</td><td style="padding:8px;border:1px solid #ddd;font-size:13px">${esc(params.documentType)}</td></tr>
+      </table>
+      <p>
+        <a href="${esc(params.reviewUrl)}"
+           style="display: inline-block; background: #1e40af; color: white; padding: 12px 24px;
+                  text-decoration: none; border-radius: 6px;">
+          Review in Admin Panel
+        </a>
+      </p>
+    </div>
+  `
+  // One Brevo call per admin: the low-level sendEmail() takes a single
+  // recipient, so a comma-joined string would fail validation for 2+ admins.
+  const results = await Promise.allSettled(recipients.map((to) => sendEmail(to, subject, html)))
+  return results.some((r) => r.status === "fulfilled" && r.value === true)
+}
+
 export async function sendListingCreatedByRepEmail(params: {
   to: string
   userFirstName: string

@@ -3,9 +3,10 @@ import bcrypt from "bcryptjs"
 import * as fs from "fs"
 import * as path from "path"
 import { prisma } from "../lib/prisma"
+import { config } from "../config"
 import { authenticate } from "../middleware/auth"
 import { rejectRep } from "../middleware/persona"
-import { sendEmail } from "../services/email"
+import { sendEmail, sendKycSubmittedAdminEmail } from "../services/email"
 
 function deleteLocalFile(url: string | null | undefined): void {
   if (!url || !url.startsWith("/uploads/")) return
@@ -28,6 +29,35 @@ function isValidImageRef(v: unknown): v is string {
     v.startsWith("http://127.0.0.1") ||
     v.startsWith("/uploads/")
   )
+}
+
+// Fire-and-forget: KYC writes always succeed even if Brevo is down.
+// Never awaited by callers; all failures are logged, never thrown.
+function notifyAdminsOfKycSubmission(opts: { userId: string; documentType: string; isResubmit: boolean }): void {
+  void (async () => {
+    try {
+      const [submitter, admins] = await Promise.all([
+        prisma.user.findUnique({
+          where: { id: opts.userId },
+          select: { firstName: true, lastName: true, email: true },
+        }),
+        prisma.admin.findMany({ select: { email: true } }),
+      ])
+      const adminEmails = admins.map((a) => a.email).filter(Boolean)
+      if (!submitter || adminEmails.length === 0) return
+      const name = `${submitter.firstName ?? ""} ${submitter.lastName ?? ""}`.trim() || submitter.email || "A user"
+      await sendKycSubmittedAdminEmail({
+        adminEmails,
+        submitterName: name,
+        submitterEmail: submitter.email ?? "(no email)",
+        documentType: opts.documentType,
+        isResubmit: opts.isResubmit,
+        reviewUrl: `${config.adminUrl}/kyc`,
+      })
+    } catch (err) {
+      console.error("[KYC]", "Admin notify failed (submission persisted):", err instanceof Error ? err.message : err)
+    }
+  })()
 }
 
 
@@ -332,6 +362,7 @@ router.post("/kyc", authenticate, async (req: Request, res: Response) => {
       where: { id: req.user!.userId },
       data: { kycStatus: "PENDING", ...(kycAgent ? { aplAgentId: kycAgent.id, referredByAgentCode: kycAgent.agentCode } : {}) },
     })
+    notifyAdminsOfKycSubmission({ userId: req.user!.userId, documentType, isResubmit: false })
     res.status(201).json({ document })
   } catch (error) {
     console.error("[USER]", "KYC create error:", error instanceof Error ? error.message : error)
@@ -382,6 +413,7 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
       where: { id: req.user!.userId },
       data: { kycStatus: "PENDING", ...(kycPatchAgent ? { aplAgentId: kycPatchAgent.id, referredByAgentCode: kycPatchAgent.agentCode } : {}) },
     })
+    notifyAdminsOfKycSubmission({ userId: req.user!.userId, documentType: document.documentType, isResubmit: true })
     res.json({ document })
   } catch (error) {
     console.error("[USER]", "KYC update error:", error instanceof Error ? error.message : error)
