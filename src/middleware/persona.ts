@@ -26,6 +26,10 @@ export function requireUserTypes(...types: string[]) {
         select: { userTypes: true },
       })
       const held = (row?.userTypes ?? []) as string[]
+      if (held.length === 0) {
+        res.status(403).json({ error: "Please complete identity verification and choose your account type first.", code: "TYPE_REQUIRED" })
+        return
+      }
       if (!types.some((t) => held.includes(t))) {
         res.status(403).json({ error: "Your account type cannot perform this action" })
         return

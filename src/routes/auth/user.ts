@@ -422,6 +422,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
       res.status(400).json({ error: "Invalid user type" })
       return
     }
+    // Account type now selected AFTER KYC via onboarding; registration always typeless
 
     const passwordHash = await bcrypt.hash(password, 12)
     const isEmail = !!email
@@ -432,7 +433,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     const expiresAt = new Date(Date.now() + OTP_EXPIRY_MS)
     const hashedCode = crypto.createHash("sha256").update(code).digest("hex")
 
-    const metadata: Record<string, unknown> = { firstName, lastName, passwordHash, phone: phone || null, email: email || null, referredByAgentCode: referredByAgentCode || null, userType: userType || null }
+    const metadata: Record<string, unknown> = { firstName, lastName, passwordHash, phone: phone || null, email: email || null, referredByAgentCode: referredByAgentCode || null, userType: null }
 
     await prisma.otpToken.create({
       data: { identifier, token: hashedCode, type: otpType, expiresAt, metadata: metadata as any },

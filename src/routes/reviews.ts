@@ -58,7 +58,7 @@ router.post("/", authenticate, rateLimitMiddleware({ max: 10, windowMs: 60000, n
       res.status(403).json({ error: "Only active customer accounts can leave reviews" })
       return
     }
-    if (reviewer.primaryUserType !== "CUSTOMER") {
+    if (reviewer.primaryUserType !== "CUSTOMER" && reviewer.primaryUserType !== null) {
       res.status(403).json({ error: "Reviews are left by customers. Seller accounts cannot post reviews." })
       return
     }

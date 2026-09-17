@@ -61,15 +61,40 @@ router.get("/profile", authenticate, async (req: Request, res: Response) => {
 
 router.patch("/profile", authenticate, async (req: Request, res: Response) => {
   try {
+    if (req.body.category !== undefined || req.body.userTypes !== undefined || req.body.primaryUserType !== undefined) {
+      const existing = await prisma.user.findUnique({ where: { id: req.user!.userId }, select: { category: true, userTypes: true, primaryUserType: true, onboardingComplete: true } })
+      if (existing?.onboardingComplete && existing?.category) {
+        res.status(403).json({ error: "Account type cannot be changed after onboarding. Contact support." })
+        return
+      }
+      if (req.body.category !== undefined && !VALID_CATEGORIES.includes(req.body.category)) {
+        res.status(400).json({ error: "Invalid category" })
+        return
+      }
+      if (req.body.specialties !== undefined) {
+        const cat = req.body.category ?? existing?.category
+        if ((cat === "AGENT" || cat === "PROPERTY_OWNER" || cat === "CUSTOMER") && Array.isArray(req.body.specialties) && req.body.specialties.length > 0) {
+          res.status(400).json({ error: cat + " does not require specialties" })
+          return
+        }
+      }
+    }
     const allowed = ["firstName", "lastName", "phone", "location", "city", "address", "postalCode", "website", "companyName", "contactPerson", "category", "specialties", "estateSubLocation", "passportPhoto", "avatar", "businessLogo", "businessProfilePhoto"]
     const data: Record<string, unknown> = {}
     for (const key of allowed) {
       if (req.body[key] !== undefined) data[key] = req.body[key]
     }
+    if (data.category && typeof data.category === "string" && VALID_CATEGORIES.includes(data.category as any)) {
+      data.userTypes = [data.category]
+      data.primaryUserType = data.category
+      if (data.category === "AGENT" || data.category === "PROPERTY_OWNER" || data.category === "CUSTOMER") {
+        data.specialties = []
+      }
+    }
     const user = await prisma.user.update({
       where: { id: req.user!.userId },
       data,
-      select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true, companyName: true, contactPerson: true, category: true, specialties: true, website: true, businessLogo: true, businessProfilePhoto: true, estateSubLocation: true, location: true, onboardingComplete: true },
+      select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true, companyName: true, contactPerson: true, category: true, specialties: true, website: true, businessLogo: true, businessProfilePhoto: true, estateSubLocation: true, location: true, onboardingComplete: true, userTypes: true, primaryUserType: true },
     })
     res.json({ user })
   } catch (error) {
@@ -392,18 +417,25 @@ router.delete("/kyc/:id", authenticate, async (req: Request, res: Response) => {
   }
 })
 
+const VALID_CATEGORIES = ["PROPERTY_OWNER", "AGENT", "FUNDI", "SERVICE_PROVIDER", "CUSTOMER"] as const
+
 router.post("/onboarding", authenticate, async (req: Request, res: Response) => {
   try {
-    const requester = await prisma.user.findUnique({
-      where: { id: req.user!.userId },
-      select: { primaryUserType: true },
-    })
-    if (requester?.primaryUserType === "CUSTOMER") {
-      res.status(403).json({ error: "Customer accounts do not require onboarding" })
+    const { category, specialties } = req.body
+    if (!category || !VALID_CATEGORIES.includes(category)) {
+      res.status(400).json({ error: "category must be one of: " + VALID_CATEGORIES.join(", ") })
+      return
+    }
+    if ((category === "FUNDI" || category === "SERVICE_PROVIDER") && (!Array.isArray(specialties) || specialties.length === 0)) {
+      res.status(400).json({ error: "Please select at least one specialty for " + category })
+      return
+    }
+    if ((category === "AGENT" || category === "PROPERTY_OWNER" || category === "CUSTOMER") && Array.isArray(specialties) && specialties.length > 0) {
+      res.status(400).json({ error: category + " does not require specialties" })
       return
     }
     const data: Record<string, unknown> = {}
-    const allowed = ["companyName", "contactPerson", "category", "specialties", "website", "estateSubLocation", "aplAgentId"]
+    const allowed = ["companyName", "contactPerson", "category", "specialties", "website", "estateSubLocation", "aplAgentId", "location", "email", "phone"]
     for (const key of allowed) {
       if (req.body[key] !== undefined) data[key] = req.body[key]
     }
@@ -411,16 +443,16 @@ router.post("/onboarding", authenticate, async (req: Request, res: Response) => 
       const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.body.aplAgentId) } })
       if (!agent) { res.status(400).json({ error: "Invalid APL Representative code" }); return }
     }
-    data.onboardingComplete = true
-
-    if (data.category || req.body.isAgent) {
-      data.isAgent = true
+    if (category === "AGENT" || category === "PROPERTY_OWNER" || category === "CUSTOMER") {
+      data.specialties = []
     }
-
+    data.userTypes = [category]
+    data.primaryUserType = category
+    data.onboardingComplete = true
     const user = await prisma.user.update({
       where: { id: req.user!.userId },
       data,
-      select: { id: true, onboardingComplete: true, isAgent: true },
+      select: { id: true, onboardingComplete: true, isAgent: true, userTypes: true, primaryUserType: true, category: true },
     })
     res.json({ user })
   } catch (error) {
