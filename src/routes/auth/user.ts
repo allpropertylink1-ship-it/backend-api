@@ -9,6 +9,7 @@ import { sendEmail } from "../../services/email"
 import { sendSms } from "../../services/sms"
 import { config } from "../../config"
 import { generateCsrfToken } from "../../middleware/csrf"
+import { auditLogStore } from "../../lib/audit"
 import {
   OTP_LENGTH, OTP_EXPIRY_MS, OTP_COOLDOWN_MS,
   generateOtp, FRONTEND_URL, setTokenCookies, clearTokenCookies,
@@ -134,6 +135,13 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
         ...(referredAgentId ? { referredByAgentCode: referredCode as string, aplAgentId: referredAgentId } : {}),
         accountStatus: "ACTIVE",
         ...(type === "EMAIL_VERIFICATION" ? { emailVerified: new Date() } : { phoneVerified: true }),
+        ...(metadata.acceptedTermsAt ? {
+          acceptedTermsAt: new Date(metadata.acceptedTermsAt as string),
+          ageConfirmed: true,
+          termsVersion: (metadata.termsVersion as string) || CURRENT_TERMS_VERSION,
+          consentIp: (metadata.consentIp as string) || getClientIp(req) || null,
+          consentUserAgent: (metadata.consentUserAgent as string) || (req.headers["user-agent"] as string) || null,
+        } : {}),
       }
       // Free the unique email/phone from legacy soft-deleted stubs (admin
       // single-delete kept them before it nulled identifiers on delete).
@@ -144,6 +152,15 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
         await prisma.user.updateMany({ where: { phone: metadata.phone as string, deletedAt: { not: null } }, data: { phone: null } })
       }
       user = await prisma.user.create({ data: data as any })
+      if ((data as any).acceptedTermsAt) {
+        auditLogStore.create({
+          action: "USER_CONSENT",
+          entityType: "User",
+          entityId: user.id,
+          newData: { acceptedTermsAt: data.acceptedTermsAt, termsVersion: (data as any).termsVersion, ageConfirmed: true, identifier },
+          ipAddress: getClientIp(req),
+        }).catch(() => {})
+      }
     } else if (user) {
       // Never upgrade a banned / suspended / rejected account back to ACTIVE
       // via OTP verification; leave its status untouched.
@@ -262,7 +279,7 @@ router.post("/verify-magic-link", rateLimitMiddleware({ max: 5, windowMs: 60000,
 
 router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "oauth-google" }), async (req: Request, res: Response) => {
   try {
-    const { credential, rememberMe } = req.body
+    const { credential, rememberMe, acceptedTerms, ageConfirmed, termsVersion } = req.body
     const rm = rememberMe ?? true
     if (!credential) {
       res.status(400).json({ error: "Missing credential" })
@@ -295,9 +312,32 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
       where: { accounts: { some: { provider: "google", providerAccountId: googleId } } },
     })
 
+    const hasConsent = acceptedTerms === true && ageConfirmed === true
+
     if (!user) {
       const existingUser = await prisma.user.findFirst({ where: { email, deletedAt: null } })
       if (existingUser) {
+        const needsConsentStrict = !existingUser.acceptedTermsAt || existingUser.termsVersion !== CURRENT_TERMS_VERSION
+        if (needsConsentStrict && hasConsent) {
+          await prisma.user.update({
+            where: { id: existingUser.id },
+            data: {
+              acceptedTermsAt: new Date(),
+              ageConfirmed: true,
+              termsVersion: (termsVersion as string) || CURRENT_TERMS_VERSION,
+              consentIp: getClientIp(req) || null,
+              consentUserAgent: (req.headers["user-agent"] as string) || null,
+            },
+          })
+          existingUser.acceptedTermsAt = new Date()
+          auditLogStore.create({
+            action: "USER_CONSENT",
+            entityType: "User",
+            entityId: existingUser.id,
+            newData: { acceptedTermsAt: new Date().toISOString(), termsVersion: CURRENT_TERMS_VERSION, via: "google-link-existing" },
+            ipAddress: getClientIp(req),
+          }).catch(() => {})
+        }
         await prisma.account.create({
           data: {
             userId: existingUser.id,
@@ -306,8 +346,12 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
             providerAccountId: googleId,
           },
         })
-        user = existingUser
+        user = await prisma.user.findUnique({ where: { id: existingUser.id } }) as typeof existingUser
       } else {
+        if (!hasConsent) {
+          res.status(400).json({ error: CONSENT_REQUIRED_ERROR, code: "CONSENT_REQUIRED", termsVersion: CURRENT_TERMS_VERSION })
+          return
+        }
         user = await prisma.user.create({
           data: {
             email,
@@ -316,8 +360,20 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
             lastName,
             avatar,
             accountStatus: "ACTIVE",
+            acceptedTermsAt: new Date(),
+            ageConfirmed: true,
+            termsVersion: (termsVersion as string) || CURRENT_TERMS_VERSION,
+            consentIp: getClientIp(req) || null,
+            consentUserAgent: (req.headers["user-agent"] as string) || null,
           },
         })
+        auditLogStore.create({
+          action: "USER_CONSENT",
+          entityType: "User",
+          entityId: user.id,
+          newData: { acceptedTermsAt: new Date().toISOString(), termsVersion: CURRENT_TERMS_VERSION, via: "google-signup" },
+          ipAddress: getClientIp(req),
+        }).catch(() => {})
         await prisma.account.create({
           data: {
             userId: user.id,
@@ -338,13 +394,39 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
       }
     }
 
-    if (user.accountStatus !== "ACTIVE" && user.role !== "ADMIN") {
+    // Existing Google-linked user with outdated/missing consent → allow login, dashboard will force /auth/consent before any action.
+    // If consent was supplied with this Google request (e.g. signup with tick), record it now.
+    if (user && hasConsent) {
+      const needsConsentForExisting = !(user as unknown as { acceptedTermsAt?: Date | null }).acceptedTermsAt || (user as unknown as { termsVersion?: string | null }).termsVersion !== CURRENT_TERMS_VERSION
+      if (needsConsentForExisting) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            acceptedTermsAt: new Date(),
+            ageConfirmed: true,
+            termsVersion: (termsVersion as string) || CURRENT_TERMS_VERSION,
+            consentIp: getClientIp(req) || null,
+            consentUserAgent: (req.headers["user-agent"] as string) || null,
+          },
+        })
+        auditLogStore.create({
+          action: "USER_CONSENT",
+          entityType: "User",
+          entityId: user.id,
+          newData: { acceptedTermsAt: new Date().toISOString(), termsVersion: CURRENT_TERMS_VERSION, via: "google-existing-consent" },
+          ipAddress: getClientIp(req),
+        }).catch(() => {})
+        user = await prisma.user.findUnique({ where: { id: user.id } }) as typeof user
+      }
+    }
+
+    if (!user || (user.accountStatus !== "ACTIVE" && user.role !== "ADMIN")) {
       res.status(403).json({ error: "Account is not active. Please contact support." })
       return
     }
 
     await prisma.user.update({
-      where: { id: user.id },
+      where: { id: user!.id },
       data: { failedLoginAttempts: 0, lockedUntil: null, lastLogin: new Date() },
     })
 
@@ -381,9 +463,22 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
   }
 })
 
+const CURRENT_TERMS_VERSION = config.termsVersion
+const CONSENT_REQUIRED_ERROR = "You must agree to the Terms of Service and Privacy Policy and confirm you are 18+ years old."
+
+function getClientIp(req: Request): string | undefined {
+  const forwarded = req.headers["x-forwarded-for"]
+  if (typeof forwarded === "string") return forwarded.split(",")[0].trim()
+  return req.ip
+}
+
 router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "register" }), async (req: Request, res: Response) => {
   try {
-    const { email, password, firstName, lastName, phone, referralCode, userType } = req.body
+    const { email, password, firstName, lastName, phone, referralCode, userType, acceptedTerms, ageConfirmed, termsVersion } = req.body
+    if (!acceptedTerms || !ageConfirmed) {
+      res.status(400).json({ error: CONSENT_REQUIRED_ERROR, code: "CONSENT_REQUIRED" })
+      return
+    }
     if ((!email && !phone) || !password || !firstName || !lastName) {
       res.status(400).json({ error: "Missing required fields: email or phone, password, firstName, lastName" })
       return
@@ -433,7 +528,14 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     const expiresAt = new Date(Date.now() + OTP_EXPIRY_MS)
     const hashedCode = crypto.createHash("sha256").update(code).digest("hex")
 
-    const metadata: Record<string, unknown> = { firstName, lastName, passwordHash, phone: phone || null, email: email || null, referredByAgentCode: referredByAgentCode || null, userType: null }
+    const metadata: Record<string, unknown> = {
+      firstName, lastName, passwordHash, phone: phone || null, email: email || null, referredByAgentCode: referredByAgentCode || null, userType: null,
+      acceptedTermsAt: new Date().toISOString(),
+      ageConfirmed: true,
+      termsVersion: (termsVersion as string) || CURRENT_TERMS_VERSION,
+      consentIp: getClientIp(req) || null,
+      consentUserAgent: (req.headers["user-agent"] as string) || null,
+    }
 
     await prisma.otpToken.create({
       data: { identifier, token: hashedCode, type: otpType, expiresAt, metadata: metadata as any },
@@ -805,6 +907,7 @@ router.get("/me", async (req: Request, res: Response) => {
         referredByAgentCode: true,
         companyName: true, category: true, createdAt: true, userTypes: true, primaryUserType: true,
         onboardingComplete: true,
+        acceptedTermsAt: true, termsVersion: true, ageConfirmed: true,
       },
     })
 
@@ -822,6 +925,52 @@ router.get("/me", async (req: Request, res: Response) => {
     res.json({ user: user ? { ...user, ...agentInfo, isAgent: user.isAgent || user.aplAgentId != null, authMethod, aplAgentId: tokenAplAgentId || user.aplAgentId } : null })
   } catch (error) {
     console.error("[AUTH]", "Me error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/consent", authenticate, async (req: Request, res: Response) => {
+  try {
+    const { acceptedTerms, ageConfirmed, termsVersion } = req.body
+    if (!acceptedTerms || !ageConfirmed) {
+      res.status(400).json({ error: CONSENT_REQUIRED_ERROR, code: "CONSENT_REQUIRED" })
+      return
+    }
+    const userId = req.user?.userId
+    if (!userId) {
+      res.status(401).json({ error: "Not authenticated" })
+      return
+    }
+    const user = await prisma.user.findUnique({ where: { id: userId } })
+    if (!user) {
+      res.status(404).json({ error: "User not found" })
+      return
+    }
+    // Already consented to current version -> idempotent
+    if (user.acceptedTermsAt && user.termsVersion === CURRENT_TERMS_VERSION && user.ageConfirmed) {
+      res.json({ success: true, acceptedTermsAt: user.acceptedTermsAt, termsVersion: user.termsVersion })
+      return
+    }
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        acceptedTermsAt: new Date(),
+        ageConfirmed: true,
+        termsVersion: (termsVersion as string) || CURRENT_TERMS_VERSION,
+        consentIp: getClientIp(req) || null,
+        consentUserAgent: (req.headers["user-agent"] as string) || null,
+      },
+    })
+    auditLogStore.create({
+      action: "USER_CONSENT",
+      entityType: "User",
+      entityId: userId,
+      newData: { acceptedTermsAt: updated.acceptedTermsAt, termsVersion: updated.termsVersion, via: "consent-endpoint" },
+      ipAddress: getClientIp(req),
+    }).catch(() => {})
+    res.json({ success: true, acceptedTermsAt: updated.acceptedTermsAt, termsVersion: updated.termsVersion })
+  } catch (error) {
+    console.error("[AUTH]", "Consent error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

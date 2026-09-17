@@ -133,6 +133,12 @@ model User {
   approvedAt       DateTime?
   approvedBy       String?
 
+  acceptedTermsAt    DateTime?
+  ageConfirmed       Boolean  @default(false)
+  termsVersion       String?
+  consentIp          String?
+  consentUserAgent   String?
+
   companyName      String?
   contactPerson    String?
   category         String?

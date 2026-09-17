@@ -63,6 +63,7 @@ export const config = {
   },
   frontendUrl: process.env.FRONTEND_URL || "https://allpropertylink.co.ke",
   adminUrl: process.env.ADMIN_URL || "https://admin.allpropertylink.co.ke",
+  termsVersion: process.env.TERMS_VERSION || "2026-09-17",
   isProduction: process.env.NODE_ENV === "production",
 }
 
