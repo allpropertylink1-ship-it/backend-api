@@ -1,0 +1,103 @@
+/**
+ * Phase 2 (2026-09): account + listing issue flags for the rep issues queue
+ * (GET /api/referral-partner/issues) and the user dashboard banner
+ * (GET /api/user/issues). Pure functions — no DB access, easy to unit test.
+ */
+
+export type UserIssueCode =
+  | "NO_EMAIL"
+  | "NO_PHONE"
+  | "PASSWORD_RESET_PENDING"
+  | "KYC_INCOMPLETE"
+  | "ACCOUNT_PENDING"
+
+export type ListingIssueCode =
+  | "NO_LOCATION"
+  | "NO_COVER"
+  | "NO_PHOTOS"
+  | "LEGACY_PHOTOS"
+  | "NO_PIN"
+
+export interface Issue {
+  code: UserIssueCode | ListingIssueCode
+  label: string
+  fixHref: string
+}
+
+interface IssueUser {
+  id: string
+  email: string | null
+  phone: string | null
+  mustChangePassword?: boolean | null
+  kycStatus?: string | null
+  accountStatus?: string | null
+}
+
+interface IssueListing {
+  id: string
+  address?: string | null
+  city?: string | null
+  images?: unknown
+  coverImage?: string | null
+  latitude?: unknown
+  longitude?: unknown
+}
+
+const asImages = (images: unknown): string[] => {
+  if (Array.isArray(images)) return images.filter((i): i is string => typeof i === "string")
+  if (typeof images === "string") {
+    try {
+      const parsed: unknown = JSON.parse(images)
+      return Array.isArray(parsed) ? parsed.filter((i): i is string => typeof i === "string") : []
+    } catch {
+      return []
+    }
+  }
+  return []
+}
+
+export function userIssues(u: IssueUser, profileHref: string): Issue[] {
+  const issues: Issue[] = []
+  if (!u.email) {
+    issues.push({ code: "NO_EMAIL", label: "No email address — add one to enable email login and resets", fixHref: profileHref })
+  }
+  if (!u.phone) {
+    issues.push({ code: "NO_PHONE", label: "No phone number — add one to enable SMS login codes", fixHref: profileHref })
+  }
+  if (u.mustChangePassword) {
+    issues.push({ code: "PASSWORD_RESET_PENDING", label: "Password reset required before full access", fixHref: "/auth?mode=reset" })
+  }
+  if (u.kycStatus === "NONE" || u.kycStatus === "PENDING") {
+    issues.push({ code: "KYC_INCOMPLETE", label: "ID verification not completed — required before posting", fixHref: "/dashboard/kyc" })
+  }
+  if (u.accountStatus === "PENDING_APPROVAL") {
+    issues.push({ code: "ACCOUNT_PENDING", label: "Account awaiting approval", fixHref: profileHref })
+  }
+  return issues
+}
+
+export function listingIssues(l: IssueListing, editHref: string): Issue[] {
+  const issues: Issue[] = []
+  const address = (l.address || "").trim()
+  const city = (l.city || "").trim()
+  if (!address && !city) {
+    issues.push({ code: "NO_LOCATION", label: "Missing location — buyers cannot find this on the map", fixHref: editHref })
+  }
+  const images = asImages(l.images)
+  if (images.length === 0) {
+    issues.push({ code: "NO_PHOTOS", label: "No photos — listings with photos get far more enquiries", fixHref: editHref })
+  } else {
+    if (!l.coverImage) {
+      issues.push({ code: "NO_COVER", label: "No cover photo chosen", fixHref: editHref })
+    }
+    if (images.some((i) => i.includes("allpropertylink.com"))) {
+      issues.push({ code: "LEGACY_PHOTOS", label: "Photos still on the old site — re-upload so they always load", fixHref: editHref })
+    }
+  }
+  const lat = l.latitude === null || l.latitude === undefined ? null : Number(l.latitude)
+  const lng = l.longitude === null || l.longitude === undefined ? null : Number(l.longitude)
+  if (!lat || !lng) {
+    issues.push({ code: "NO_PIN", label: "No map pin — drop one so buyers can navigate here", fixHref: editHref })
+  }
+  return issues
+}

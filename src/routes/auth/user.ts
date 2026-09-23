@@ -196,9 +196,9 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
         },
       })
 
-      setTokenCookies(res, accessToken, refreshToken, rm)
+      setTokenCookies(res, accessToken, refreshToken, rm, req)
       res.json({
-        user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar, phone: user.phone, kycStatus: user.kycStatus, accountStatus: user.accountStatus, isAgent: user.isAgent, companyName: user.companyName, userTypes: user.userTypes, aplAgentId: user.aplAgentId, referredByAgentCode: user.referredByAgentCode },
+        user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar, phone: user.phone, kycStatus: user.kycStatus, accountStatus: user.accountStatus, isAgent: user.isAgent, companyName: user.companyName, userTypes: user.userTypes, aplAgentId: user.aplAgentId, referredByAgentCode: user.referredByAgentCode, requiresPasswordChange: !!(user as { mustChangePassword?: boolean }).mustChangePassword },
       })
       return
     }
@@ -265,7 +265,7 @@ router.get("/verify-magic-link", rateLimitMiddleware({ max: 5, windowMs: 60000, 
     res.status(400).json({ error: "Token required" })
     return
   }
-  await verifyMagicLink(token, res, rememberMe)
+  await verifyMagicLink(token, res, rememberMe, req)
 })
 
 router.post("/verify-magic-link", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "verify-magic-link" }), async (req: Request, res: Response) => {
@@ -274,7 +274,7 @@ router.post("/verify-magic-link", rateLimitMiddleware({ max: 5, windowMs: 60000,
     res.status(400).json({ error: "Token required" })
     return
   }
-  await verifyMagicLink(token, res, rememberMe ?? true)
+  await verifyMagicLink(token, res, rememberMe ?? true, req)
 })
 
 router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "oauth-google" }), async (req: Request, res: Response) => {
@@ -446,14 +446,14 @@ router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, nam
     }
 
     await prisma.refreshToken.create({
-      data: {
-        token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
-        userId: user.id,
-        expiresAt: absoluteExpiry,
-      },
-    })
+        data: {
+          token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
+          userId: user.id,
+          expiresAt: absoluteExpiry,
+        },
+      })
 
-    setTokenCookies(res, accessToken, refreshToken, rm)
+    setTokenCookies(res, accessToken, refreshToken, rm, req)
     res.json({
       user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar, aplAgentId: (user as { aplAgentId?: string | null }).aplAgentId ?? null, referredByAgentCode: (user as { referredByAgentCode?: string | null }).referredByAgentCode ?? null },
     })
@@ -720,6 +720,14 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
       data: { failedLoginAttempts: 0, lockedUntil: null, lastLogin: new Date() },
     })
 
+    // Phase 1 (2026-09): migrated cohort must set a personal password.
+    // Password-login is blocked until reset; recovery runs via phone OTP,
+    // magic link, or email reset (all clear the flag on success).
+    if ((user as { mustChangePassword?: boolean }).mustChangePassword) {
+      res.status(403).json({ error: "Password reset required. Set a new password to continue.", code: "PASSWORD_RESET_REQUIRED" })
+      return
+    }
+
     const jwtEmail = user.email || user.phone || ""
     const accessToken = signAccessToken({ userId: user.id, email: jwtEmail, role: user.role, authMethod: "user" })
     const refreshToken = signRefreshToken({ userId: user.id, email: jwtEmail, role: user.role, authMethod: "user" })
@@ -744,7 +752,7 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
       },
     })
 
-    setTokenCookies(res, accessToken, refreshToken, rm)
+    setTokenCookies(res, accessToken, refreshToken, rm, req)
     res.json({
       user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar, phone: user.phone, kycStatus: user.kycStatus, accountStatus: user.accountStatus, isAgent: user.isAgent, companyName: user.companyName, userTypes: user.userTypes, aplAgentId: user.aplAgentId, referredByAgentCode: user.referredByAgentCode },
     })
@@ -814,7 +822,7 @@ router.post("/logout", async (req: Request, res: Response) => {
   } catch {
     // Best-effort: logout succeeds even if the token is already invalid
   }
-  clearTokenCookies(res)
+  clearTokenCookies(res, req)
   res.json({ success: true })
 })
 
@@ -829,16 +837,16 @@ router.post("/refresh", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "r
     const result = await rotateRefreshToken(token)
 
     if (!result) {
-      clearTokenCookies(res)
+      clearTokenCookies(res, req)
       res.status(401).json({ error: "Invalid refresh token" })
       return
     }
 
-    setTokenCookies(res, result.accessToken, result.refreshToken, result.rememberMe)
+    setTokenCookies(res, result.accessToken, result.refreshToken, result.rememberMe, req)
     res.json({ success: true })
   } catch (error) {
     console.error("[AUTH]", "Refresh error:", error instanceof Error ? error.message : error)
-    clearTokenCookies(res)
+    clearTokenCookies(res, req)
     res.status(401).json({ error: "Invalid refresh token" })
   }
 })
@@ -871,7 +879,7 @@ router.get("/me", async (req: Request, res: Response) => {
       if (refreshTokenValue) {
         const rotated = await rotateRefreshToken(refreshTokenValue)
         if (rotated) {
-          setTokenCookies(res, rotated.accessToken, rotated.refreshToken, rotated.rememberMe)
+          setTokenCookies(res, rotated.accessToken, rotated.refreshToken, rotated.rememberMe, req)
           try {
             const payload = verifyAccessToken(rotated.accessToken)
             userId = payload.userId || null
@@ -904,12 +912,30 @@ router.get("/me", async (req: Request, res: Response) => {
       select: {
         id: true, email: true, firstName: true, lastName: true, role: true, avatar: true,
         phone: true, kycStatus: true, accountStatus: true, isAgent: true, aplAgentId: true,
-        referredByAgentCode: true,
+        referredByAgentCode: true, mustChangePassword: true,
         companyName: true, category: true, createdAt: true, userTypes: true, primaryUserType: true,
         onboardingComplete: true,
-        acceptedTermsAt: true, termsVersion: true, ageConfirmed: true,
       },
     })
+
+    // Consent columns are newer than some deployments (incident 2026-09-17:
+    // selecting them on a stale DB/client 500'd /me for EVERY user and
+    // locked all logins). Best-effort so the login gate never hard-fails on
+    // schema drift; missing values route to the re-consent flow instead.
+    let consent: { acceptedTermsAt: Date | null; termsVersion: string | null; ageConfirmed: boolean } = {
+      acceptedTermsAt: null,
+      termsVersion: null,
+      ageConfirmed: false,
+    }
+    try {
+      const c = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { acceptedTermsAt: true, termsVersion: true, ageConfirmed: true },
+      })
+      if (c) consent = { acceptedTermsAt: c.acceptedTermsAt, termsVersion: c.termsVersion, ageConfirmed: c.ageConfirmed }
+    } catch {
+      // Schema drift: leave nulls; dashboard redirects to /auth/consent.
+    }
 
     let agentInfo: Record<string, unknown> = {}
     if (user?.aplAgentId) {
@@ -922,7 +948,7 @@ router.get("/me", async (req: Request, res: Response) => {
       }
     }
 
-    res.json({ user: user ? { ...user, ...agentInfo, isAgent: user.isAgent || user.aplAgentId != null, authMethod, aplAgentId: tokenAplAgentId || user.aplAgentId } : null })
+    res.json({ user: user ? { ...user, ...consent, ...agentInfo, isAgent: user.isAgent || user.aplAgentId != null, authMethod, aplAgentId: tokenAplAgentId || user.aplAgentId } : null })
   } catch (error) {
     console.error("[AUTH]", "Me error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -1039,7 +1065,7 @@ router.post("/reset-password", rateLimitMiddleware({ max: 3, windowMs: 300000, n
     const passwordHash = await bcrypt.hash(password, 12)
     await prisma.user.update({
       where: { email: resetToken.email },
-      data: { passwordHash },
+      data: { passwordHash, mustChangePassword: false },
     })
 
     // Revoke all refresh tokens for this user (security event)
@@ -1056,6 +1082,66 @@ router.post("/reset-password", rateLimitMiddleware({ max: 3, windowMs: 300000, n
     res.json({ success: true })
   } catch (error) {
     console.error("[AUTH]", "Reset password error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/change-password", authenticate, rateLimitMiddleware({ max: 5, windowMs: 60000, name: "change-password" }), async (req: Request, res: Response) => {
+  try {
+    const { currentPassword, newPassword } = req.body
+    const userId = req.user?.userId
+    if (!userId) {
+      res.status(401).json({ error: "Not authenticated" })
+      return
+    }
+    if (typeof newPassword !== "string" || newPassword.length < 8) {
+      res.status(400).json({ error: "Password must be at least 8 characters" })
+      return
+    }
+    if (!/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+      res.status(400).json({ error: "Password must contain uppercase, lowercase, and a number" })
+      return
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: userId } })
+    if (!user) {
+      res.status(404).json({ error: "User not found" })
+      return
+    }
+
+    // A flagged session implies OTP / magic-link / Google proof (password
+    // login is blocked while flagged), so no current password is needed.
+    // Unflagged users must prove the old password.
+    const flagged = !!(user as { mustChangePassword?: boolean }).mustChangePassword
+    if (!flagged) {
+      if (!currentPassword || !user.passwordHash || !(await bcrypt.compare(currentPassword, user.passwordHash))) {
+        res.status(401).json({ error: "Current password is incorrect" })
+        return
+      }
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 12)
+    await prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash, mustChangePassword: false },
+    })
+
+    // Revoke all sessions (security event)
+    await prisma.refreshToken.updateMany({
+      where: { userId },
+      data: { revoked: true },
+    })
+
+    auditLogStore.create({
+      action: "USER_PASSWORD_CHANGE",
+      entityType: "User",
+      entityId: userId,
+      ipAddress: getClientIp(req),
+    }).catch(() => {})
+
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[AUTH]", "Change password error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

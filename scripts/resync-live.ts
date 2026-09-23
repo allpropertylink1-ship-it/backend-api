@@ -15,13 +15,16 @@
 import * as fs from "fs"
 import * as path from "path"
 import {
-  canonPhone, stripHtml, titleCasePlace, inferPropertyType, clampDesc, uniqueSlug,
+  stripHtml, titleCasePlace, inferPropertyType, clampDesc, uniqueSlug,
   formatPrice, parsePriceText, normalizeTitle, absOldUrl, TYPE_LABEL, PURPOSE_VERB,
 } from "./lib/seo"
 
 const BASE = "https://allpropertylink.com"
 const ADMIN_IDENTIFIER = process.env.OLD_ADMIN_IDENTIFIER || "admin@example.com"
-const ADMIN_PASSWORD = process.env.OLD_ADMIN_PASSWORD || "7080*0007Ke***"
+// Phase 1 (2026-09): no credential fallback — the old-site password must
+// come from the environment (it previously sat in source; rotated).
+const ADMIN_PASSWORD = process.env.OLD_ADMIN_PASSWORD
+if (!ADMIN_PASSWORD) throw new Error("OLD_ADMIN_PASSWORD env required")
 const OUT = path.resolve(__dirname, "../prisma/resync-data")
 
 let SID = ""
@@ -88,33 +91,15 @@ const REPS = [
   { fullName: "Florentina Nyakara", phone: "+254715469172", email: "florentinanyakara@gmail.com", agentCode: "APL-FLO-003-08/26" },
   { fullName: "Winfred Nzomo", phone: "+254719374164", email: "winnynzomo20@gmail.com", agentCode: "APL-WIN-010-08/26" },
   { fullName: "Gitonga Wathanga", phone: "+254736682428", email: "wamuchau@gmail.com", agentCode: "APL-GIT-001-08/26" },
-  { fullName: "Lucy Wamaitha", phone: "+254712713887", email: "mubealucy@gmail.com", agentCode: "APL-LUC-006-08/26" },
+  { fullName: "Lucy Wamaitha", phone: "+254712713887", email: "mubealucy1735@gmail.com", agentCode: "APL-LUC-006-08/26" },
   { fullName: "Margaret Njoki", phone: "+254798813982", email: "margaret.njoki@apl.co.ke", agentCode: "APL-MAR-007-08/26" },
   { fullName: "Tabitha Mwalukumbi", phone: "+254722214388", email: "tabitha.mwalukumbi@apl.co.ke", agentCode: "APL-TAB-009-08/26" },
   { fullName: "Faith Ng'endo", phone: "+254114266003", email: "faithngendo00@gmail.com", agentCode: "APL-FAI-002-08/26" },
   { fullName: "Leah Wangui", phone: "+254703315660", email: "leahwangui60@gmail.com", agentCode: "APL-LEA-004-08/26" },
   { fullName: "Faith Mwangi", phone: "+254769688033", email: "wangechifaithofficial@gmail.com", agentCode: "APL-FAI-012-09/26" },
 ]
-const REP_BY_PHONE = new Map(REPS.map((r) => [canonPhone(r.phone), r.fullName]))
-const REP_BY_NAME: Record<string, string> = {
-  "sophiakawira": "Sophia Kawira", "sophiakawera": "Sophia Kawira", "sophiamuriuki": "Sophia Kawira", "sophie": "Sophia Kawira", "sophia": "Sophia Kawira", "kawiramuriuki": "Sophia Kawira", "sophiamurioki": "Sophia Kawira",
-  "loisekimaru": "Loise Kimaru", "loise": "Loise Kimaru",
-  "florentinanyakara": "Florentina Nyakara", "florentina": "Florentina Nyakara",
-  "winfrednzomo": "Winfred Nzomo", "winfred": "Winfred Nzomo", "winny": "Winfred Nzomo",
-  "gitonga": "Gitonga Wathanga", "gitongawathanga": "Gitonga Wathanga",
-  "lucywamaitha": "Lucy Wamaitha", "lucy": "Lucy Wamaitha",
-  "margaretnjoki": "Margaret Njoki", "margaret": "Margaret Njoki",
-  "tabithamwalukumbi": "Tabitha Mwalukumbi", "tabitha": "Tabitha Mwalukumbi",
-  "faithmwangi": "Faith Mwangi",
-}
-const DEFAULT_REP = "Gitonga Wathanga"
-const repAssignment = (name: unknown, phone: unknown) => {
-  const p = canonPhone(phone)
-  if (p && REP_BY_PHONE.has(p)) return REP_BY_PHONE.get(p)!
-  const n = String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "")
-  if (n && REP_BY_NAME[n]) return REP_BY_NAME[n]
-  return DEFAULT_REP
-}
+// Phase 5 (2026-09): the old phone-then-fuzzy-name matcher + Gitonga default
+// lived here. Deleted — unmatched users stay Unassigned (null) by rule.
 
 // ---------------------------------------------------------------------------
 // Users

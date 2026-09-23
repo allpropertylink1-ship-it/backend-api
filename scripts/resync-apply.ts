@@ -98,7 +98,7 @@ async function mergeUsers() {
   const repByPhone = new Map(reps.map((a) => [canonPhone(a.phone), a]))
   const repByName = new Map<string, any>()
   for (const a of reps) repByName.set(a.fullName.toLowerCase(), a)
-  const gitonga = reps.find((a) => a.fullName === "Gitonga Wathanga")!
+  // (Phase 1: no default rep — unmatched users stay Unassigned/null.)
 
   // existing users by phone and email
   const existing = await prisma.user.findMany({ select: { id: true, email: true, phone: true, deletedAt: true, firstName: true, lastName: true, aplAgentId: true, referredByAgentCode: true, accountStatus: true } })
@@ -121,12 +121,13 @@ async function mergeUsers() {
     const directEmail = validEmail(String(u.email || "").trim()) ? String(u.email).trim().toLowerCase() : ""
     if (!recId && directEmail) recId = idByEmail.get(directEmail)
 
-    // resolve rep
+    // resolve rep — Phase 1 (2026-09): no silent Gitonga fallback.
+    // Unmatched users stay Unassigned (null) for the rep issues queue.
     let rep: any = null
     if (u.aplRepPhone && repByPhone.has(canonPhone(u.aplRepPhone))) rep = repByPhone.get(canonPhone(u.aplRepPhone))
     else if (u.aplRepName) rep = repByName.get(String(u.aplRepName).toLowerCase().trim()) || null
-    const repId = rep?.id || gitonga?.id || null
-    const repCode = rep?.agentCode || gitonga?.agentCode || null
+    const repId = rep?.id || null
+    const repCode = rep?.agentCode || null
 
     const parts = String(u.displayName || "").trim().split(/\s+/)
     const firstName = parts[0] || "Unknown"
@@ -138,16 +139,12 @@ async function mergeUsers() {
     const kycStatus = status === "approved" ? "VERIFIED" : "NONE"
     const joinedAt = u.joinedAt ? new Date(String(u.joinedAt).replace(" ", "T") + "Z") : new Date()
 
-    // email resolution: prefer real; else deterministic placeholder
-    let email: string
+    // email resolution: prefer real; else NULL (Phase 1: no fake emails).
+    // Phone/OTP login keeps working; the rep issues queue chases the real one.
+    let email: string | null
     if (directEmail) email = directEmail
-    else {
-      let cand = `migrated_${u.id}@allpropertylink.com`
-      let n = 1
-      while (usedEmails.has(cand)) cand = `migrated_${u.id}_${n++}@allpropertylink.com`
-      email = cand
-    }
-    usedEmails.add(email)
+    else email = null
+    if (email) usedEmails.add(email)
 
     if (recId) {
       const rec = recById.get(recId)
@@ -158,10 +155,11 @@ async function mergeUsers() {
       if (!rec?.aplAgentId) { upd.aplAgentId = repId; upd.referredByAgentCode = repCode }
       if (rec?.accountStatus !== "ACTIVE" && accountStatus === "ACTIVE") { upd.accountStatus = accountStatus; upd.kycStatus = kycStatus; upd.approvedAt = rec.approvedAt || joinedAt }
       if (rec?.email && rec.email.startsWith("migrated_") && directEmail) upd.email = directEmail
+      if (rec?.email && rec.email.startsWith("owner_") && directEmail) upd.email = directEmail
       if (Object.keys(upd).length) { await prisma.user.update({ where: { id: recId }, data: upd }); updated++ }
       else skipped++
     } else {
-      const rec = await prisma.user.findUnique({ where: { email } })
+      const rec = email ? await prisma.user.findUnique({ where: { email } }) : null
       if (rec) {
         if (rec.deletedAt) { await prisma.user.update({ where: { id: rec.id }, data: { deletedAt: null } }); unDeleted++ }
         updated++

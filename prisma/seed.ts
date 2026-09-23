@@ -1,5 +1,7 @@
 import { PrismaClient } from "@prisma/client"
 import bcrypt from "bcryptjs"
+import { TITLE_RESTORE } from "./title-restore-data"
+import { classifyCategory, categoryLabelFromSeoTitle, slugifyCat } from "../src/lib/seo-suggest"
 
 const prisma = new PrismaClient()
 
@@ -163,6 +165,208 @@ async function main() {
     }
   }
   console.log(`  single-type resolution: ${singleFixed} users fixed ${JSON.stringify(comboCounts)}`)
+
+  // ── 2c. Phase 1 migration corrections (idempotent, runs on every seed) ──
+  // Locked 2026-09-23 with the owner: rep registry fixes, fake-email
+  // blanking, departed-rep offboarding, rep self-account homing. The
+  // mustChangePassword backfill is one-shot via transferMarker. Never any
+  // wipe: only targeted updates with before/after logging.
+  console.log("\n[2c/7] Phase 1 migration corrections...")
+  const canon9 = (p: unknown): string => String(p || "").replace(/\D/g, "").slice(-9)
+
+  // (a) Registry corrections keyed by stable agentCode
+  const repFixes: Array<{ code: string; email?: string; phone?: string }> = [
+    { code: "APL-LUC-006-08/26", email: "mubealucy1735@gmail.com" },
+    { code: "APL-FAI-002-08/26", phone: "+254114266003" },
+  ]
+  for (const f of repFixes) {
+    const rep = await prisma.aplAgent.findUnique({ where: { agentCode: f.code } })
+    if (!rep) { console.log(`  rep ${f.code} not present — skipping`); continue }
+    const data: Record<string, string> = {}
+    if (f.email && rep.email !== f.email) {
+      const clash = await prisma.aplAgent.findUnique({ where: { email: f.email } })
+      if (!clash) data.email = f.email
+      else console.log(`  rep ${f.code}: target email taken — skipping email fix`)
+    }
+    if (f.phone && rep.phone !== f.phone) data.phone = f.phone
+    if (Object.keys(data).length) {
+      await prisma.aplAgent.update({ where: { id: rep.id }, data })
+      console.log(`  rep ${f.code} corrected: ${Object.keys(data).join(",")}`)
+      const linked = await prisma.user.findFirst({ where: { aplAgentId: rep.id } })
+      if (linked && data.email && linked.email !== data.email) {
+        const userClash = await prisma.user.findFirst({ where: { email: data.email, deletedAt: null } })
+        if (!userClash) await prisma.user.update({ where: { id: linked.id }, data: { email: data.email } })
+      }
+    }
+  }
+  // 11th rep (previously resync-only)
+  await prisma.aplAgent.upsert({
+    where: { agentCode: "APL-FAI-012-09/26" },
+    update: {},
+    create: { fullName: "Faith Mwangi", email: "wangechifaithofficial@gmail.com", phone: "+254769688033", agentCode: "APL-FAI-012-09/26", passwordHash: HASH, mustChangePassword: true, status: "ACTIVE" },
+  })
+
+  // (b) Departed reps → INACTIVE; their users to Unassigned
+  for (const code of ["APL-MAR-007-08/26", "APL-TAB-009-08/26"]) {
+    const rep = await prisma.aplAgent.findUnique({ where: { agentCode: code } })
+    if (rep && rep.status !== "INACTIVE") {
+      await prisma.aplAgent.update({ where: { id: rep.id }, data: { status: "INACTIVE", suspendedReason: "Departed — users/listings moved to Unassigned (Phase 1, 2026-09-23)" } })
+      console.log(`  rep ${code} set INACTIVE`)
+    }
+  }
+  const inactiveIds = (await prisma.aplAgent.findMany({ where: { status: "INACTIVE" }, select: { id: true } })).map((r) => r.id)
+  if (inactiveIds.length) {
+    const un = await prisma.user.updateMany({ where: { aplAgentId: { in: inactiveIds } }, data: { aplAgentId: null, referredByAgentCode: null } })
+    console.log(`  unassigned ${un.count} users from departed reps`)
+  }
+
+  // (c) Rep self-accounts home: user phone == ACTIVE rep phone → link.
+  // Reps are never referred; own-phone match beats any inherited link.
+  const activeReps = await prisma.aplAgent.findMany({ where: { status: "ACTIVE" } })
+  const liveUsers = await prisma.user.findMany({ where: { deletedAt: null }, select: { id: true, phone: true, aplAgentId: true } })
+  let homed = 0
+  for (const rep of activeReps) {
+    const key = canon9(rep.phone)
+    if (!key) continue
+    for (const u of liveUsers) {
+      if (u.phone && canon9(u.phone) === key && u.aplAgentId !== rep.id) {
+        await prisma.user.update({ where: { id: u.id }, data: { aplAgentId: rep.id, referredByAgentCode: rep.agentCode, isAgent: true } })
+        homed++
+      }
+    }
+  }
+  console.log(`  rep self-accounts homed: ${homed}`)
+
+  // (d) Fake-email blanking: invented + test + phone-in-email → NULL
+  // (Postgres allows multiple NULLs; phone/OTP login keeps working.)
+  const emailCands = await prisma.user.findMany({ where: { deletedAt: null }, select: { id: true, email: true } })
+  let blanked = 0
+  for (const u of emailCands) {
+    const e = u.email || ""
+    const fake = e.startsWith("migrated_") || e.startsWith("owner_")
+      || e.endsWith(".local") || e === "admin@example.com" || (e !== "" && !e.includes("@"))
+    if (fake) {
+      await prisma.user.update({ where: { id: u.id }, data: { email: null } })
+      blanked++
+    }
+  }
+  console.log(`  blanked ${blanked} fake emails`)
+
+  // (e) mustChangePassword backfill — ONE-SHOT (marker), then never again
+  const phase1Done = await prisma.transferMarker.findUnique({ where: { id: "phase1-2026-09-23" } })
+  if (!phase1Done) {
+    const cutoff = new Date("2026-08-01T00:00:00Z")
+    const back = await prisma.user.updateMany({
+      where: {
+        mustChangePassword: false, passwordHash: { not: null },
+        OR: [{ email: null }, { aplAgentId: { not: null } }, { createdAt: { lt: cutoff } }],
+      },
+      data: { mustChangePassword: true },
+    })
+    console.log(`  mustChangePassword backfill: ${back.count} users flagged`)
+    await prisma.transferMarker.create({ data: { id: "phase1-2026-09-23" } })
+  } else {
+    console.log("  mustChangePassword backfill already done — skipping")
+  }
+
+  // ── 2d. Phase 3 title + category restoration (idempotent) ──
+  // Titles: restore the human original ONLY where the live row still
+  // carries the exact generated SEO text (untouched migrated rows).
+  // Owner-edited rows differ → skipped + counted, never overwritten.
+  console.log("\n[2d/7] Phase 3 title/category restoration...")
+  const liveProps = await prisma.property.findMany({ select: { id: true, slug: true, title: true, description: true } })
+  let titlesRestored = 0, titlesSkipped = 0, titlesUnknown = 0
+  for (const p of liveProps) {
+    const m = TITLE_RESTORE[p.slug]
+    if (!m) { titlesUnknown++; continue }
+    if (p.title !== m.generatedTitle || p.description !== m.generatedDescription) { titlesSkipped++; continue }
+    await prisma.property.update({
+      where: { id: p.id },
+      data: { title: m.title, ...(m.description !== null ? { description: m.description } : {}) },
+    })
+    titlesRestored++
+  }
+  console.log(`  titles restored: ${titlesRestored} | edited-live skipped: ${titlesSkipped} | unknown slug: ${titlesUnknown}`)
+
+  // Categories: recover each service's TRUE label from its migrated title
+  // (`Company — Label in City`), create it as a real category when missing,
+  // and re-link. Genuine unknowns (no pattern) stay for the rep queue.
+  const catCache = new Map<string, string>()
+  const getCatId = async (label: string, fundi: boolean): Promise<string> => {
+    const slug = slugifyCat(label)
+    const hit = catCache.get(slug)
+    if (hit) return hit
+    const found = await prisma.serviceCategory.findUnique({ where: { slug } })
+    if (found) { catCache.set(slug, found.id); return found.id }
+    const created = await prisma.serviceCategory.create({
+      data: { name: label, slug, description: `${label} services`, type: fundi ? "FUNDI" : "SERVICE_PROVIDER" },
+    })
+    catCache.set(slug, created.id)
+    return created.id
+  }
+  const liveSvcs = await prisma.serviceListing.findMany({ select: { id: true, title: true, categoryId: true } })
+  let remapped = 0, catCreated = 0, catSkipped = 0
+  const beforeCats = await prisma.serviceCategory.count()
+  for (const s of liveSvcs) {
+    const label = categoryLabelFromSeoTitle(s.title)
+    if (!label) { catSkipped++; continue }
+    const c = classifyCategory(label)
+    if (!c) { catSkipped++; continue }
+    const id = await getCatId(c.name, c.fundi)
+    if (id !== s.categoryId) {
+      await prisma.serviceListing.update({ where: { id: s.id }, data: { categoryId: id } })
+      remapped++
+    }
+  }
+  catCreated = (await prisma.serviceCategory.count()) - beforeCats
+  console.log(`  services remapped: ${remapped} | categories created: ${catCreated} | no-pattern skipped: ${catSkipped}`)
+
+  // ── 2e. Phase 4 address cleaning (idempotent, conservative) ──
+  // Strips migration junk (� U+FFFD, · separators) and collapses
+  // duplicated "Nairobi, Nairobi"-style parts. Only touches rows that
+  // contain junk or case-insensitive duplicate parts; pins stay NULL for
+  // the client Nominatim fallback + NO_PIN queue flags (no server-side
+  // bulk geocoding on shared hosting).
+  const cleanPart = (s: string): string | null => {
+    const t = s.replace(/�/g, "").replace(/[•·|]/g, " ").replace(/\s{2,}/g, " ").trim()
+    return t || null
+  }
+  const cleanAddress = (address: string, city: string): { address: string; city: string } | null => {
+    if (!/[�•·|]/.test(address) && !/[�•·|]/.test(city)) {
+      const parts = address.split(",").map((p) => p.trim()).filter(Boolean)
+      const seen = new Set<string>()
+      const deduped: string[] = []
+      for (const p of parts) {
+        const k = p.toLowerCase()
+        if (seen.has(k)) continue
+        seen.add(k)
+        deduped.push(p)
+      }
+      if (deduped.length === parts.length) return null
+      return { address: deduped.join(", ") || address, city }
+    }
+    const parts = address.split(",").map((p) => cleanPart(p)).filter((p): p is string => !!p)
+    const seen = new Set<string>()
+    const deduped: string[] = []
+    for (const p of parts) {
+      const k = p.toLowerCase()
+      if (seen.has(k)) continue
+      seen.add(k)
+      deduped.push(p)
+    }
+    const cleanCity = cleanPart(city) || city
+    return { address: deduped.join(", ") || "Kenya", city: cleanCity }
+  }
+  const liveAddrs = await prisma.property.findMany({ select: { id: true, address: true, city: true } })
+  let addrsFixed = 0
+  for (const p of liveAddrs) {
+    const fixed = cleanAddress(p.address, p.city)
+    if (fixed && (fixed.address !== p.address || fixed.city !== p.city)) {
+      await prisma.property.update({ where: { id: p.id }, data: { address: fixed.address, city: fixed.city } })
+      addrsFixed++
+    }
+  }
+  console.log(`  addresses cleaned: ${addrsFixed} of ${liveAddrs.length}`)
 
   // ── 3-7. Demo data: ONLY on a fresh (empty) database ────────
   // Production databases already have real users — demo users, demo reps,

@@ -6,6 +6,7 @@ import { prisma } from "../lib/prisma"
 import { config } from "../config"
 import { authenticate } from "../middleware/auth"
 import { rejectRep } from "../middleware/persona"
+import { userIssues, listingIssues } from "../lib/issues"
 import { sendEmail, sendKycSubmittedAdminEmail } from "../services/email"
 
 function deleteLocalFile(url: string | null | undefined): void {
@@ -144,8 +145,8 @@ router.patch("/profile", authenticate, async (req: Request, res: Response) => {
 router.patch("/password", authenticate, async (req: Request, res: Response) => {
   try {
     const { currentPassword, newPassword } = req.body
-    if (!currentPassword || !newPassword) {
-      res.status(400).json({ error: "currentPassword and newPassword required" })
+    if (!newPassword) {
+      res.status(400).json({ error: "newPassword required" })
       return
     }
     const user = await prisma.user.findUnique({ where: { id: req.user!.userId } })
@@ -153,15 +154,24 @@ router.patch("/password", authenticate, async (req: Request, res: Response) => {
       res.status(400).json({ error: "Cannot change password" })
       return
     }
-    const valid = await bcrypt.compare(currentPassword, user.passwordHash)
-    if (!valid) {
-      res.status(400).json({ error: "Current password is incorrect" })
-      return
+    // Phase 2 (2026-09): flagged sessions imply OTP/magic-link/Google proof
+    // (password login is blocked while flagged), so current is waived then.
+    const flagged = !!(user as { mustChangePassword?: boolean }).mustChangePassword
+    if (!flagged) {
+      if (!currentPassword) {
+        res.status(400).json({ error: "currentPassword and newPassword required" })
+        return
+      }
+      const valid = await bcrypt.compare(currentPassword, user.passwordHash)
+      if (!valid) {
+        res.status(400).json({ error: "Current password is incorrect" })
+        return
+      }
     }
     const passwordHash = await bcrypt.hash(newPassword, 12)
     await prisma.user.update({
       where: { id: user.id },
-      data: { passwordHash },
+      data: { passwordHash, mustChangePassword: false },
     })
     res.json({ success: true })
   } catch (error) {
@@ -607,6 +617,65 @@ router.get("/stats", authenticate, async (req: Request, res: Response) => {
     res.json({ stats: { totalListings, totalServices, unreadNotifications } })
   } catch (error) {
     console.error("[USER]", "Stats error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+// GET /api/user/issues — Phase 2 (2026-09): the dashboard banner feed.
+// Own account flags (blank contacts, pending reset, incomplete KYC) plus
+// own properties/services with content flags (location/photos/pin).
+router.get("/issues", authenticate, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.userId
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true, email: true, phone: true, mustChangePassword: true,
+        kycStatus: true, accountStatus: true,
+        properties: {
+          where: { deletedAt: null },
+          orderBy: { createdAt: "desc" },
+          take: 100,
+          select: {
+            id: true, title: true, slug: true, images: true, coverImage: true,
+            address: true, city: true, latitude: true, longitude: true,
+          },
+        },
+        serviceListings: {
+          orderBy: { createdAt: "desc" },
+          take: 100,
+          select: { id: true, title: true, images: true, city: true, location: true },
+        },
+      },
+    })
+    if (!user) {
+      res.status(404).json({ error: "User not found" })
+      return
+    }
+
+    const issues = userIssues(
+      { id: user.id, email: user.email, phone: user.phone, mustChangePassword: user.mustChangePassword, kycStatus: user.kycStatus as string, accountStatus: user.accountStatus as string },
+      "/dashboard/profile",
+    )
+    const listings = []
+    for (const p of user.properties) {
+      const lIssues = listingIssues(
+        { id: p.id, address: p.address, city: p.city, images: p.images, coverImage: p.coverImage, latitude: p.latitude, longitude: p.longitude },
+        `/dashboard/listings/${p.id}/edit`,
+      )
+      if (lIssues.length) listings.push({ kind: "property", id: p.id, title: p.title, slug: p.slug, issues: lIssues })
+    }
+    for (const s of user.serviceListings) {
+      const lIssues = listingIssues(
+        { id: s.id, address: s.location, city: s.city, images: s.images, coverImage: null, latitude: null, longitude: null },
+        "/dashboard/services",
+      )
+      if (lIssues.length) listings.push({ kind: "service", id: s.id, title: s.title, slug: null, issues: lIssues })
+    }
+
+    res.json({ issues, listings, total: issues.length + listings.length })
+  } catch (error) {
+    console.error("[USER]", "Issues error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

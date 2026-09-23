@@ -1,10 +1,10 @@
 /**
  * Pure query-builder for GET /api/properties (and /cities counts).
  *
- * Land lives in its own /land section: default listing queries exclude
- * LAND unless explicitly requested (type=LAND), scoped to an agent's own
- * listings (agentId), running a text search, or opting in via includeLand.
- * No database access here — fully unit-testable (see
+ * Phase 3 (2026-09): LAND is no longer hidden anywhere — every browse,
+ * filter, and count includes all property types unless `type=` narrows it
+ * (or `agentId` scopes to one owner). The old default-exclusion was retired
+ * as a visibility bug. No database access here — fully unit-testable (see
  * scripts/properties-filter.test.ts).
  */
 
@@ -35,8 +35,6 @@ export function buildPropertyWhere(f: PropertyListFilter): Record<string, unknow
   }
   if (f.type) {
     where.propertyType = f.type
-  } else if (!f.agentId && !f.search && !f.includeLand) {
-    where.propertyType = { not: "LAND" }
   }
   if (f.purpose) where.listingPurpose = f.purpose
   if (f.city) where.city = { equals: f.city, mode: "insensitive" }

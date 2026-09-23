@@ -5,6 +5,7 @@ import { authenticate } from "../middleware/auth"
 import { rejectRep, requireUserTypes } from "../middleware/persona"
 import { rateLimitMiddleware } from "../middleware/rate-limit"
 import { uniqueSlug } from "../lib/slug"
+import { suggestSeo } from "../lib/seo-suggest"
 import { SUB_TYPES } from "../lib/validations"
 import { buildPropertyWhere } from "../lib/property-filters"
 import { invalidateCache } from "../lib/cache-invalidate"
@@ -18,6 +19,7 @@ const PROPERTY_EDITABLE = [
   "title", "description", "price", "currency", "propertyType", "listingPurpose",
   "subType", "address", "city", "region", "bedrooms", "bathrooms", "area",
   "features", "images", "coverImage", "latitude", "longitude",
+  "seoTitle", "seoDescription",
 ] as const
 
 const EDITABLE_SNAPSHOT = [...PROPERTY_EDITABLE, "slug"] as const
@@ -152,8 +154,7 @@ router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AG
     if (imagesArr.length > 10) {
       res.status(400).json({ error: "Maximum 10 images allowed" })
       return
-    }
-    let coverImage: string | undefined
+    }    let coverImage: string | undefined
     if (typeof rawCoverImage === "string" && rawCoverImage.trim().length > 0) {
       coverImage = rawCoverImage.trim()
     } else if (rawCoverImage != null && String(rawCoverImage).trim().length > 0) {
@@ -169,6 +170,17 @@ router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AG
     }
     if (!imagesArr.includes(coverImage)) {
       res.status(400).json({ error: "Cover photo must be one of the uploaded images" })
+      return
+    }
+
+    // Phase 3 (2026-09): no listing approval — KYC verification is the only
+    // gate. Verified users publish immediately and stay live on edit.
+    const creator = await prisma.user.findUnique({
+      where: { id: req.user!.userId },
+      select: { kycStatus: true },
+    })
+    if (!creator || creator.kycStatus !== "VERIFIED") {
+      res.status(403).json({ error: "ID verification must be approved before posting listings", code: "KYC_REQUIRED" })
       return
     }
 
@@ -194,7 +206,10 @@ router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AG
         latitude: latitude != null ? parseFloat(latitude) : undefined,
         longitude: longitude != null ? parseFloat(longitude) : undefined,
         agentId: req.user!.userId,
-        moderationStatus: "PENDING_REVIEW",
+        moderationStatus: "APPROVED",
+        isPublished: true,
+        publishedAt: new Date(),
+        reviewedAt: new Date(),
       },
     })
 
@@ -252,7 +267,16 @@ router.patch("/:id", authenticate, rateLimitMiddleware({ max: 40, windowMs: 60 *
       const title = data.title as string
       if (title !== existing.title) data.slug = await uniqueSlug(title)
     }
-    if (!isAdmin) data.moderationStatus = "PENDING_REVIEW"
+    // Phase 3 (2026-09): no approval — owner edits stay live. Human title
+    // edits retire any previously accepted SEO text until re-accepted.
+    if (data.title !== undefined || data.description !== undefined) data.seoAccepted = false
+    if ((req.body as Record<string, unknown>).acceptSeo === true) {
+      if (data.seoTitle === undefined && data.seoDescription === undefined) {
+        res.status(400).json({ error: "Provide seoTitle/seoDescription to accept" })
+        return
+      }
+      data.seoAccepted = true
+    }
 
     // Validate coverImage ∈ images and len(images) <=10 when either is being updated
     if (data.images !== undefined || data.coverImage !== undefined) {
@@ -399,6 +423,34 @@ router.delete("/:id", authenticate, async (req: Request, res: Response) => {
   }
 })
 
+// POST /api/properties/suggest-seo — Phase 3 (2026-09): pure suggestion,
+// never persisted. The human title stays the truth; the panel offers
+// Use / Edit / Keep mine, and PATCH .../properties/:id with
+// { seoTitle, seoDescription, acceptSeo: true } applies it.
+router.post("/suggest-seo", authenticate, async (req: Request, res: Response) => {
+  try {
+    const { title, propertyType, listingPurpose, city, area, price, pricePeriod, description } = req.body as Record<string, unknown>
+    const priceNum = price === null || price === undefined || price === "" ? null : Number(price)
+    if (price !== null && price !== undefined && price !== "" && Number.isNaN(priceNum)) {
+      res.status(400).json({ error: "price must be a number" })
+      return
+    }
+    res.json(suggestSeo({
+      title: typeof title === "string" ? title : "",
+      propertyType: typeof propertyType === "string" ? propertyType : "",
+      listingPurpose: typeof listingPurpose === "string" ? listingPurpose : "",
+      city: typeof city === "string" ? city : "",
+      area: typeof area === "string" ? area : "",
+      price: priceNum,
+      pricePeriod: typeof pricePeriod === "string" ? pricePeriod : "TOTAL",
+      description: typeof description === "string" ? description : "",
+    }))
+  } catch (error) {
+    console.error("[PROPERTIES]", "Suggest SEO error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 // Dedicated cities endpoint (cached 120s by the /api/properties cache
 // middleware under its own URL key). Previously every list request paid
 // for a full-table groupBy just to harvest this sidecar — MUST stay
@@ -407,14 +459,11 @@ router.get("/cities", async (req: Request, res: Response) => {
   try {
     const { searchParams: cityParams } = new URL(req.url, `http://${req.headers.host}`)
     const cityType = cityParams.get("type") || ""
-    // Mirrors the listing default: untyped counts exclude LAND so each
-    // section's dropdown reflects its own inventory. Pass type=LAND for
-    // land counts, includeLand=1 for the combined total.
+    // Phase 3 (2026-09): counts include every type (LAND included) unless
+    // ?type= narrows it — mirrors the listing default above.
     const cityWhere: Record<string, unknown> = { deletedAt: null }
     if (cityType) {
       cityWhere.propertyType = cityType
-    } else if (cityParams.get("includeLand") !== "1") {
-      cityWhere.propertyType = { not: "LAND" }
     }
     const cities = await prisma.property.groupBy({
       by: ["city"],
@@ -432,8 +481,7 @@ router.get("/cities", async (req: Request, res: Response) => {
 router.get("/:slug", async (req: Request, res: Response) => {
   try {
     const property = await prisma.property.findUnique({
-      where: { slug: String(req.params.slug) },
-      include: {
+      where: { slug: String(req.params.slug) },      include: {
         agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true, companyName: true, userTypes: true, primaryUserType: true } },
       },
     })

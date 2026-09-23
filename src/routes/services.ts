@@ -210,6 +210,16 @@ router.post("/create", authenticate, requireServiceProvider, async (req: Request
       return
     }
 
+    // Phase 3 (2026-09): KYC verification is the only gate (mirrors listings).
+    const provider = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { kycStatus: true },
+    })
+    if (!provider || provider.kycStatus !== "VERIFIED") {
+      res.status(403).json({ error: "ID verification must be approved before posting services", code: "KYC_REQUIRED" })
+      return
+    }
+
     const service = await prisma.serviceListing.create({
       data: {
         userId,
@@ -223,7 +233,9 @@ router.post("/create", authenticate, requireServiceProvider, async (req: Request
         city,
         region,
         images: images || [],
-        moderationStatus: "PENDING_REVIEW",
+        status: "ACTIVE",
+        moderationStatus: "APPROVED",
+        reviewedAt: new Date(),
       },
     })
 
@@ -263,10 +275,8 @@ router.patch("/:id", authenticate, requireServiceProvider, async (req: Request, 
     if (region !== undefined) data.region = region
     if (images !== undefined) data.images = images
 
-    if (Object.keys(data).length > 0) {
-      data.moderationStatus = "PENDING_REVIEW"
-    }
-
+    // Edits stay live: do not reset moderationStatus to PENDING_REVIEW.
+    // Admins can still REJECT/takedown via PATCH /api/admin/services/:id/moderate.
     const service = await prisma.serviceListing.update({
       where: { id: serviceId },
       data,

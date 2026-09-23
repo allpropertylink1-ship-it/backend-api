@@ -16,7 +16,7 @@ import { Prisma, PrismaClient } from "@prisma/client"
 import bcrypt from "bcryptjs"
 import * as fs from "fs"
 import * as path from "path"
-import { canonPhone, absOldUrl } from "./lib/seo"
+import { canonPhone } from "./lib/seo"
 
 const prisma = new PrismaClient()
 const HASH = bcrypt.hashSync("Migrate@123", 12)
@@ -97,11 +97,13 @@ async function importUsers(users: any[]) {
   for (const a of await prisma.aplAgent.findMany()) repByEmail.set(a.email.toLowerCase(), { id: a.id, agentCode: a.agentCode })
 
   let created = 0
-  const seenEmails = new Set<string>()
+  const seenKeys = new Set<string>()
   for (const u of users) {
-    const email = (u.email || "").toLowerCase()
-    if (!email || seenEmails.has(email)) continue
-    seenEmails.add(email)
+    // Phase 1 (2026-09): blank emails stay blank (NULL) — dedupe by phone.
+    const email = (u.email || "").toLowerCase() || null
+    const key = email || (u.phone ? `phone:${canonPhone(u.phone)}` : "")
+    if (!key || seenKeys.has(key)) continue
+    seenKeys.add(key)
     const rep = u.repEmail ? repByEmail.get(String(u.repEmail).toLowerCase()) : undefined
     const joinedAt = u.joinedAt ? new Date(String(u.joinedAt).replace(" ", "T") + "Z") : new Date()
     const data: any = {
@@ -134,7 +136,12 @@ async function linkUsers(users: any[]) {
   const idByPhone = new Map<string, string>()
   const idByOld = new Map<string, string>()
   for (const u of users) {
-    const rec = await prisma.user.findFirst({ where: { email: u.email } })
+    // Phase 1 (2026-09): email may be NULL (blank) — match by phone then.
+    const rec = u.email
+      ? await prisma.user.findFirst({ where: { email: u.email } })
+      : u.phone
+        ? await prisma.user.findFirst({ where: { phone: u.phone } })
+        : null
     if (!rec) continue
     if (u.phone) idByPhone.set(canonPhone(u.phone), rec.id)
     idByOld.set(String(u.oldId), rec.id)
@@ -149,7 +156,7 @@ async function linkUsers(users: any[]) {
 
 async function createMissingOwners(props: any[], svcs: any[], idByPhone: Map<string, string>) {
   console.log("\n[5] Creating listing owners missing a user account…")
-  const repGitonga = await prisma.aplAgent.findFirst({ where: { fullName: "Gitonga Wathanga" } })
+  // Phase 1 (2026-09): no silent rep default — Unassigned (null) for the queue.
   let created = 0
   const seen = new Set<string>()
   const owners = [
@@ -161,8 +168,9 @@ async function createMissingOwners(props: any[], svcs: any[], idByPhone: Map<str
     if (!k || idByPhone.has(k) || seen.has(k)) continue
     seen.add(k)
     const parts = String(o.name || "Listing Owner").trim().split(/\s+/)
-    const email = String(o.email || `owner_${k}@allpropertylink.com`).toLowerCase()
-    if (await prisma.user.findUnique({ where: { email } })) continue
+    // Phase 1 (2026-09): no invented owner_ emails — blank stays blank (NULL).
+    const email = String(o.email || "").toLowerCase() || null
+    if (email && await prisma.user.findUnique({ where: { email } })) continue
     await prisma.user.create({
       data: {
         email,
@@ -173,7 +181,7 @@ async function createMissingOwners(props: any[], svcs: any[], idByPhone: Map<str
         companyName: o.name || null,
         accountStatus: "ACTIVE", kycStatus: "NONE",
         onboardingComplete: true,
-        aplAgentId: repGitonga?.id || null, referredByAgentCode: repGitonga?.agentCode || null,
+        aplAgentId: null, referredByAgentCode: null,
       },
     })
     idByPhone.set(k, "")
@@ -266,62 +274,11 @@ async function importKyc(kyc: any[], idByOld: Map<string, string>) {
   console.log(`  imported ${ok} KYC documents`)
 }
 
-const slugifyPub = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 60) || "image"
-
 async function migrateImages() {
   // Historic bootstrap step is now a no-op: images stay as scraped URLs and
   // are pulled into cPanel /uploads/ by the admin migrate-images route.
+  // (Phase 5: the old Cloudinary body was deleted — it sat after a return.)
   console.log("\n[9] Image migration handled by admin migrate-images route (cPanel local) — skipping.")
-  return
-  let total = 0, okTotal = 0
-  const uploadOne = async (url: string, _folder: string, _hint: string): Promise<string> => {
-    void _folder; void _hint; void total; void okTotal; void absOldUrl; void slugifyPub
-    return url
-  }
-
-  const kycs = await prisma.kycDocument.findMany()
-  for (const k of kycs) {
-    const f = await uploadOne(k.frontImage, "kyc", `kyc-${k.documentNumber}-front`)
-    const b = k.backImage ? await uploadOne(k.backImage, "kyc", `kyc-${k.documentNumber}-back`) : k.backImage
-    const p = k.businessPermit ? await uploadOne(k.businessPermit, "kyc", `kyc-${k.documentNumber}-permit`) : k.businessPermit
-    total++
-    if (f !== k.frontImage || b !== k.backImage || p !== k.businessPermit) {
-      await prisma.kycDocument.update({ where: { id: k.id }, data: { frontImage: f, backImage: b, businessPermit: p } })
-    }
-  }
-  console.log(`  KYC: ${total} rows processed, ${okTotal} images uploaded so far`)
-
-  const props = await prisma.property.findMany()
-  let n = 0
-  for (const pr of props) {
-    const imgs: string[] = typeof pr.images === "string" ? JSON.parse(pr.images) : (pr.images as any) || []
-    const out: string[] = []
-    let i = 1
-    for (const im of imgs) {
-      n++
-      const newUrl = await uploadOne(im, "property-listings", `${slugifyPub(pr.title)}-${i++}`)
-      out.push(newUrl || im)
-    }
-    if (JSON.stringify(out) !== JSON.stringify(imgs)) await prisma.property.update({ where: { id: pr.id }, data: { images: out } })
-  }
-  console.log(`  properties: ${n} images processed`)
-
-  const svcs = await prisma.serviceListing.findMany()
-  n = 0
-  for (const s of svcs) {
-    const imgs: string[] = s.images ? (typeof s.images === "string" ? JSON.parse(s.images) : (s.images as any)) : []
-    if (!imgs.length) continue
-    const out: string[] = []
-    let i = 1
-    for (const im of imgs) {
-      n++
-      const newUrl = await uploadOne(im, "service-listings", `${slugifyPub(s.title)}-${i++}`)
-      out.push(newUrl || im)
-    }
-    if (JSON.stringify(out) !== JSON.stringify(imgs)) await prisma.serviceListing.update({ where: { id: s.id }, data: { images: out } })
-  }
-  console.log(`  services: ${n} images processed`)
-  console.log(`  IMAGE MIGRATION TOTAL: ${okTotal} uploaded`)
 }
 
 async function main() {

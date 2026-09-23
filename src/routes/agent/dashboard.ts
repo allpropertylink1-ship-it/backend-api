@@ -10,6 +10,7 @@ import { propertyCreateSchema, SUB_TYPES, type PropertyCreateInput } from "../..
 import { invalidateCache } from "../../lib/cache-invalidate"
 import { createNotification } from "../../services/notification"
 import { sendListingCreatedByRepEmail } from "../../services/email"
+import { userIssues, listingIssues } from "../../lib/issues"
 import { config } from "../../config"
 
 const router = Router()
@@ -129,6 +130,71 @@ router.get("/referrals", authenticate, resolveAplAgentId, async (req: Request, r
   ])
 
   res.json({ referrals, total, page, totalPages: Math.ceil(total / limit) })
+})
+
+// GET /api/referral-partner/issues — Phase 2 (2026-09): the rep issues
+// queue. Referred users with account problems (blank contacts, pending
+// password reset, incomplete KYC) plus their listings with content problems
+// (missing location/photos/pin, legacy old-site photos). Only rows WITH
+// issues are returned; clean rows stay out of the queue.
+router.get("/referrals/issues", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
+  const agentId = req.user!.aplAgentId!
+  const limit = Math.min(200, Math.max(1, parseInt(req.query.limit as string) || 100))
+
+  const users = await prisma.user.findMany({
+    where: { aplAgentId: agentId, deletedAt: null },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+    select: {
+      id: true, firstName: true, lastName: true, email: true, phone: true,
+      mustChangePassword: true, kycStatus: true, accountStatus: true, createdAt: true,
+      properties: {
+        where: { deletedAt: null },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true, title: true, slug: true, images: true, coverImage: true,
+          address: true, city: true, latitude: true, longitude: true,
+        },
+      },
+      serviceListings: {
+        orderBy: { createdAt: "desc" },
+        select: { id: true, title: true, images: true, city: true, location: true },
+      },
+    },
+  })
+
+  const queue = []
+  for (const u of users) {
+    const profileHref = `/dashboard/agent/referrals/${u.id}`
+    const uIssues = userIssues(
+      { id: u.id, email: u.email, phone: u.phone, mustChangePassword: (u as { mustChangePassword?: boolean }).mustChangePassword ?? null, kycStatus: u.kycStatus as string, accountStatus: u.accountStatus as string },
+      profileHref,
+    )
+    const listings = [
+      ...u.properties.map((p) => ({ kind: "property" as const, ...p })),
+      ...u.serviceListings.map((s) => ({ kind: "service" as const, ...s, address: s.location ?? null, coverImage: null, latitude: null, longitude: null })),
+    ]
+    const listingRows = []
+    for (const l of listings) {
+      const editHref = l.kind === "property"
+        ? `/dashboard/agent/referrals/${u.id}/properties/${l.id}`
+        : `/dashboard/agent/referrals/${u.id}`
+      const lIssues = listingIssues(
+        { id: l.id, address: (l as { address?: string | null }).address ?? null, city: l.city ?? null, images: l.images, coverImage: (l as { coverImage?: string | null }).coverImage ?? null, latitude: (l as { latitude?: unknown }).latitude, longitude: (l as { longitude?: unknown }).longitude },
+        editHref,
+      )
+      if (lIssues.length) listingRows.push({ kind: l.kind, id: l.id, title: (l as { title?: string }).title ?? "", issues: lIssues })
+    }
+    if (uIssues.length || listingRows.length) {
+      queue.push({
+        id: u.id, firstName: u.firstName, lastName: u.lastName,
+        email: u.email, phone: u.phone, createdAt: u.createdAt,
+        issues: uIssues, listings: listingRows,
+      })
+    }
+  }
+
+  res.json({ issues: queue, total: queue.length })
 })
 
 router.get("/referrals/:id", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
@@ -261,7 +327,7 @@ router.patch(
       }
     }
     // Representative edits never change the slug (old URLs must keep resolving).
-    data.moderationStatus = "PENDING_REVIEW"
+    // Phase 5 (2026-09): no approval — rep edits stay live like all edits.
 
     const property = await prisma.property.update({ where: { id: propertyId }, data })
 
@@ -752,7 +818,7 @@ router.patch(
     if (Object.keys(data).length === 0) {
       return res.status(400).json({ error: "No fields to update" })
     }
-    data.moderationStatus = "PENDING_REVIEW"
+    // Phase 5 (2026-09): no approval — rep edits stay live like all edits.
 
     const service = await prisma.serviceListing.update({ where: { id: serviceId }, data })
 

@@ -48,7 +48,7 @@ const REP_BY_NAME: Record<string, string> = {
   "margaretnjoki": "Margaret Njoki", "margaret": "Margaret Njoki",
   "tabithamwalukumbi": "Tabitha Mwalukumbi", "tabitha": "Tabitha Mwalukumbi",
 }
-const DEFAULT_REP = "Gitonga Wathanga" // rep 5 — users with no rep
+const UNASSIGNED_REP = "UNASSIGNED" // Phase 1 (2026-09): no silent Gitonga fallback
 
 const repByEmail = new Map(REPS.map((r) => [r.email.toLowerCase(), r.fullName]))
 
@@ -82,12 +82,12 @@ const repAssignment = (u: any): { repName: string; via: string } => {
   if (phone && REP_BY_PHONE.has(phone)) return { repName: REP_BY_PHONE.get(phone)!, via: `phone ${phone}` }
   const name = normName(u.aplRepName)
   if (name && REP_BY_NAME[name]) return { repName: REP_BY_NAME[name], via: `name "${u.aplRepName}"` }
-  return { repName: DEFAULT_REP, via: "default (no rep)" }
+  return { repName: UNASSIGNED_REP, via: "unassigned (no rep)" }
 }
 
 const repStats = new Map<string, { via: string[]; count: number }>()
 for (const r of REPS) repStats.set(r.fullName, { via: [], count: 0 })
-repStats.set(DEFAULT_REP, { via: [], count: 0 })
+repStats.set(UNASSIGNED_REP, { via: [], count: 0 })
 
 for (const u of users) {
   const a = repAssignment(u)
@@ -120,7 +120,7 @@ for (const f of fundis) {
 
 const usedEmails = new Set<string>()
 const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && !/�|—/.test(e)
-const resolveEmail = (u: any): { email: string; recovered: boolean; note: string } => {
+const resolveEmail = (u: any): { email: string | null; recovered: boolean; note: string } => {
   const direct = String(u.email || "").trim()
   if (validEmail(direct)) return { email: direct, recovered: false, note: "" }
   const fromFundi = fundiEmailByPhone.get(canonPhone(u.phone))
@@ -132,9 +132,9 @@ const resolveEmail = (u: any): { email: string; recovered: boolean; note: string
       usedEmails.add(dedup)
       return { email: cand, recovered: true, note: `recovered from ${fromFundi ? "fundis.json" : "sync listings"} (was "${u.email}")` }
     }
-    return { email: `migrated_${u.id}@allpropertylink.com`, recovered: false, note: `email conflict (${cand})` }
   }
-  return { email: `migrated_${u.id}@allpropertylink.com`, recovered: false, note: "no email in any source (SMS reset flow)" }
+  // Phase 1 (2026-09): no invented emails — blank stays blank (NULL).
+  return { email: null, recovered: false, note: "no email in any source (blank until owner/rep supplies it)" }
 }
 
 // ---------------------------------------------------------------------------
@@ -169,7 +169,7 @@ for (const u of users) {
   const out = {
     oldId: u.id,
     firstName, lastName, displayName: String(u.displayName || ""),
-    email: emailFix.email.toLowerCase(),
+    email: emailFix.email ? emailFix.email.toLowerCase() : null,
     emailRecovered: emailFix.recovered,
     emailNote: emailFix.note,
     phone: String(u.phone || "").trim() || null,
@@ -188,9 +188,9 @@ for (const u of users) {
   }
   usersOut.push(out)
   if (out.phone) userPhoneIndex.set(canonPhone(out.phone), out)
-  if (!usedEmails.has(out.email)) usedEmails.add(out.email)
+  if (out.email && !usedEmails.has(out.email)) usedEmails.add(out.email)
 }
-console.log(`\nusers normalized: ${usersOut.length} | recovered emails: ${usersOut.filter((u) => u.emailRecovered).length} | placeholders: ${usersOut.filter((u) => /^migrated_/.test(u.email)).length}`)
+console.log(`\nusers normalized: ${usersOut.length} | recovered emails: ${usersOut.filter((u) => u.emailRecovered).length} | blank emails: ${usersOut.filter((u) => !u.email).length}`)
 
 // ---------------------------------------------------------------------------
 // 4. Property listings (sync properties + stays + land)

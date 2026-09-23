@@ -99,6 +99,10 @@ model User {
   email             String?   @unique
   emailVerified     DateTime?
   passwordHash      String?
+  // Phase 1 (2026-09): migrated cohort shares one known password.
+  // Flag forces a personal reset on next password-login; cleared by
+  // change-password / reset-password. Defaults false for new signups.
+  mustChangePassword Boolean  @default(false)
   firstName         String
   lastName          String
   role              Role      @default(APPLICANT)
@@ -343,6 +347,9 @@ model Property {
 
   seoTitle       String?
   seoDescription String?
+  // Phase 3 (2026-09): title is the human truth; SEO text applies only
+  // after explicit accept (suggest endpoint + acceptSeo on PATCH).
+  seoAccepted    Boolean  @default(false)
 
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

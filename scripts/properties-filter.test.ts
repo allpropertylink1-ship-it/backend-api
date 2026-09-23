@@ -1,6 +1,7 @@
 /**
  * Property-listing filter tests: pure where-clause logic for
- * GET /api/properties (land-section split).
+ * GET /api/properties (Phase 3: LAND exclusion retired — every type shows
+ * everywhere unless ?type= narrows it).
  *
  * No database, no Express boot — imports only the pure builder from
  * src/lib/property-filters. Run with: npx tsx scripts/properties-filter.test.ts
@@ -16,11 +17,10 @@ function check(name: string, fn: () => void) {
   console.log(`PASS  ${name}`)
 }
 
-// 1. Bare default query excludes LAND (land lives at /land).
-check("default query excludes LAND", () => {
+// 1. Bare default query includes every type (no LAND exclusion).
+check("default query includes all types", () => {
   assert.deepEqual(buildPropertyWhere({}), {
     deletedAt: null,
-    propertyType: { not: "LAND" },
   })
 })
 
@@ -36,29 +36,29 @@ check("type=HOUSE selects houses", () => {
   assert.equal(where.propertyType, "HOUSE")
 })
 
-// 4. Agent-scoped queries (dashboards, similar-rail) keep all types.
-check("agentId scope bypasses the LAND exclusion", () => {
+// 4. Agent-scoped queries keep all types.
+check("agentId scope keeps all types", () => {
   const where = buildPropertyWhere({ agentId: "agent-123" })
   assert.ok(!("propertyType" in where))
   assert.equal(where.agentId, "agent-123")
 })
 
-// 5. Text search spans all types (site search still finds land).
-check("search bypasses the LAND exclusion and builds OR", () => {
+// 5. Text search spans all types and builds OR.
+check("search spans all types and builds OR", () => {
   const where = buildPropertyWhere({ search: "gated" })
   assert.ok(!("propertyType" in where))
   assert.ok(Array.isArray(where.OR))
   assert.equal((where.OR as unknown[]).length, 4)
 })
 
-// 6. Explicit opt-in (browse ALL tab) keeps all types.
-check("includeLand bypasses the LAND exclusion", () => {
+// 6. includeLand is a harmless no-op (everything already included).
+check("includeLand keeps all types", () => {
   const where = buildPropertyWhere({ includeLand: true })
   assert.ok(!("propertyType" in where))
 })
 
-// 7. Other filters compose with the exclusion.
-check("purpose/city/bedrooms/price compose with the exclusion", () => {
+// 7. Other filters compose with no exclusion.
+check("purpose/city/bedrooms/price compose with no exclusion", () => {
   const where = buildPropertyWhere({
     purpose: "FOR_SALE",
     city: "Nairobi",
@@ -66,15 +66,15 @@ check("purpose/city/bedrooms/price compose with the exclusion", () => {
     minPrice: "1000000",
     maxPrice: "5000000",
   })
-  assert.deepEqual(where.propertyType, { not: "LAND" })
+  assert.ok(!("propertyType" in where))
   assert.equal(where.listingPurpose, "FOR_SALE")
   assert.deepEqual(where.city, { equals: "Nairobi", mode: "insensitive" })
   assert.deepEqual(where.bedrooms, { gte: 3 })
   assert.deepEqual(where.price, { gte: 1000000, lte: 5000000 })
 })
 
-// 8. Explicit type + other filters: no exclusion key leaks in.
-check("explicit type never carries the exclusion", () => {
+// 8. Explicit type + other filters: type passes straight through.
+check("explicit type passes through with other filters", () => {
   const where = buildPropertyWhere({ type: "LAND", city: "Nakuru" })
   assert.equal(where.propertyType, "LAND")
   assert.deepEqual(where.city, { equals: "Nakuru", mode: "insensitive" })

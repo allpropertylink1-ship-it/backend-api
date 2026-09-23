@@ -208,7 +208,6 @@ async function mergeUsers() {
   const repByPhone = new Map(reps.map((a) => [canonPhone(a.phone), a]));
   const repByName = /* @__PURE__ */ new Map();
   for (const a of reps) repByName.set(a.fullName.toLowerCase(), a);
-  const gitonga = reps.find((a) => a.fullName === "Gitonga Wathanga");
   const existing = await prisma.user.findMany({ select: { id: true, email: true, phone: true, deletedAt: true, firstName: true, lastName: true, aplAgentId: true, referredByAgentCode: true, accountStatus: true } });
   const idByPhone = /* @__PURE__ */ new Map();
   const idByEmail = /* @__PURE__ */ new Map();
@@ -229,8 +228,8 @@ async function mergeUsers() {
     let rep = null;
     if (u.aplRepPhone && repByPhone.has(canonPhone(u.aplRepPhone))) rep = repByPhone.get(canonPhone(u.aplRepPhone));
     else if (u.aplRepName) rep = repByName.get(String(u.aplRepName).toLowerCase().trim()) || null;
-    const repId = rep?.id || gitonga?.id || null;
-    const repCode = rep?.agentCode || gitonga?.agentCode || null;
+    const repId = rep?.id || null;
+    const repCode = rep?.agentCode || null;
     const parts = String(u.displayName || "").trim().split(/\s+/);
     const firstName = parts[0] || "Unknown";
     const lastName = parts.slice(1).join(" ") || "User";
@@ -242,13 +241,8 @@ async function mergeUsers() {
     const joinedAt = u.joinedAt ? /* @__PURE__ */ new Date(String(u.joinedAt).replace(" ", "T") + "Z") : /* @__PURE__ */ new Date();
     let email;
     if (directEmail) email = directEmail;
-    else {
-      let cand = `migrated_${u.id}@allpropertylink.com`;
-      let n = 1;
-      while (usedEmails.has(cand)) cand = `migrated_${u.id}_${n++}@allpropertylink.com`;
-      email = cand;
-    }
-    usedEmails.add(email);
+    else email = null;
+    if (email) usedEmails.add(email);
     if (recId) {
       const rec = recById.get(recId);
       const upd = {};
@@ -271,12 +265,13 @@ async function mergeUsers() {
         upd.approvedAt = rec.approvedAt || joinedAt;
       }
       if (rec?.email && rec.email.startsWith("migrated_") && directEmail) upd.email = directEmail;
+      if (rec?.email && rec.email.startsWith("owner_") && directEmail) upd.email = directEmail;
       if (Object.keys(upd).length) {
         await prisma.user.update({ where: { id: recId }, data: upd });
         updated++;
       } else skipped++;
     } else {
-      const rec = await prisma.user.findUnique({ where: { email } });
+      const rec = email ? await prisma.user.findUnique({ where: { email } }) : null;
       if (rec) {
         if (rec.deletedAt) {
           await prisma.user.update({ where: { id: rec.id }, data: { deletedAt: null } });

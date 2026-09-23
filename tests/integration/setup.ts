@@ -20,9 +20,9 @@ export async function setupTestDatabase() {
   const databaseUrl = `postgresql://test:test@localhost:${port}/test?schema=public`
   process.env.DATABASE_URL = databaseUrl
 
-  // Run migrations
+  // Run migrations (Phase 5: was pointing at the retired backend-api fork).
   execSync("npx prisma migrate deploy", {
-    cwd: "C:/Users/User/Documents/All Property Link/backend-api",
+    cwd: "C:/Users/User/Documents/All Property Link/backend",
     env: { ...process.env, DATABASE_URL: databaseUrl },
     stdio: "inherit",
   })

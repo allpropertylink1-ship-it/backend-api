@@ -31,9 +31,10 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
 
     const requiresPasswordChange = agent.mustChangePassword
 
-    if (agent.status === "SUSPENDED") {
+    // Phase 1 (2026-09): departed reps are INACTIVE and can never sign in.
+    if (agent.status !== "ACTIVE") {
       const reason = agent.suspendedReason ? ` Reason: ${agent.suspendedReason}` : ""
-      res.status(403).json({ error: `Account is suspended.${reason} Contact support.` })
+      res.status(403).json({ error: `Account is not active.${reason} Contact support.` })
       return
     }
 
@@ -45,12 +46,20 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
 
     let linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agent.id }, select: { id: true } })
     if (!linkedUser) {
-      // Check if a user with this email already exists (from migration)
+      // Check if a user with this email already exists (from migration).
+      // Phase 1 (2026-09): also match by phone — a rep email correction
+      // (e.g. Lucy) must link the existing row, never spawn a duplicate.
       let existingUser = await prisma.user.findFirst({ where: { email: agent.email, deletedAt: null } })
+      if (!existingUser && agent.phone) {
+        existingUser = await prisma.user.findFirst({ where: { phone: agent.phone, deletedAt: null } })
+      }
       if (existingUser) {
         linkedUser = await prisma.user.update({
           where: { id: existingUser.id },
-          data: { aplAgentId: agent.id, isAgent: true, role: "AGENT", accountStatus: "ACTIVE" },
+          data: {
+            aplAgentId: agent.id, isAgent: true, role: "AGENT", accountStatus: "ACTIVE",
+            ...(existingUser.email !== agent.email ? { email: agent.email } : {}),
+          },
           select: { id: true },
         })
       } else {
@@ -106,7 +115,7 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
       },
     })
 
-    setTokenCookies(res, accessToken, refreshToken, rm)
+    setTokenCookies(res, accessToken, refreshToken, rm, req)
     res.json({
       user: {
         id: linkedUser.id,

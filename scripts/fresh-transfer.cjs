@@ -28,30 +28,14 @@ var import_client = require("@prisma/client");
 var import_bcryptjs = __toESM(require("bcryptjs"));
 var fs = __toESM(require("fs"));
 var path = __toESM(require("path"));
-var import_cloudinary = require("cloudinary");
 
 // scripts/lib/seo.ts
-var OLD_SITE = "https://allpropertylink.com";
 var canonPhone = (p) => String(p || "").replace(/\D/g, "").slice(-9);
-function absOldUrl(url) {
-  if (!url) return "";
-  if (/^https?:\/\//.test(url)) return url;
-  if (url.startsWith("//")) return `https:${url}`;
-  return `${OLD_SITE}${url.startsWith("/") ? "" : "/"}${url}`;
-}
 
 // scripts/fresh-transfer.ts
 var prisma = new import_client.PrismaClient();
 var HASH = import_bcryptjs.default.hashSync("Migrate@123", 12);
 var DATA_FILE = path.resolve(__dirname, "../prisma/fresh-data/fresh-data.json");
-var CLOUDINARY_CONFIGURED = !!(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
-if (CLOUDINARY_CONFIGURED) {
-  import_cloudinary.v2.config({
-    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET
-  });
-}
 var isDone = async () => {
   try {
     const n = await prisma.transferMarker.count();
@@ -144,11 +128,12 @@ async function importUsers(users) {
   const repByEmail = /* @__PURE__ */ new Map();
   for (const a of await prisma.aplAgent.findMany()) repByEmail.set(a.email.toLowerCase(), { id: a.id, agentCode: a.agentCode });
   let created = 0;
-  const seenEmails = /* @__PURE__ */ new Set();
+  const seenKeys = /* @__PURE__ */ new Set();
   for (const u of users) {
-    const email = (u.email || "").toLowerCase();
-    if (!email || seenEmails.has(email)) continue;
-    seenEmails.add(email);
+    const email = (u.email || "").toLowerCase() || null;
+    const key = email || (u.phone ? `phone:${canonPhone(u.phone)}` : "");
+    if (!key || seenKeys.has(key)) continue;
+    seenKeys.add(key);
     const rep = u.repEmail ? repByEmail.get(String(u.repEmail).toLowerCase()) : void 0;
     const joinedAt = u.joinedAt ? /* @__PURE__ */ new Date(String(u.joinedAt).replace(" ", "T") + "Z") : /* @__PURE__ */ new Date();
     const data = {
@@ -186,7 +171,7 @@ async function linkUsers(users) {
   const idByPhone = /* @__PURE__ */ new Map();
   const idByOld = /* @__PURE__ */ new Map();
   for (const u of users) {
-    const rec = await prisma.user.findFirst({ where: { email: u.email } });
+    const rec = u.email ? await prisma.user.findFirst({ where: { email: u.email } }) : u.phone ? await prisma.user.findFirst({ where: { phone: u.phone } }) : null;
     if (!rec) continue;
     if (u.phone) idByPhone.set(canonPhone(u.phone), rec.id);
     idByOld.set(String(u.oldId), rec.id);
@@ -200,7 +185,6 @@ async function linkUsers(users) {
 }
 async function createMissingOwners(props, svcs, idByPhone) {
   console.log("\n[5] Creating listing owners missing a user account\u2026");
-  const repGitonga = await prisma.aplAgent.findFirst({ where: { fullName: "Gitonga Wathanga" } });
   let created = 0;
   const seen = /* @__PURE__ */ new Set();
   const owners = [
@@ -212,8 +196,8 @@ async function createMissingOwners(props, svcs, idByPhone) {
     if (!k || idByPhone.has(k) || seen.has(k)) continue;
     seen.add(k);
     const parts = String(o.name || "Listing Owner").trim().split(/\s+/);
-    const email = String(o.email || `owner_${k}@allpropertylink.com`).toLowerCase();
-    if (await prisma.user.findUnique({ where: { email } })) continue;
+    const email = String(o.email || "").toLowerCase() || null;
+    if (email && await prisma.user.findUnique({ where: { email } })) continue;
     await prisma.user.create({
       data: {
         email,
@@ -228,8 +212,8 @@ async function createMissingOwners(props, svcs, idByPhone) {
         accountStatus: "ACTIVE",
         kycStatus: "NONE",
         onboardingComplete: true,
-        aplAgentId: repGitonga?.id || null,
-        referredByAgentCode: repGitonga?.agentCode || null
+        aplAgentId: null,
+        referredByAgentCode: null
       }
     });
     idByPhone.set(k, "");
@@ -344,78 +328,8 @@ async function importKyc(kyc, idByOld) {
   }
   console.log(`  imported ${ok} KYC documents`);
 }
-var slugifyPub = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 60) || "image";
 async function migrateImages() {
-  console.log("\n[9] Migrating images to Cloudinary (SEO names)\u2026");
-  if (!CLOUDINARY_CONFIGURED) {
-    console.log("  SKIPPED \u2014 Cloudinary not configured on this env.");
-    return;
-  }
-  let total = 0, okTotal = 0;
-  const uploadOne = async (url, folder, hint) => {
-    if (/res\.cloudinary\.com/.test(url)) return url;
-    if (url.includes("default_avatar") || url.includes("placeholder")) return url;
-    const abs = absOldUrl(url);
-    if (!abs) return url;
-    try {
-      const resp = await fetch(abs, { signal: AbortSignal.timeout(2e4) });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const buf = Buffer.from(await resp.arrayBuffer());
-      const mime = resp.headers.get("content-type") || "image/jpeg";
-      const result = await import_cloudinary.v2.uploader.upload(`data:${mime};base64,${buf.toString("base64")}`, {
-        folder: `allpropertylink/${folder}`,
-        public_id: slugifyPub(hint),
-        resource_type: "auto",
-        overwrite: false
-      });
-      okTotal++;
-      return result.secure_url;
-    } catch (e) {
-      console.error(`  img fail: ${abs.slice(0, 70)} \u2014 ${(e.message || "").slice(0, 50)}`);
-      return url;
-    }
-  };
-  const kycs = await prisma.kycDocument.findMany();
-  for (const k of kycs) {
-    const f = await uploadOne(k.frontImage, "kyc", `kyc-${k.documentNumber}-front`);
-    const b = k.backImage ? await uploadOne(k.backImage, "kyc", `kyc-${k.documentNumber}-back`) : k.backImage;
-    const p = k.businessPermit ? await uploadOne(k.businessPermit, "kyc", `kyc-${k.documentNumber}-permit`) : k.businessPermit;
-    total++;
-    if (f !== k.frontImage || b !== k.backImage || p !== k.businessPermit) {
-      await prisma.kycDocument.update({ where: { id: k.id }, data: { frontImage: f, backImage: b, businessPermit: p } });
-    }
-  }
-  console.log(`  KYC: ${total} rows processed, ${okTotal} images uploaded so far`);
-  const props = await prisma.property.findMany();
-  let n = 0;
-  for (const pr of props) {
-    const imgs = typeof pr.images === "string" ? JSON.parse(pr.images) : pr.images || [];
-    const out = [];
-    let i = 1;
-    for (const im of imgs) {
-      n++;
-      const newUrl = await uploadOne(im, "property-listings", `${slugifyPub(pr.title)}-${i++}`);
-      out.push(newUrl || im);
-    }
-    if (JSON.stringify(out) !== JSON.stringify(imgs)) await prisma.property.update({ where: { id: pr.id }, data: { images: out } });
-  }
-  console.log(`  properties: ${n} images processed`);
-  const svcs = await prisma.serviceListing.findMany();
-  n = 0;
-  for (const s of svcs) {
-    const imgs = s.images ? typeof s.images === "string" ? JSON.parse(s.images) : s.images : [];
-    if (!imgs.length) continue;
-    const out = [];
-    let i = 1;
-    for (const im of imgs) {
-      n++;
-      const newUrl = await uploadOne(im, "service-listings", `${slugifyPub(s.title)}-${i++}`);
-      out.push(newUrl || im);
-    }
-    if (JSON.stringify(out) !== JSON.stringify(imgs)) await prisma.serviceListing.update({ where: { id: s.id }, data: { images: out } });
-  }
-  console.log(`  services: ${n} images processed`);
-  console.log(`  IMAGE MIGRATION TOTAL: ${okTotal} uploaded`);
+  console.log("\n[9] Image migration handled by admin migrate-images route (cPanel local) \u2014 skipping.");
 }
 async function main() {
   if (!fs.existsSync(DATA_FILE)) {
