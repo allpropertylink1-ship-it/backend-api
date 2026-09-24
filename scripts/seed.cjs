@@ -729,6 +729,25 @@ function categoryLabelFromSeoTitle(seoTitle) {
   return label || null;
 }
 
+// src/lib/permissions.ts
+var PERMISSION_SECTIONS = {
+  dashboard: { label: "Dashboard", readOnly: true },
+  users: { label: "Users", readOnly: false },
+  properties: { label: "Properties", readOnly: false },
+  services: { label: "Services", readOnly: false },
+  agents: { label: "APL Representatives", readOnly: false },
+  claims: { label: "Claims", readOnly: false },
+  disputes: { label: "Disputes", readOnly: false },
+  kyc: { label: "KYC Verification", readOnly: false },
+  approvals: { label: "Approvals", readOnly: false },
+  reports: { label: "Reports", readOnly: true },
+  audit: { label: "Audit Log", readOnly: true },
+  settings: { label: "Settings", readOnly: false },
+  messages: { label: "Contact Messages", readOnly: false },
+  reviews: { label: "Reviews", readOnly: false },
+  issues: { label: "Issues Queue", readOnly: false }
+};
+
 // prisma/seed.ts
 var prisma = new import_client.PrismaClient();
 var HASH = import_bcryptjs.default.hashSync("Test@123", 12);
@@ -783,7 +802,7 @@ async function main() {
   console.log("=== Seeding All Property Link ===");
   console.log("\n[1/7] Admin accounts...");
   const fullPerms = {};
-  for (const s of ["dashboard", "users", "properties", "services", "agents", "claims", "disputes", "kyc", "approvals", "reports", "audit", "settings", "messages", "reviews"]) {
+  for (const s of Object.keys(PERMISSION_SECTIONS)) {
     fullPerms[s] = { read: true, write: true };
   }
   await prisma.admin.upsert({

@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client"
 import bcrypt from "bcryptjs"
 import { TITLE_RESTORE } from "./title-restore-data"
 import { classifyCategory, categoryLabelFromSeoTitle, slugifyCat } from "../src/lib/seo-suggest"
+import { PERMISSION_SECTIONS } from "../src/lib/permissions"
 
 const prisma = new PrismaClient()
 
@@ -106,8 +107,10 @@ async function main() {
 
   // ── 1. Admin accounts ──────────────────────────────────────
   console.log("\n[1/7] Admin accounts...")
+  // Phase 5b: derive from the matrix so new sections (e.g. issues) are
+  // granted automatically instead of rotting in a hardcoded list.
   const fullPerms = {} as Record<string, { read: boolean; write: boolean }>
-  for (const s of ["dashboard", "users", "properties", "services", "agents", "claims", "disputes", "kyc", "approvals", "reports", "audit", "settings", "messages", "reviews"]) {
+  for (const s of Object.keys(PERMISSION_SECTIONS)) {
     fullPerms[s] = { read: true, write: true }
   }
   await prisma.admin.upsert({
