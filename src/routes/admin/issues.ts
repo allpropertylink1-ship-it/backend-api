@@ -223,8 +223,8 @@ router.post("/duplicates/merge", requireAdmin, requirePermission("issues", "writ
         entityType: "User",
         entityId: winnerId,
         oldData: { loserId, loserEmail: loser.email, loserPhone: loser.phone } as any,
-        newData: { inheritedEmail: inheritEmail, inheritedPhone: inheritPhone } as any,
-        userId: req.adminId || null,
+        newData: { inheritedEmail: inheritEmail, inheritedPhone: inheritPhone, by: req.adminId } as any,
+        userId: null,
       },
     })
 

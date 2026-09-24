@@ -137,7 +137,7 @@ router.patch("/:id", requireAdmin, requirePermission("users", "write"), async (r
         entityType: "User",
         entityId: String(req.params.id),
         newData: { fields: Object.keys(data), by: req.adminId } as any,
-        userId: req.adminId || null,
+        userId: null,
       },
     })
     res.json({ success: true })
