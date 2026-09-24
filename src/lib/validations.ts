@@ -46,6 +46,8 @@ export const propertyCreateSchema = z.object({
   bedrooms: z.number().int().min(0).optional(),
   bathrooms: z.number().int().min(0).optional(),
   area: z.number().int().min(0).optional(),
+  plotSize: z.number().positive("Plot size must be positive").optional().nullable(),
+  plotSizeUnit: z.enum(["SQFT", "SQM", "ACRE", "HECTARE"]).optional(),
   features: z.array(z.string()).optional(),
   images: z.array(z.string()).optional(),
   coverImage: z.string().min(1, "Cover photo is required"),

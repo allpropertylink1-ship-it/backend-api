@@ -481,6 +481,44 @@ async function main() {
   }
   console.log(`  land ages restored: ${agesFixed} | unmatched titles: ${agesUnknown} of ${landRows.length}`)
 
+  // ── 2h. Phase 5b plot sizes (idempotent) ──
+  // Miss-hunt finding (2026-09-24): plot sizes lived only in the old land
+  // table (acres/sqm) and never migrated. New plotSize/plotSizeUnit columns
+  // hold them verbatim — only explicit numeric sizes, no word-guessing
+  // ("1/8 Acre" stays for human entry via the form). Only fills NULL rows.
+  const LAND_SIZES: [string, number, string][] = [
+    ["greenwood, nyali, 2.7 acres", 2.7, "ACRE"],
+    ["joska", 50.1, "ACRE"],
+    ["lukenya girls high school area", 40.8, "ACRE"],
+    ["1/8 acre,chaka,nyeri-nanyuki highway", 19.0, "ACRE"],
+    ["solio village,nyeri-nyahururu highway", 19.0, "ACRE"],
+    ["airport view garden", 0.11, "ACRE"],
+    ["shiloh garden", 0.11, "ACRE"],
+    ["tulivu garden phase 5", 0.11, "ACRE"],
+    ["bliss garden phase 8", 0.11, "ACRE"],
+    ["land half acre", 0.23, "ACRE"],
+    ["land", 10.0, "ACRE"],
+    ["title", 10.0, "ACRE"],
+    ["muigai estate, kitengela", 0.5, "ACRE"],
+    ["plot at muigai estate", 0.04, "ACRE"],
+  ]
+  const sizeByTitle = new Map(LAND_SIZES)
+  const landSizeRows = await prisma.property.findMany({
+    where: { propertyType: "LAND", deletedAt: null, plotSize: null },
+    select: { id: true, title: true },
+  })
+  let sizesFixed = 0, sizesUnknown = 0
+  for (const p of landSizeRows) {
+    const hit = sizeByTitle.get(normTitle(p.title))
+    if (!hit) { sizesUnknown++; continue }
+    await prisma.property.update({
+      where: { id: p.id },
+      data: { plotSize: hit[0], plotSizeUnit: hit[1] },
+    })
+    sizesFixed++
+  }
+  console.log(`  plot sizes restored: ${sizesFixed} | no explicit size: ${sizesUnknown} of ${landSizeRows.length}`)
+
   // ── 3-7. Demo data: ONLY on a fresh (empty) database ────────
   // Production databases already have real users — demo users, demo reps,
   // demo KYC, demo properties and demo services must NEVER be re-created

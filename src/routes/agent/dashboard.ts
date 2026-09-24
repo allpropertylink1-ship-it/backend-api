@@ -470,6 +470,8 @@ router.post(
         bedrooms: data.bedrooms,
         bathrooms: data.bathrooms,
         area: data.area,
+        plotSize: data.plotSize ?? undefined,
+        plotSizeUnit: (data as { plotSizeUnit?: string }).plotSizeUnit || undefined,
         features: data.features || [],
         images: data.images || [],
         latitude: data.latitude,

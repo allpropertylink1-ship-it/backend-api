@@ -332,6 +332,10 @@ model Property {
   bedrooms    Int?
   bathrooms   Int?
   area        Int?
+  // Phase 5b: true plot/land size with its unit (the old table kept
+  // acres + sqm; `area` stays square-feet for buildings). Null = unknown.
+  plotSize    Decimal? @db.Decimal(12, 2)
+  plotSizeUnit String  @default("SQFT")
   features    String[]
   images      Json
   coverImage  String?

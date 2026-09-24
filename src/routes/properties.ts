@@ -18,6 +18,7 @@ const router = Router()
 const PROPERTY_EDITABLE = [
   "title", "description", "price", "currency", "propertyType", "listingPurpose",
   "subType", "address", "city", "region", "bedrooms", "bathrooms", "area",
+  "plotSize", "plotSizeUnit",
   "features", "images", "coverImage", "latitude", "longitude",
   "seoTitle", "seoDescription",
 ] as const
@@ -136,7 +137,7 @@ router.get("/", async (req: Request, res: Response) => {
 
 router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AGENT"), async (req: Request, res: Response) => {
   try {
-    const { title, description, price, currency, propertyType, listingPurpose, subType, address, city, region, bedrooms, bathrooms, area, features, images, coverImage: rawCoverImage, latitude, longitude } = req.body
+    const { title, description, price, currency, propertyType, listingPurpose, subType, address, city, region, bedrooms, bathrooms, area, plotSize, plotSizeUnit, features, images, coverImage: rawCoverImage, latitude, longitude } = req.body
 
     if (!title || !description || !address || !city || !region || !propertyType) {
       res.status(400).json({ error: "title, description, address, city, region, and propertyType are required" })
@@ -200,6 +201,8 @@ router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AG
         bedrooms: bedrooms != null ? parseInt(bedrooms) : undefined,
         bathrooms: bathrooms != null ? parseInt(bathrooms) : undefined,
         area: area != null ? parseInt(area) : undefined,
+        plotSize: plotSize != null && plotSize !== "" ? parseFloat(plotSize) : undefined,
+        plotSizeUnit: typeof plotSizeUnit === "string" && ["SQFT", "SQM", "ACRE", "HECTARE"].includes(plotSizeUnit) ? plotSizeUnit : undefined,
         features: Array.isArray(features) ? features : [],
         images: imagesArr,
         coverImage,
@@ -252,6 +255,11 @@ router.patch("/:id", authenticate, rateLimitMiddleware({ max: 40, windowMs: 60 *
     if (data.bedrooms !== undefined) data.bedrooms = parseInt(data.bedrooms as string)
     if (data.bathrooms !== undefined) data.bathrooms = parseInt(data.bathrooms as string)
     if (data.area !== undefined) data.area = parseInt(data.area as string)
+    if (data.plotSize !== undefined) data.plotSize = parseFloat(data.plotSize as string)
+    if (data.plotSizeUnit !== undefined && !["SQFT", "SQM", "ACRE", "HECTARE"].includes(String(data.plotSizeUnit))) {
+      res.status(400).json({ error: "plotSizeUnit must be SQFT, SQM, ACRE, or HECTARE" })
+      return
+    }
     if (data.latitude !== undefined) data.latitude = parseFloat(data.latitude as string)
     if (data.longitude !== undefined) data.longitude = parseFloat(data.longitude as string)
     if (data.coverImage !== undefined) {

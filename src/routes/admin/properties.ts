@@ -27,7 +27,7 @@ router.get("/", requireAdmin, requirePermission("properties", "read"), async (re
     const [properties, total, cities] = await Promise.all([
       prisma.property.findMany({
         where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
-        select: { id: true, slug: true, title: true, description: true, price: true, currency: true, pricePeriod: true, propertyType: true, listingPurpose: true, subType: true, status: true, moderationStatus: true, address: true, city: true, region: true, country: true, bedrooms: true, bathrooms: true, area: true, features: true, isPublished: true, isFeatured: true, viewCount: true, createdAt: true, updatedAt: true, publishedAt: true, images: true, coverImage: true, agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true } } },
+        select: { id: true, slug: true, title: true, description: true, price: true, currency: true, pricePeriod: true, propertyType: true, listingPurpose: true, subType: true, status: true, moderationStatus: true, address: true, city: true, region: true, country: true, bedrooms: true, bathrooms: true, area: true, plotSize: true, plotSizeUnit: true, features: true, isPublished: true, isFeatured: true, viewCount: true, createdAt: true, updatedAt: true, publishedAt: true, images: true, coverImage: true, agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true } } },
       }),
       prisma.property.count({ where: where as any }),
       prisma.property.findMany({ where: { deletedAt: null }, select: { city: true }, distinct: ["city"], orderBy: { city: "asc" } }),
