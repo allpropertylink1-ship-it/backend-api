@@ -2,12 +2,27 @@ import { describe, it, expect } from "vitest"
 import { userIssues, listingIssues } from "@/lib/issues"
 
 describe("userIssues", () => {
-  it("flags a fully-migrated ghost account", () => {
+  it("flags a contact-less account with both codes", () => {
     const issues = userIssues(
-      { id: "u1", email: null, phone: "+254700000000", mustChangePassword: true, kycStatus: "NONE", accountStatus: "ACTIVE" },
+      { id: "u1", email: null, phone: null, mustChangePassword: true, kycStatus: "NONE", accountStatus: "ACTIVE" },
       "/users/u1",
     )
-    expect(issues.map((i) => i.code)).toEqual(["NO_EMAIL", "PASSWORD_RESET_PENDING", "KYC_INCOMPLETE"])
+    expect(issues.map((i) => i.code)).toEqual(["NO_EMAIL", "NO_PHONE", "PASSWORD_RESET_PENDING", "KYC_INCOMPLETE"])
+  })
+
+  it("does not flag phone-only or email-only accounts", () => {
+    expect(
+      userIssues(
+        { id: "u1", email: null, phone: "+254700000000", mustChangePassword: false, kycStatus: "VERIFIED", accountStatus: "ACTIVE" },
+        "/users/u1",
+      ),
+    ).toEqual([])
+    expect(
+      userIssues(
+        { id: "u1", email: "a@b.co.ke", phone: null, mustChangePassword: false, kycStatus: "VERIFIED", accountStatus: "ACTIVE" },
+        "/users/u1",
+      ),
+    ).toEqual([])
   })
 
   it("returns empty for a clean account", () => {

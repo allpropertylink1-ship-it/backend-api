@@ -58,10 +58,10 @@ const asImages = (images: unknown): string[] => {
 
 export function userIssues(u: IssueUser, profileHref: string): Issue[] {
   const issues: Issue[] = []
-  if (!u.email) {
+  // Product rule: email OR phone is sufficient — only flag contacts when
+  // NEITHER exists. A phone-only (or email-only) account is fully working.
+  if (!u.email && !u.phone) {
     issues.push({ code: "NO_EMAIL", label: "No email address — add one to enable email login and resets", fixHref: profileHref })
-  }
-  if (!u.phone) {
     issues.push({ code: "NO_PHONE", label: "No phone number — add one to enable SMS login codes", fixHref: profileHref })
   }
   if (u.mustChangePassword) {
