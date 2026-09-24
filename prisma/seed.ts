@@ -429,6 +429,58 @@ async function main() {
   }
   console.log(`  orphans homed: ${linked} linked (incl. ${ghosts} new flagged ghosts) | no agent info: ${unknownAgent} of ${orphans.length}`)
 
+  // ── 2g. Phase 5b land ages (idempotent) ──
+  // Miss-hunt finding (2026-09-24): listing ages were never migrated —
+  // every row shows its import date. land.json carries the true posting
+  // dates; restore createdAt where the live row is newer (import-stamped).
+  // Match by normalized title; units/sizes need a dedicated schema field
+  // (area is sq-ft Int) and are reported, not forced.
+  const LAND_AGES: [string, string][] = [
+    ["1/8 acre kiawara plot for sale", "2026-07-11 19:40:26"],
+    ["1/8 acre plot for sale,nanyuki", "2026-07-11 19:34:35"],
+    ["50*100 plots for sale,diani", "2026-07-07 18:17:13"],
+    ["50*100 prime plots for sale, kitengela", "2026-07-07 18:05:15"],
+    ["kakoneni acres for sale, malindi", "2026-07-07 11:28:54"],
+    ["50*100 beach plot,ocean view, malindi", "2026-07-07 11:20:25"],
+    ["land for sale in dakacha,malindi", "2026-07-05 19:50:11"],
+    ["1/8 acre for sale,kivandini,matuu", "2026-07-05 19:39:28"],
+    ["1 acre for sale,kanthuni,makueni", "2026-07-05 17:51:24"],
+    ["1 acre for sale,makindu, makueni", "2026-07-05 17:41:35"],
+    ["muranga/mirira area,1/8 acre for sale", "2026-07-03 14:27:28"],
+    ["1/8 acre land for sale,muranga", "2026-07-03 14:21:06"],
+    ["greenwood, nyali, 2.7 acres", "2026-07-02 12:45:28"],
+    ["lakeview land for sale,paga beach,kisumu", "2026-07-02 07:21:00"],
+    ["joska", "2026-07-01 07:36:22"],
+    ["lukenya girls high school area", "2026-07-01 07:34:59"],
+    ["1/8 acre, laikipia plot for sale, nyeri-nanyuki highway.", "2026-06-27 18:17:43"],
+    ["1/8 acre,chaka,nyeri-nanyuki highway", "2026-06-27 12:58:48"],
+    ["solio village,nyeri-nyahururu highway", "2026-06-24 12:58:48"],
+    ["airport view garden", "2026-06-22 10:01:39"],
+    ["shiloh garden", "2026-06-22 09:22:14"],
+    ["tulivu garden phase 5", "2026-06-22 09:20:07"],
+    ["bliss garden phase 8", "2026-06-22 09:16:54"],
+    ["land half acre", "2026-06-20 17:51:37"],
+    ["prime land,in acres, in malindi", "2026-06-19 07:08:41"],
+    ["50 by 100 prime plots,matuu", "2026-06-16 10:53:43"],
+    ["land", "2026-04-21 06:29:01"],
+    ["title", "2026-04-20 08:25:32"],
+    ["muigai estate, kitengela", "2026-04-05 12:32:37"],
+    ["plot at muigai estate", "2026-04-05 11:46:58"],
+  ]
+  const normTitle = (s: string): string => s.toLowerCase().replace(/\s+/g, " ").trim()
+  const landRows = await prisma.property.findMany({ where: { propertyType: "LAND", deletedAt: null }, select: { id: true, title: true, createdAt: true } })
+  const ageByTitle = new Map(LAND_AGES)
+  let agesFixed = 0, agesUnknown = 0
+  for (const p of landRows) {
+    const old = ageByTitle.get(normTitle(p.title))
+    if (!old) { agesUnknown++; continue }
+    const oldDate = new Date(old.replace(" ", "T") + "Z")
+    if (Number.isNaN(oldDate.getTime()) || p.createdAt <= oldDate) continue
+    await prisma.property.update({ where: { id: p.id }, data: { createdAt: oldDate } })
+    agesFixed++
+  }
+  console.log(`  land ages restored: ${agesFixed} | unmatched titles: ${agesUnknown} of ${landRows.length}`)
+
   // ── 3-7. Demo data: ONLY on a fresh (empty) database ────────
   // Production databases already have real users — demo users, demo reps,
   // demo KYC, demo properties and demo services must NEVER be re-created
