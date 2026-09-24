@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client"
 import bcrypt from "bcryptjs"
 import { TITLE_RESTORE } from "./title-restore-data"
+import { ORPHAN_AGENTS } from "./orphan-agents-data"
 import { classifyCategory, categoryLabelFromSeoTitle, slugifyCat } from "../src/lib/seo-suggest"
 import { PERMISSION_SECTIONS } from "../src/lib/permissions"
 
@@ -370,6 +371,63 @@ async function main() {
     }
   }
   console.log(`  addresses cleaned: ${addrsFixed} of ${liveAddrs.length}`)
+
+  // ── 2f. Phase 5b orphan homing (idempotent) ──
+  // Recheck finding (2026-09-24): ownerless listings DO have old-site
+  // agents (land/stay details were never scraped). Link each agent-less
+  // property to its agent's user account; create a flagged ghost owner
+  // only when no account exists. NEVER touches properties that already
+  // have an owner. Ghosts land Unassigned for the issues queues.
+  console.log("\n[2f/7] Phase 5b orphan homing...")
+  const orphans = await prisma.property.findMany({ where: { agentId: null, deletedAt: null }, select: { id: true, slug: true } })
+  let linked = 0, ghosts = 0, unknownAgent = 0
+  for (const p of orphans) {
+    const agent = ORPHAN_AGENTS[p.slug]
+    if (!agent || (!agent.phone && !agent.email)) { unknownAgent++; continue }
+    const key = canon9(agent.phone)
+    let ownerId: string | null = null
+    if (key) {
+      const byPhone = await prisma.user.findFirst({ where: { phone: agent.phone, deletedAt: null }, select: { id: true } })
+        || (await prisma.user.findMany({ where: { deletedAt: null }, select: { id: true, phone: true } }))
+          .find((u) => u.phone && canon9(u.phone) === key)
+      ownerId = byPhone?.id || null
+    }
+    if (!ownerId && agent.email) {
+      const byEmail = await prisma.user.findFirst({ where: { email: agent.email.toLowerCase(), deletedAt: null }, select: { id: true } })
+      ownerId = byEmail?.id || null
+    }
+    if (!ownerId) {
+      // Same email on a different phone = a different person: steal
+      // nothing, invent nothing — the row stays orphaned for the queue.
+      const email = (agent.email || "").toLowerCase() || null
+      if (email) {
+        const clash = await prisma.user.findFirst({ where: { email, deletedAt: null }, select: { id: true } })
+        if (clash) { unknownAgent++; continue }
+      }
+      const parts = String(agent.name || "Listing Owner").trim().split(/\s+/)
+      const ghost = await prisma.user.create({
+        data: {
+          email,
+          passwordHash: HASH,
+          mustChangePassword: true,
+          firstName: parts[0] || "Listing", lastName: parts.slice(1).join(" ") || "Owner",
+          role: "AGENT", phone: agent.phone,
+          phoneVerified: !!agent.phone, userTypes: ["AGENT"],
+          companyName: agent.name || null,
+          accountStatus: "ACTIVE", kycStatus: "NONE",
+          onboardingComplete: true,
+          aplAgentId: null, referredByAgentCode: null,
+        },
+      })
+      ownerId = ghost.id
+      ghosts++
+    }
+    if (ownerId) {
+      await prisma.property.update({ where: { id: p.id }, data: { agentId: ownerId } })
+      linked++
+    }
+  }
+  console.log(`  orphans homed: ${linked} linked (incl. ${ghosts} new flagged ghosts) | no agent info: ${unknownAgent} of ${orphans.length}`)
 
   // ── 3-7. Demo data: ONLY on a fresh (empty) database ────────
   // Production databases already have real users — demo users, demo reps,
