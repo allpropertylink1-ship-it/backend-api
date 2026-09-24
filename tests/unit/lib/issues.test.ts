@@ -1,0 +1,72 @@
+import { describe, it, expect } from "vitest"
+import { userIssues, listingIssues } from "@/lib/issues"
+
+describe("userIssues", () => {
+  it("flags a fully-migrated ghost account", () => {
+    const issues = userIssues(
+      { id: "u1", email: null, phone: "+254700000000", mustChangePassword: true, kycStatus: "NONE", accountStatus: "ACTIVE" },
+      "/users/u1",
+    )
+    expect(issues.map((i) => i.code)).toEqual(["NO_EMAIL", "PASSWORD_RESET_PENDING", "KYC_INCOMPLETE"])
+  })
+
+  it("returns empty for a clean account", () => {
+    expect(
+      userIssues(
+        { id: "u1", email: "a@b.co.ke", phone: "+254700000000", mustChangePassword: false, kycStatus: "VERIFIED", accountStatus: "ACTIVE" },
+        "/users/u1",
+      ),
+    ).toEqual([])
+  })
+
+  it("flags pending accounts", () => {
+    const issues = userIssues(
+      { id: "u1", email: "a@b.co.ke", phone: "+254700000000", kycStatus: "VERIFIED", accountStatus: "PENDING_APPROVAL" },
+      "/users/u1",
+    )
+    expect(issues.map((i) => i.code)).toEqual(["ACCOUNT_PENDING"])
+  })
+})
+
+describe("listingIssues", () => {
+  it("flags a migrated listing with legacy photos and no pin", () => {
+    const issues = listingIssues(
+      {
+        id: "p1",
+        address: "Kasarani, Nairobi",
+        city: "Nairobi",
+        images: ["https://allpropertylink.com/uploads/x.jpg"],
+        coverImage: null,
+        latitude: null,
+        longitude: null,
+      },
+      "/properties/p1",
+    )
+    expect(issues.map((i) => i.code)).toEqual(["NO_COVER", "LEGACY_PHOTOS", "NO_PIN"])
+  })
+
+  it("flags location- and photo-less rows", () => {
+    const issues = listingIssues(
+      { id: "p1", address: "", city: "", images: [], coverImage: null, latitude: null, longitude: null },
+      "/properties/p1",
+    )
+    expect(issues.map((i) => i.code)).toEqual(["NO_LOCATION", "NO_PHOTOS", "NO_PIN"])
+  })
+
+  it("returns empty for a complete listing", () => {
+    expect(
+      listingIssues(
+        {
+          id: "p1",
+          address: "Kasarani, Nairobi",
+          city: "Nairobi",
+          images: ["/uploads/a.jpg"],
+          coverImage: "/uploads/a.jpg",
+          latitude: -1.22,
+          longitude: 36.89,
+        },
+        "/properties/p1",
+      ),
+    ).toEqual([])
+  })
+})
