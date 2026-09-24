@@ -1573,6 +1573,41 @@ async function main() {
     agesFixed++;
   }
   console.log(`  land ages restored: ${agesFixed} | unmatched titles: ${agesUnknown} of ${landRows.length}`);
+  const LAND_SIZES = [
+    ["greenwood, nyali, 2.7 acres", 2.7, "ACRE"],
+    ["joska", 50.1, "ACRE"],
+    ["lukenya girls high school area", 40.8, "ACRE"],
+    ["1/8 acre,chaka,nyeri-nanyuki highway", 19, "ACRE"],
+    ["solio village,nyeri-nyahururu highway", 19, "ACRE"],
+    ["airport view garden", 0.11, "ACRE"],
+    ["shiloh garden", 0.11, "ACRE"],
+    ["tulivu garden phase 5", 0.11, "ACRE"],
+    ["bliss garden phase 8", 0.11, "ACRE"],
+    ["land half acre", 0.23, "ACRE"],
+    ["land", 10, "ACRE"],
+    ["title", 10, "ACRE"],
+    ["muigai estate, kitengela", 0.5, "ACRE"],
+    ["plot at muigai estate", 0.04, "ACRE"]
+  ];
+  const sizeByTitle = new Map(LAND_SIZES);
+  const landSizeRows = await prisma.property.findMany({
+    where: { propertyType: "LAND", deletedAt: null, plotSize: null },
+    select: { id: true, title: true }
+  });
+  let sizesFixed = 0, sizesUnknown = 0;
+  for (const p of landSizeRows) {
+    const hit = sizeByTitle.get(normTitle(p.title));
+    if (!hit) {
+      sizesUnknown++;
+      continue;
+    }
+    await prisma.property.update({
+      where: { id: p.id },
+      data: { plotSize: hit[0], plotSizeUnit: hit[1] }
+    });
+    sizesFixed++;
+  }
+  console.log(`  plot sizes restored: ${sizesFixed} | no explicit size: ${sizesUnknown} of ${landSizeRows.length}`);
   const isFreshDb = await prisma.user.count() === 0 && await prisma.aplAgent.count() === 0;
   if (!isFreshDb) {
     console.log("\n[3-7/7] Database already has users/reps \u2014 skipping demo data (production-safe).");
