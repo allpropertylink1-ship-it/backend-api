@@ -1587,9 +1587,17 @@ async function main() {
     ["land", 10, "ACRE"],
     ["title", 10, "ACRE"],
     ["muigai estate, kitengela", 0.5, "ACRE"],
-    ["plot at muigai estate", 0.04, "ACRE"]
+    ["plot at muigai estate", 0.04, "ACRE"],
+    ["1/8 acre kiawara plot for sale", 0.125, "ACRE"],
+    ["1/8 acre plot for sale,nanyuki", 0.125, "ACRE"],
+    ["50*100 plots for sale,diani", null, "SQM"],
+    ["50*100 prime plots for sale, kitengela", null, "ACRE"],
+    ["kakoneni acres for sale, malindi", null, "ACRE"],
+    ["50*100 beach plot,ocean view, malindi", null, "SQM"],
+    ["land for sale in dakacha,malindi", null, "ACRE"]
   ];
-  const sizeByTitle = new Map(LAND_SIZES);
+  const sizeByTitle = /* @__PURE__ */ new Map();
+  for (const [t, s, u] of LAND_SIZES) sizeByTitle.set(t, [s, u]);
   const landSizeRows = await prisma.property.findMany({
     where: { propertyType: "LAND", deletedAt: null, plotSize: null },
     select: { id: true, title: true }
@@ -1597,7 +1605,7 @@ async function main() {
   let sizesFixed = 0, sizesUnknown = 0;
   for (const p of landSizeRows) {
     const hit = sizeByTitle.get(normTitle(p.title));
-    if (!hit) {
+    if (!hit || hit[0] === null) {
       sizesUnknown++;
       continue;
     }

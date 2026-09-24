@@ -486,7 +486,9 @@ async function main() {
   // table (acres/sqm) and never migrated. New plotSize/plotSizeUnit columns
   // hold them verbatim — only explicit numeric sizes, no word-guessing
   // ("1/8 Acre" stays for human entry via the form). Only fills NULL rows.
-  const LAND_SIZES: [string, number, string][] = [
+  // Word-sized plots ("1/8 Acre", "50*100") are left NULL deliberately —
+  // inferring fractions from words is guessing; owners enter them via form.
+  const LAND_SIZES: [string, number | null, string][] = [
     ["greenwood, nyali, 2.7 acres", 2.7, "ACRE"],
     ["joska", 50.1, "ACRE"],
     ["lukenya girls high school area", 40.8, "ACRE"],
@@ -501,8 +503,16 @@ async function main() {
     ["title", 10.0, "ACRE"],
     ["muigai estate, kitengela", 0.5, "ACRE"],
     ["plot at muigai estate", 0.04, "ACRE"],
+    ["1/8 acre kiawara plot for sale", 0.125, "ACRE"],
+    ["1/8 acre plot for sale,nanyuki", 0.125, "ACRE"],
+    ["50*100 plots for sale,diani", null, "SQM"],
+    ["50*100 prime plots for sale, kitengela", null, "ACRE"],
+    ["kakoneni acres for sale, malindi", null, "ACRE"],
+    ["50*100 beach plot,ocean view, malindi", null, "SQM"],
+    ["land for sale in dakacha,malindi", null, "ACRE"],
   ]
-  const sizeByTitle = new Map(LAND_SIZES)
+  const sizeByTitle = new Map<string, [number | null, string]>()
+  for (const [t, s, u] of LAND_SIZES) sizeByTitle.set(t, [s, u])
   const landSizeRows = await prisma.property.findMany({
     where: { propertyType: "LAND", deletedAt: null, plotSize: null },
     select: { id: true, title: true },
@@ -510,7 +520,7 @@ async function main() {
   let sizesFixed = 0, sizesUnknown = 0
   for (const p of landSizeRows) {
     const hit = sizeByTitle.get(normTitle(p.title))
-    if (!hit) { sizesUnknown++; continue }
+    if (!hit || hit[0] === null) { sizesUnknown++; continue }
     await prisma.property.update({
       where: { id: p.id },
       data: { plotSize: hit[0], plotSizeUnit: hit[1] },
