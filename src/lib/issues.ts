@@ -115,3 +115,8 @@ export function listingIssues(l: IssueListing, editHref: string): Issue[] {
   }
   return issues
 }
+
+/** Stable pair key for duplicate verdicts (order-independent). */
+export function dismissalKey(a: string, b: string): [string, string] {
+  return a < b ? [a, b] : [b, a]
+}

@@ -1,8 +1,9 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
+import { Prisma } from "@prisma/client"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
-import { userIssues, listingIssues } from "../../lib/issues"
+import { userIssues, listingIssues, dismissalKey } from "../../lib/issues"
 
 const router = Router()
 
@@ -126,8 +127,13 @@ router.get("/", requireAdmin, requirePermission("issues", "read"), async (req: R
     }))
 
     // Duplicate-name candidate groups (same normalized full name, 2+ live rows).
+    // Pairs with a recorded NOT-duplicates verdict are hidden unless
+    // ?showDismissed=1 (they return in `dismissed` for review/undo).
+    // A group survives only while at least one pair is still undecided.
     let duplicateGroups: { key: string; members: { id: string; firstName: string; lastName: string; email: string | null; phone: string | null }[] }[] = []
+    let dismissedGroups: typeof duplicateGroups = []
     if (kind === "all" || kind === "duplicates") {
+      const showDismissed = req.query.showDismissed === "1"
       const names = await prisma.user.findMany({
         where: { deletedAt: null },
         select: { id: true, firstName: true, lastName: true, email: true, phone: true },
@@ -141,13 +147,31 @@ router.get("/", requireAdmin, requirePermission("issues", "read"), async (req: R
         arr.push(u)
         byName.set(key, arr)
       }
-      duplicateGroups = [...byName.entries()]
-        .filter(([, arr]) => arr.length > 1)
-        .slice(0, 50)
-        .map(([key, arr]) => ({
+      const verdicts = await prisma.duplicateDismissal.findMany({ select: { userA: true, userB: true } })
+      const dismissedPairs = new Set(verdicts.map((v) => `${v.userA}::${v.userB}`))
+      const pairDismissed = (a: string, b: string): boolean => {
+        const [x, y] = dismissalKey(a, b)
+        return dismissedPairs.has(`${x}::${y}`)
+      }
+      for (const [key, arr] of [...byName.entries()].filter(([, a]) => a.length > 1).slice(0, 50)) {
+        // A group stays open while ANY pair is still undecided; dismissed
+        // pairs are listed on the row so reviewers see what was decided.
+        let hasLivePair = false
+        const dismissed: string[][] = []
+        for (let i = 0; i < arr.length; i++) {
+          for (let j = i + 1; j < arr.length; j++) {
+            if (pairDismissed(arr[i].id, arr[j].id)) dismissed.push([arr[i].id, arr[j].id])
+            else hasLivePair = true
+          }
+        }
+        const row = {
           key,
           members: arr.map((u) => ({ id: u.id, firstName: u.firstName, lastName: u.lastName, email: u.email, phone: u.phone })),
-        }))
+          dismissedPairs: dismissed,
+        }
+        if (hasLivePair) duplicateGroups.push(row)
+        else if (showDismissed) dismissedGroups.push(row)
+      }
     }
 
     const [blankEmails, pendingResets, unassigned, kycOpen, orphanCount] = await Promise.all([
@@ -165,6 +189,7 @@ router.get("/", requireAdmin, requirePermission("issues", "read"), async (req: R
       totalPages: Math.max(1, Math.ceil(totalUsers / pageSize)),
       orphans: orphanRows,
       duplicates: duplicateGroups,
+      dismissed: dismissedGroups,
       summary: {
         blankEmails, pendingResets, unassigned, kycOpen,
         orphanListings: orphanCount, duplicateGroups: duplicateGroups.length,
@@ -231,6 +256,79 @@ router.post("/duplicates/merge", requireAdmin, requirePermission("issues", "writ
     res.json({ success: true, winnerId, loserId, inheritedEmail: inheritEmail, inheritedPhone: inheritPhone })
   } catch (error) {
     console.error("[ADMIN/ISSUES]", "Merge error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+// POST /api/admin/issues/duplicates/dismiss — record that two accounts are
+// NOT duplicates. The pair leaves the queue (all its groups hide it once
+// every pair is decided); the verdict is kept and audited. Reversible via
+// DELETE below.
+router.post("/duplicates/dismiss", requireAdmin, requirePermission("issues", "write"), async (req: Request, res: Response) => {
+  try {
+    const a = String(req.body.userId1 || req.body.a || "")
+    const b = String(req.body.userId2 || req.body.b || "")
+    if (!a || !b || a === b) {
+      res.status(400).json({ error: "Two different account ids are required" })
+      return
+    }
+    const [u1, u2] = await Promise.all([
+      prisma.user.findFirst({ where: { id: a, deletedAt: null }, select: { id: true } }),
+      prisma.user.findFirst({ where: { id: b, deletedAt: null }, select: { id: true } }),
+    ])
+    if (!u1 || !u2) {
+      res.status(404).json({ error: "Both accounts must exist and be active" })
+      return
+    }
+    const [userA, userB] = dismissalKey(a, b)
+    await prisma.duplicateDismissal.upsert({
+      where: { userA_userB: { userA, userB } },
+      update: {},
+      create: { userA, userB, dismissedBy: req.adminId || null },
+    })
+    await prisma.auditLog.create({
+      data: {
+        action: "ADMIN_DISMISS_DUPLICATE",
+        entityType: "User",
+        entityId: userA,
+        oldData: Prisma.JsonNull,
+        newData: { userA, userB, by: req.adminId } as any,
+        userId: null,
+      },
+    })
+    res.json({ success: true, userA, userB })
+  } catch (error) {
+    console.error("[ADMIN/ISSUES]", "Dismiss error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+// POST /api/admin/issues/duplicates/undismiss — undo a NOT-duplicates
+// verdict so the pair returns to the queue. Audited. (POST, not DELETE,
+// because the admin panel client sends no DELETE body.)
+router.post("/duplicates/undismiss", requireAdmin, requirePermission("issues", "write"), async (req: Request, res: Response) => {
+  try {
+    const a = String(req.body.userId1 || req.body.a || "")
+    const b = String(req.body.userId2 || req.body.b || "")
+    if (!a || !b || a === b) {
+      res.status(400).json({ error: "Two different account ids are required" })
+      return
+    }
+    const [userA, userB] = dismissalKey(a, b)
+    await prisma.duplicateDismissal.deleteMany({ where: { userA, userB } })
+    await prisma.auditLog.create({
+      data: {
+        action: "ADMIN_UNDISMISS_DUPLICATE",
+        entityType: "User",
+        entityId: userA,
+        oldData: Prisma.JsonNull,
+        newData: { userA, userB, by: req.adminId } as any,
+        userId: null,
+      },
+    })
+    res.json({ success: true, userA, userB })
+  } catch (error) {
+    console.error("[ADMIN/ISSUES]", "Undismiss error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

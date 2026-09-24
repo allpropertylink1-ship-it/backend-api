@@ -626,6 +626,21 @@ model TransferMarker {
   @@map("transfer_markers")
 }
 
+// Phase 5b: records an admin verdict that two accounts are NOT duplicates.
+// Dismissed pairs leave the issues queue; the verdict itself is kept.
+model DuplicateDismissal {
+  id          String   @id @default(uuid())
+  userA       String
+  userB       String
+  dismissedBy String?
+  createdAt   DateTime @default(now())
+
+  @@unique([userA, userB])
+  @@index([userA])
+  @@index([userB])
+  @@map("duplicate_dismissals")
+}
+
 model ContactMessage {
   id        String   @id @default(uuid())
   name      String

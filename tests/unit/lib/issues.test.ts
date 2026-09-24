@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { userIssues, listingIssues } from "@/lib/issues"
+import { userIssues, listingIssues, dismissalKey } from "@/lib/issues"
 
 describe("userIssues", () => {
   it("flags a contact-less account with both codes", () => {
@@ -65,6 +65,13 @@ describe("userIssues", () => {
       "/users/u1",
     )
     expect(issues.map((i) => i.code)).toEqual(["ACCOUNT_PENDING"])
+  })
+})
+
+describe("dismissalKey", () => {
+  it("is order-independent", () => {
+    expect(dismissalKey("b", "a")).toEqual(["a", "b"])
+    expect(dismissalKey("a", "b")).toEqual(["a", "b"])
   })
 })
 
