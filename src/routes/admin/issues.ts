@@ -13,6 +13,20 @@ const normName = (firstName: unknown, lastName: unknown): string =>
     .toLowerCase()
     .replace(/\s+/g, " ")
 
+// The shared flag engine emits main-site paths. In the admin panel,
+// listings are fixed from the list pages (detail lives in modals), so
+// rewrite listing links to the admin list routes. User rows already
+// point at /users/:id, which exists in both apps.
+function adminLink(href: string): string {
+  if (href.startsWith("/properties/")) return "/properties"
+  if (href.startsWith("/services/")) return "/services"
+  if (href.startsWith("/dashboard/agent/referrals/")) {
+    const parts = href.split("/")
+    return `/users/${parts[4] || ""}`
+  }
+  return href || "/users"
+}
+
 // GET /api/admin/issues — global issues queue (admin Needs-attention view).
 // Sections: users with account/listing flags (filterable by rep incl.
 // "unassigned", issue code, search), ownerless properties (agentId null),
@@ -81,14 +95,14 @@ router.get("/", requireAdmin, requirePermission("issues", "read"), async (req: R
         const lIssues = listingIssues(
           { id: p.id, address: p.address, city: p.city, images: p.images, coverImage: p.coverImage, latitude: p.latitude, longitude: p.longitude },
           `/properties/${p.slug}`,
-        )
+        ).map((i) => ({ ...i, fixHref: adminLink(i.fixHref) }))
         if (lIssues.length) listingRows.push({ kind: "property", id: p.id, title: p.title, slug: p.slug, issues: lIssues })
       }
       for (const s of u.serviceListings) {
         const lIssues = listingIssues(
           { id: s.id, address: s.location, city: s.city, images: s.images, coverImage: null, latitude: null, longitude: null },
           `/services/${s.id}`,
-        )
+        ).map((i) => ({ ...i, fixHref: adminLink(i.fixHref) }))
         if (lIssues.length) listingRows.push({ kind: "service", id: s.id, title: s.title, slug: null, issues: lIssues })
       }
       if (uIssues.length === 0 && listingRows.length === 0) continue
@@ -123,7 +137,7 @@ router.get("/", requireAdmin, requirePermission("issues", "read"), async (req: R
       issues: listingIssues(
         { id: p.id, address: p.address, city: p.city, images: p.images, coverImage: p.coverImage, latitude: p.latitude, longitude: p.longitude },
         `/properties/${p.slug}`,
-      ),
+      ).map((i) => ({ ...i, fixHref: adminLink(i.fixHref) })),
     }))
 
     // Duplicate-name candidate groups (same normalized full name, 2+ live rows).
@@ -136,7 +150,10 @@ router.get("/", requireAdmin, requirePermission("issues", "read"), async (req: R
       const showDismissed = req.query.showDismissed === "1"
       const names = await prisma.user.findMany({
         where: { deletedAt: null },
-        select: { id: true, firstName: true, lastName: true, email: true, phone: true },
+        select: {
+          id: true, firstName: true, lastName: true, email: true, phone: true,
+          createdAt: true, _count: { select: { properties: true, serviceListings: true } },
+        },
         take: 5000,
       })
       const byName = new Map<string, typeof names>()
@@ -166,7 +183,12 @@ router.get("/", requireAdmin, requirePermission("issues", "read"), async (req: R
         }
         const row = {
           key,
-          members: arr.map((u) => ({ id: u.id, firstName: u.firstName, lastName: u.lastName, email: u.email, phone: u.phone })),
+          members: arr.map((u) => ({
+            id: u.id, firstName: u.firstName, lastName: u.lastName,
+            email: u.email, phone: u.phone,
+            createdAt: u.createdAt,
+            listings: (u._count?.properties ?? 0) + (u._count?.serviceListings ?? 0),
+          })),
           dismissedPairs: dismissed,
         }
         if (hasLivePair) duplicateGroups.push(row)
@@ -174,8 +196,8 @@ router.get("/", requireAdmin, requirePermission("issues", "read"), async (req: R
       }
     }
 
-    const [blankEmails, pendingResets, unassigned, kycOpen, orphanCount] = await Promise.all([
-      prisma.user.count({ where: { email: null, deletedAt: null } }),
+    const [noContacts, pendingResets, unassigned, kycOpen, orphanCount] = await Promise.all([
+      prisma.user.count({ where: { email: null, phone: null, deletedAt: null } }),
       prisma.user.count({ where: { mustChangePassword: true, deletedAt: null } }),
       prisma.user.count({ where: { aplAgentId: null, deletedAt: null } }),
       prisma.user.count({ where: { kycStatus: { in: ["NONE", "PENDING"] }, deletedAt: null } }),
@@ -191,7 +213,7 @@ router.get("/", requireAdmin, requirePermission("issues", "read"), async (req: R
       duplicates: duplicateGroups,
       dismissed: dismissedGroups,
       summary: {
-        blankEmails, pendingResets, unassigned, kycOpen,
+        noContacts, pendingResets, unassigned, kycOpen,
         orphanListings: orphanCount, duplicateGroups: duplicateGroups.length,
       },
     })
