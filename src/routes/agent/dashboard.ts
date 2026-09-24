@@ -145,9 +145,10 @@ router.get("/referrals/issues", authenticate, resolveAplAgentId, async (req: Req
     where: { aplAgentId: agentId, deletedAt: null },
     orderBy: { createdAt: "desc" },
     take: limit,
-    select: {
-      id: true, firstName: true, lastName: true, email: true, phone: true,
-      mustChangePassword: true, kycStatus: true, accountStatus: true, createdAt: true,
+      select: {
+        id: true, firstName: true, lastName: true, email: true, phone: true,
+        mustChangePassword: true, kycStatus: true, accountStatus: true,
+        role: true, companyName: true, category: true, createdAt: true,
       properties: {
         where: { deletedAt: null },
         orderBy: { createdAt: "desc" },
@@ -167,7 +168,7 @@ router.get("/referrals/issues", authenticate, resolveAplAgentId, async (req: Req
   for (const u of users) {
     const profileHref = `/dashboard/agent/referrals/${u.id}`
     const uIssues = userIssues(
-      { id: u.id, email: u.email, phone: u.phone, mustChangePassword: (u as { mustChangePassword?: boolean }).mustChangePassword ?? null, kycStatus: u.kycStatus as string, accountStatus: u.accountStatus as string },
+      { id: u.id, email: u.email, phone: u.phone, mustChangePassword: (u as { mustChangePassword?: boolean }).mustChangePassword ?? null, kycStatus: u.kycStatus as string, accountStatus: u.accountStatus as string, role: (u as { role?: string }).role ?? null, companyName: (u as { companyName?: string | null }).companyName ?? null, category: (u as { category?: string | null }).category ?? null },
       profileHref,
     )
     const listings = [

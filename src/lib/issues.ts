@@ -10,6 +10,8 @@ export type UserIssueCode =
   | "PASSWORD_RESET_PENDING"
   | "KYC_INCOMPLETE"
   | "ACCOUNT_PENDING"
+  | "ROLE_TRADE_MISMATCH"
+  | "COMPANY_HTML"
 
 export type ListingIssueCode =
   | "NO_LOCATION"
@@ -31,6 +33,9 @@ interface IssueUser {
   mustChangePassword?: boolean | null
   kycStatus?: string | null
   accountStatus?: string | null
+  role?: string | null
+  companyName?: string | null
+  category?: string | null
 }
 
 interface IssueListing {
@@ -72,6 +77,15 @@ export function userIssues(u: IssueUser, profileHref: string): Issue[] {
   }
   if (u.accountStatus === "PENDING_APPROVAL") {
     issues.push({ code: "ACCOUNT_PENDING", label: "Account awaiting approval", fixHref: profileHref })
+  }
+  // Phase 5b: the old sync stamped listing trades onto people (by phone,
+  // email, or bare name). An AGENT wearing the default fundi bucket — or a
+  // company name containing web code — needs human eyes, everywhere.
+  if (u.role === "AGENT" && (u.category || "") === "General Fundi") {
+    issues.push({ code: "ROLE_TRADE_MISMATCH", label: `Shows as Agent but carries fundi trade "${u.category}" — verify or clear it`, fixHref: profileHref })
+  }
+  if ((u.companyName || "").includes("<")) {
+    issues.push({ code: "COMPANY_HTML", label: "Company name contains web code — clear or correct it", fixHref: profileHref })
   }
   return issues
 }

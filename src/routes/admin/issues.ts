@@ -46,6 +46,7 @@ router.get("/", requireAdmin, requirePermission("issues", "read"), async (req: R
       select: {
         id: true, firstName: true, lastName: true, email: true, phone: true,
         mustChangePassword: true, kycStatus: true, accountStatus: true,
+        role: true, companyName: true, category: true,
         aplAgentId: true, createdAt: true,
         aplAgent: { select: { id: true, fullName: true, agentCode: true } },
         properties: {
@@ -68,6 +69,9 @@ router.get("/", requireAdmin, requirePermission("issues", "read"), async (req: R
           id: u.id, email: u.email, phone: u.phone,
           mustChangePassword: (u as { mustChangePassword?: boolean }).mustChangePassword ?? null,
           kycStatus: u.kycStatus as string, accountStatus: u.accountStatus as string,
+          role: (u as { role?: string }).role ?? null,
+          companyName: (u as { companyName?: string | null }).companyName ?? null,
+          category: (u as { category?: string | null }).category ?? null,
         },
         `/users/${u.id}`,
       )

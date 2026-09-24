@@ -610,13 +610,18 @@ async function getOrCreateUser(opts: {
 }, report: Report): Promise<{ user: any; created: boolean }> {
   const split = splitName(opts.name)
   let user: any = null
+  // Phase 5b: match strength matters. Phone/email matches may backfill
+  // blanks; NAME-ONLY matches must never write to the user row (that is
+  // the machine that glued wrong people to wrong listings) and invented
+  // emails are banned (blank stays blank).
+  let strongMatch = false
   if (opts.phone) {
     const found = await findUserByPhone(opts.phone, report)
-    if (found) user = found.user
+    if (found) { user = found.user; strongMatch = true }
   }
   if (!user && opts.email) {
     user = await prisma.user.findFirst({ where: { deletedAt: null, email: opts.email } })
-    if (user) report.users.matched++
+    if (user) { report.users.matched++; strongMatch = true }
   }
   if (!user && opts.name) {
     user = await prisma.user.findFirst({
@@ -631,16 +636,18 @@ async function getOrCreateUser(opts: {
   }
   if (user) {
     const updates: Record<string, unknown> = {}
-    if (opts.company && !user.companyName) updates.companyName = opts.company
-    if (opts.contactPerson && !user.contactPerson) updates.contactPerson = opts.contactPerson
-    if (opts.category && !user.category) updates.category = opts.category
-    if (opts.location && !user.location) updates.location = opts.location
-    if (opts.photo && !user.avatar) updates.avatar = opts.photo
-    if (opts.estate && !user.estateSubLocation) updates.estateSubLocation = opts.estate
+    if (strongMatch) {
+      if (opts.company && !user.companyName) updates.companyName = opts.company
+      if (opts.contactPerson && !user.contactPerson) updates.contactPerson = opts.contactPerson
+      if (opts.category && !user.category) updates.category = opts.category
+      if (opts.location && !user.location) updates.location = opts.location
+      if (opts.photo && !user.avatar) updates.avatar = opts.photo
+      if (opts.estate && !user.estateSubLocation) updates.estateSubLocation = opts.estate
+    }
     if (Object.keys(updates).length) await prisma.user.update({ where: { id: user.id }, data: updates })
     return { user, created: false }
   }
-  const email = opts.email || `migrated_${opts.userType.toLowerCase().replace("_", "")}_${Date.now()}_${Math.floor(Math.random() * 10000)}@allpropertylink.com`
+  const email = opts.email || null
   user = await prisma.user.create({
     data: {
       email,

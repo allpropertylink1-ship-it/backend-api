@@ -10,6 +10,31 @@ describe("userIssues", () => {
     expect(issues.map((i) => i.code)).toEqual(["NO_EMAIL", "NO_PHONE", "PASSWORD_RESET_PENDING", "KYC_INCOMPLETE"])
   })
 
+  it("flags an Agent wearing the default fundi bucket", () => {
+    const issues = userIssues(
+      { id: "u1", email: "a@b.co.ke", phone: "+254700000000", kycStatus: "VERIFIED", accountStatus: "ACTIVE", role: "AGENT", category: "General Fundi" },
+      "/users/u1",
+    )
+    expect(issues.map((i) => i.code)).toEqual(["ROLE_TRADE_MISMATCH"])
+  })
+
+  it("flags company names containing web code", () => {
+    const issues = userIssues(
+      { id: "u1", email: "a@b.co.ke", phone: "+254700000000", kycStatus: "VERIFIED", accountStatus: "ACTIVE", role: "AGENT", companyName: '<div class="apl-wrap">' },
+      "/users/u1",
+    )
+    expect(issues.map((i) => i.code)).toEqual(["COMPANY_HTML"])
+  })
+
+  it("does not flag a genuine fundi trade", () => {
+    expect(
+      userIssues(
+        { id: "u1", email: null, phone: "+254700000000", kycStatus: "VERIFIED", accountStatus: "ACTIVE", role: "APPLICANT", category: "Plumbing" },
+        "/users/u1",
+      ),
+    ).toEqual([])
+  })
+
   it("does not flag phone-only or email-only accounts", () => {
     expect(
       userIssues(

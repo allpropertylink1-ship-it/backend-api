@@ -631,7 +631,7 @@ router.get("/issues", authenticate, async (req: Request, res: Response) => {
       where: { id: userId },
       select: {
         id: true, email: true, phone: true, mustChangePassword: true,
-        kycStatus: true, accountStatus: true,
+        kycStatus: true, accountStatus: true, role: true, companyName: true, category: true,
         properties: {
           where: { deletedAt: null },
           orderBy: { createdAt: "desc" },
@@ -654,7 +654,7 @@ router.get("/issues", authenticate, async (req: Request, res: Response) => {
     }
 
     const issues = userIssues(
-      { id: user.id, email: user.email, phone: user.phone, mustChangePassword: user.mustChangePassword, kycStatus: user.kycStatus as string, accountStatus: user.accountStatus as string },
+      { id: user.id, email: user.email, phone: user.phone, mustChangePassword: user.mustChangePassword, kycStatus: user.kycStatus as string, accountStatus: user.accountStatus as string, role: (user as { role?: string }).role ?? null, companyName: (user as { companyName?: string | null }).companyName ?? null, category: (user as { category?: string | null }).category ?? null },
       "/dashboard/profile",
     )
     const listings = []

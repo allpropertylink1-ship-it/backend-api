@@ -118,7 +118,28 @@ router.patch("/:id", requireAdmin, requirePermission("users", "write"), async (r
         data.isAgent = true
       }
     }
+    // Phase 5b: clear or correct sync-stamped free text (company/category).
+    // Null/"" clears; any other string sets verbatim (audited below).
+    if (req.body.companyName !== undefined) {
+      data.companyName = req.body.companyName === null || req.body.companyName === "" ? null : String(req.body.companyName)
+    }
+    if (req.body.category !== undefined) {
+      data.category = req.body.category === null || req.body.category === "" ? null : String(req.body.category)
+    }
+    if (Object.keys(data).length === 0) {
+      res.status(400).json({ error: "Nothing to update" })
+      return
+    }
     await prisma.user.update({ where: { id: String(req.params.id) }, data })
+    await prisma.auditLog.create({
+      data: {
+        action: "ADMIN_UPDATE_USER",
+        entityType: "User",
+        entityId: String(req.params.id),
+        newData: { fields: Object.keys(data), by: req.adminId } as any,
+        userId: req.adminId || null,
+      },
+    })
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/USERS]", "User update error:", error instanceof Error ? error.message : error)
