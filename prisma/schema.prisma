@@ -363,6 +363,9 @@ model Property {
   isClaimed Boolean  @default(false)
   claimedAt DateTime?
 
+  hasMultipleUnits Boolean  @default(false)
+  unitMixDescription String?
+
   agent     User?   @relation(fields: [agentId], references: [id], onDelete: SetNull)
   agentId   String?
 
@@ -419,6 +422,7 @@ model ServiceListing {
   rejectionReason String?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
+  tags            String[]    @default([])
 
   user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   category ServiceCategory @relation(fields: [categoryId], references: [id])

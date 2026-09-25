@@ -15,10 +15,29 @@ export function generateOtp(): string {
 
 export const FRONTEND_URL = config.frontendUrl
 
-export function setTokenCookies(res: Response, accessToken: string, refreshToken: string, rememberMe = false): void {
+function resolveCookieDomain(req?: Request): string | undefined {
+  const isProduction = process.env.NODE_ENV === "production"
+  if (!isProduction) return undefined
+  // In production, only set Domain=.allpropertylink.co.ke when the request
+  // originates from that eTLD. A Vercel preview (vercel.app) response with
+  // Domain=.allpropertylink.co.ke is rejected by browsers as third-party, so
+  // no cookie is stored and the next PATCH /api/user/profile arrives without
+  // access_token -> 401 "Authentication required". For non-matching origins we
+  // return undefined (host-only) so the proxied Set-Cookie is accepted via the
+  // frontend's own host (vercel.app or custom preview).
+  if (!req) return ".allpropertylink.co.ke"
+  const origin = (req.headers.origin as string | undefined) || (req.headers.referer as string | undefined) || ""
+  const host = (req.headers.host as string | undefined) || ""
+  const probe = `${origin} ${host}`.toLowerCase()
+  if (probe.includes("allpropertylink.co.ke")) return ".allpropertylink.co.ke"
+  // Vercel preview, localhost tunnel, or direct API caller -> host-only
+  return undefined
+}
+
+export function setTokenCookies(res: Response, accessToken: string, refreshToken: string, rememberMe = false, req?: Request): void {
   const isProduction = process.env.NODE_ENV === "production"
   const isLocalhost = !isProduction && (config.frontendUrl?.includes("localhost") || config.frontendUrl?.includes("127.0.0.1"))
-  const cookieDomain = isProduction ? ".allpropertylink.co.ke" : undefined
+  const cookieDomain = resolveCookieDomain(req)
 
   const refreshMaxAge = rememberMe
     ? 30 * 24 * 60 * 60 * 1000
@@ -43,10 +62,10 @@ export function setTokenCookies(res: Response, accessToken: string, refreshToken
   })
 }
 
-export function clearTokenCookies(res: Response): void {
+export function clearTokenCookies(res: Response, req?: Request): void {
   const isProduction = process.env.NODE_ENV === "production"
   const isLocalhost = !isProduction && (config.frontendUrl?.includes("localhost") || config.frontendUrl?.includes("127.0.0.1"))
-  const cookieDomain = isProduction ? ".allpropertylink.co.ke" : undefined
+  const cookieDomain = resolveCookieDomain(req)
 
   const cookieOptions = {
     httpOnly: true,
@@ -58,6 +77,17 @@ export function clearTokenCookies(res: Response): void {
 
   res.clearCookie("access_token", cookieOptions)
   res.clearCookie("refresh_token", { ...cookieOptions, path: "/" })
+  // Defense-in-depth: also clear the alternative domain variant so a stale
+  // cookie from a previous deploy (with opposite Domain) does not linger.
+  if (cookieDomain) {
+    const hostOnly = { httpOnly: true, secure: !isLocalhost, sameSite: isLocalhost ? "lax" as const : "none" as const, path: "/" } as const
+    res.clearCookie("access_token", hostOnly)
+    res.clearCookie("refresh_token", { ...hostOnly, path: "/" } as any)
+  } else {
+    const domained = { httpOnly: true, secure: true, sameSite: "none" as const, path: "/", domain: ".allpropertylink.co.ke" } as const
+    res.clearCookie("access_token", domained)
+    res.clearCookie("refresh_token", { ...domained, path: "/" } as any)
+  }
 }
 
 export interface RotatedSession {
@@ -200,7 +230,7 @@ export function getGoogleClient(): OAuth2Client | null {
   return googleClient
 }
 
-export async function verifyMagicLink(token: string, res: Response, rememberMe = true): Promise<void> {
+export async function verifyMagicLink(token: string, res: Response, rememberMe = true, req?: Request): Promise<void> {
   try {
     const hashed = crypto.createHash("sha256").update(token).digest("hex")
     const record = await prisma.magicLinkToken.findUnique({ where: { token: hashed } })
@@ -255,7 +285,7 @@ export async function verifyMagicLink(token: string, res: Response, rememberMe =
       },
     })
 
-    setTokenCookies(res, accessToken, refreshToken, rm)
+    setTokenCookies(res, accessToken, refreshToken, rm, req)
     res.json({
       user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar },
     })

@@ -82,7 +82,7 @@ router.post("/admin-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
     const accessToken = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
     const refreshToken = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
 
-    setTokenCookies(res, accessToken, refreshToken, rm)
+    setTokenCookies(res, accessToken, refreshToken, rm, req)
     res.json({
       user: { id: admin.id, email: admin.email, fullName: admin.fullName, role: admin.role, authMethod: "admin", permissions },
     })

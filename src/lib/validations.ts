@@ -53,6 +53,8 @@ export const propertyCreateSchema = z.object({
   coverImage: z.string().min(1, "Cover photo is required"),
   latitude: z.number().optional(),
   longitude: z.number().optional(),
+  hasMultipleUnits: z.boolean().optional(),
+  unitMixDescription: z.string().optional(),
 }).superRefine((v, ctx) => {
   if (v.subType) {
     const allowed = (SUB_TYPES[v.propertyType] || []).map((s) => s.value)

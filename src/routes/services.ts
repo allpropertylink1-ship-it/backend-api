@@ -97,6 +97,7 @@ router.get("/", async (req: Request, res: Response) => {
           city: true,
           region: true,
           images: true,
+          tags: true,
           viewCount: true,
           createdAt: true,
           user: {
@@ -197,7 +198,7 @@ router.get("/:id", async (req: Request, res: Response) => {
 router.post("/create", authenticate, requireServiceProvider, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.userId
-    const { categoryId, title, description, price, currency, pricePeriod, location, city, region, images } = req.body
+    const { categoryId, title, description, price, currency, pricePeriod, location, city, region, images, tags } = req.body
 
     if (!categoryId || !title || !description) {
       res.status(400).json({ error: "categoryId, title, and description are required" })
@@ -233,6 +234,7 @@ router.post("/create", authenticate, requireServiceProvider, async (req: Request
         city,
         region,
         images: images || [],
+        tags: tags || [],
         status: "ACTIVE",
         moderationStatus: "APPROVED",
         reviewedAt: new Date(),
@@ -261,7 +263,7 @@ router.patch("/:id", authenticate, requireServiceProvider, async (req: Request, 
       return
     }
 
-    const { categoryId, title, description, price, currency, pricePeriod, location, city, region, images } = req.body
+    const { categoryId, title, description, price, currency, pricePeriod, location, city, region, images, tags } = req.body
 
     const data: Record<string, unknown> = {}
     if (categoryId !== undefined) data.categoryId = categoryId
@@ -274,6 +276,7 @@ router.patch("/:id", authenticate, requireServiceProvider, async (req: Request, 
     if (city !== undefined) data.city = city
     if (region !== undefined) data.region = region
     if (images !== undefined) data.images = images
+    if (tags !== undefined) data.tags = tags
 
     // Edits stay live: do not reset moderationStatus to PENDING_REVIEW.
     // Admins can still REJECT/takedown via PATCH /api/admin/services/:id/moderate.
