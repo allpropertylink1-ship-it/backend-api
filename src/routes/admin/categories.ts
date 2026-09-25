@@ -81,6 +81,66 @@ router.post("/", requireAdmin, requirePermission("services", "write"), async (re
   }
 })
 
+// POST /merge — normalize migration-spam categories.
+// Body: { merges: [{ sourceId, targetSlug }], dryRun?: boolean }
+// Moves all listings from each source into the target, then deletes the
+// emptied source. Refuses sources with children. Audited per merge.
+router.post("/merge", requireAdmin, requirePermission("services", "write"), async (req: Request, res: Response) => {
+  try {
+    const { merges, dryRun } = req.body as { merges?: { sourceId?: unknown; targetSlug?: unknown }[]; dryRun?: unknown }
+    if (!Array.isArray(merges) || merges.length === 0 || merges.length > 200) {
+      res.status(400).json({ error: "merges must be a non-empty array (max 200)" })
+      return
+    }
+    const plan: { sourceId: string; sourceName: string; sourceSlug: string; targetId: string; targetName: string; targetSlug: string; listings: number; children: number }[] = []
+    for (const m of merges) {
+      const sourceId = String(m?.sourceId || "")
+      const targetSlug = String(m?.targetSlug || "")
+      if (!sourceId || !targetSlug) {
+        res.status(400).json({ error: "Each merge needs sourceId and targetSlug" })
+        return
+      }
+      const [source, target] = await Promise.all([
+        prisma.serviceCategory.findUnique({ where: { id: sourceId } }),
+        prisma.serviceCategory.findUnique({ where: { slug: targetSlug } }),
+      ])
+      if (!source) { res.status(400).json({ error: `Source category not found: ${sourceId}` }); return }
+      if (!target) { res.status(400).json({ error: `Target category not found: ${targetSlug}` }); return }
+      if (source.id === target.id) { res.status(400).json({ error: `Source equals target: ${source.name}` }); return }
+      const [listings, children] = await Promise.all([
+        prisma.serviceListing.count({ where: { categoryId: source.id } }),
+        prisma.serviceCategory.count({ where: { parentId: source.id } }),
+      ])
+      plan.push({ sourceId: source.id, sourceName: source.name, sourceSlug: source.slug, targetId: target.id, targetName: target.name, targetSlug: target.slug, listings, children })
+    }
+    if (dryRun === true) { res.json({ dryRun: true, plan }); return }
+    let moved = 0
+    const deleted: string[] = []
+    for (const p of plan) {
+      if (p.children > 0) {
+        res.status(400).json({ error: `Cannot merge ${p.sourceName}: it has ${p.children} sub-categor(ies). Re-home them first.` })
+        return
+      }
+      const r = await prisma.serviceListing.updateMany({ where: { categoryId: p.sourceId }, data: { categoryId: p.targetId } })
+      moved += r.count
+      await prisma.serviceCategory.delete({ where: { id: p.sourceId } })
+      deleted.push(p.sourceSlug)
+      await prisma.auditLog.create({
+        data: {
+          action: "MERGE_CATEGORY",
+          entityType: "SERVICE_CATEGORY",
+          newData: { sourceId: p.sourceId, sourceSlug: p.sourceSlug, targetId: p.targetId, targetSlug: p.targetSlug, moved: r.count, adminId: req.adminId, adminEmail: req.adminEmail },
+        },
+      })
+    }
+    await invalidateCache("services:*")
+    res.json({ success: true, moved, deleted, plan })
+  } catch (error) {
+    console.error("[ADMIN/CATEGORIES]", "Merge error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 router.patch("/:id", requireAdmin, requirePermission("services", "write"), async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id)

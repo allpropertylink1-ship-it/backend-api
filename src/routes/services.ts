@@ -26,6 +26,7 @@ router.get("/categories", async (_req: Request, res: Response) => {
       orderBy: { name: "asc" },
       include: {
         children: { orderBy: { name: "asc" } },
+        _count: { select: { serviceListings: { where: { moderationStatus: "APPROVED", status: "ACTIVE" } } } },
       },
     })
 

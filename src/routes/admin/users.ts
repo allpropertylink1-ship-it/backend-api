@@ -78,6 +78,61 @@ router.get("/pending", requireAdmin, requirePermission("users", "read"), async (
   }
 })
 
+// POST /backfill-provider-types — give FUNDI / SERVICE_PROVIDER userTypes to
+// owners of live service listings whose accounts lack them (migrated users
+// were stamped with a single type, so ~half of all listings are invisible
+// under the ?type=FUNDI / ?type=SERVICE_PROVIDER tabs).
+// Body: { dryRun?: boolean }. Type is derived from the owner's LIVE listings'
+// category types only. Audited.
+router.post("/backfill-provider-types", requireAdmin, requirePermission("users", "write"), async (req: Request, res: Response) => {
+  try {
+    const dryRun = (req.body as { dryRun?: unknown } | undefined)?.dryRun === true
+    const owners = await prisma.serviceListing.findMany({
+      where: { moderationStatus: "APPROVED", status: "ACTIVE" },
+      distinct: ["userId"],
+      select: { userId: true },
+    })
+    const users = await prisma.user.findMany({
+      where: { id: { in: owners.map((o) => o.userId) }, deletedAt: null },
+      select: { id: true, firstName: true, lastName: true, companyName: true, userTypes: true },
+    })
+    const plan: { userId: string; name: string; add: string[] }[] = []
+    for (const u of users) {
+      const types = (u.userTypes ?? []) as string[]
+      if (types.includes("FUNDI") && types.includes("SERVICE_PROVIDER")) continue
+      const listings = await prisma.serviceListing.findMany({
+        where: { userId: u.id, moderationStatus: "APPROVED", status: "ACTIVE" },
+        select: { category: { select: { type: true } } },
+      })
+      const need = new Set<string>()
+      for (const l of listings) {
+        if (l.category?.type === "FUNDI" && !types.includes("FUNDI")) need.add("FUNDI")
+        if (l.category?.type === "SERVICE_PROVIDER" && !types.includes("SERVICE_PROVIDER")) need.add("SERVICE_PROVIDER")
+      }
+      if (need.size > 0) plan.push({ userId: u.id, name: u.companyName || `${u.firstName} ${u.lastName}`.trim(), add: [...need] })
+    }
+    if (dryRun) { res.json({ dryRun: true, affected: plan.length, plan: plan.slice(0, 200) }); return }
+    let updated = 0
+    for (const p of plan) {
+      const current = await prisma.user.findUnique({ where: { id: p.userId }, select: { userTypes: true } })
+      const merged = Array.from(new Set([...((current?.userTypes ?? []) as string[]), ...p.add]))
+      await prisma.user.update({ where: { id: p.userId }, data: { userTypes: { set: merged as ("FUNDI" | "SERVICE_PROVIDER" | "PROPERTY_OWNER" | "AGENT" | "CUSTOMER")[] } } })
+      updated++
+    }
+    await prisma.auditLog.create({
+      data: {
+        action: "BACKFILL_PROVIDER_TYPES",
+        entityType: "USER",
+        newData: { updated, adminId: req.adminId, adminEmail: req.adminEmail },
+      },
+    })
+    res.json({ success: true, updated })
+  } catch (error) {
+    console.error("[ADMIN/USERS]", "Backfill provider types error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 router.get("/:id", requireAdmin, requirePermission("users", "read"), async (req: Request, res: Response) => {
   try {
     const user = await prisma.user.findUnique({
