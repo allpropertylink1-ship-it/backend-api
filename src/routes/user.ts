@@ -644,7 +644,7 @@ router.get("/issues", authenticate, async (req: Request, res: Response) => {
         serviceListings: {
           orderBy: { createdAt: "desc" },
           take: 100,
-          select: { id: true, title: true, images: true, city: true, location: true },
+          select: { id: true, title: true, images: true, city: true, location: true, category: { select: { type: true, name: true } } },
         },
       },
     })
@@ -667,7 +667,7 @@ router.get("/issues", authenticate, async (req: Request, res: Response) => {
     }
     for (const s of user.serviceListings) {
       const lIssues = listingIssues(
-        { id: s.id, address: s.location, city: s.city, images: s.images, coverImage: null, latitude: null, longitude: null },
+        { id: s.id, address: s.location, city: s.city, images: s.images, coverImage: null, latitude: null, longitude: null, companyName: user.companyName ?? null, categoryType: s.category?.type ?? null, categoryName: s.category?.name ?? null },
         "/dashboard/services",
       )
       if (lIssues.length) listings.push({ kind: "service", id: s.id, title: s.title, slug: null, issues: lIssues })

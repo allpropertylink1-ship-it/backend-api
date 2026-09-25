@@ -72,7 +72,7 @@ router.get("/", requireAdmin, requirePermission("issues", "read"), async (req: R
           },
         },
         serviceListings: {
-          select: { id: true, title: true, images: true, city: true, location: true },
+          select: { id: true, title: true, images: true, city: true, location: true, category: { select: { type: true, name: true } } },
         },
       },
     })
@@ -100,7 +100,7 @@ router.get("/", requireAdmin, requirePermission("issues", "read"), async (req: R
       }
       for (const s of u.serviceListings) {
         const lIssues = listingIssues(
-          { id: s.id, address: s.location, city: s.city, images: s.images, coverImage: null, latitude: null, longitude: null },
+          { id: s.id, address: s.location, city: s.city, images: s.images, coverImage: null, latitude: null, longitude: null, companyName: u.companyName ?? null, categoryType: s.category?.type ?? null, categoryName: s.category?.name ?? null },
           `/services/${s.id}`,
         ).map((i) => ({ ...i, fixHref: adminLink(i.fixHref) }))
         if (lIssues.length) listingRows.push({ kind: "service", id: s.id, title: s.title, slug: null, issues: lIssues })

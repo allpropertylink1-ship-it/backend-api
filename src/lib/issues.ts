@@ -19,6 +19,7 @@ export type ListingIssueCode =
   | "NO_PHOTOS"
   | "LEGACY_PHOTOS"
   | "NO_PIN"
+  | "TRADE_MISMATCH"
 
 export interface Issue {
   code: UserIssueCode | ListingIssueCode
@@ -46,6 +47,11 @@ interface IssueListing {
   coverImage?: string | null
   latitude?: unknown
   longitude?: unknown
+  // Service-only context for the TRADE_MISMATCH check. Callers that do not
+  // provide these (e.g. property scans) simply never trigger the rule.
+  companyName?: string | null
+  categoryType?: string | null
+  categoryName?: string | null
 }
 
 const asImages = (images: unknown): string[] => {
@@ -112,6 +118,23 @@ export function listingIssues(l: IssueListing, editHref: string): Issue[] {
   const lng = l.longitude === null || l.longitude === undefined ? null : Number(l.longitude)
   if (!lat || !lng) {
     issues.push({ code: "NO_PIN", label: "No map pin — drop one so buyers can navigate here", fixHref: editHref })
+  }
+  // Bulk-imported provider directory entries: a rentals/Airbnb/lodging
+  // business sitting in a fundi trade bucket is almost certainly a
+  // caretaker, landlord, or host swept up by the old-site sync — not a
+  // fundi. Flagged for the referring rep to verify, never auto-removed.
+  // Deliberately narrow (apartments/suites/rentals/Airbnb/lodging only):
+  // "Homes"/"Realty"/"Property" names stay unflagged to avoid false hits
+  // on legitimate property-service businesses.
+  if (
+    l.categoryType === "FUNDI" &&
+    /\b(apartments?|suites?|residency|rentals?|airbnb|lodging|guest\s*house|hostels?|villas?)\b/i.test(l.companyName || "")
+  ) {
+    issues.push({
+      code: "TRADE_MISMATCH",
+      label: `Listed under fundi trade "${l.categoryName || "fundi"}" but the business looks like rentals/lodging — verify the trade or move it`,
+      fixHref: editHref,
+    })
   }
   return issues
 }

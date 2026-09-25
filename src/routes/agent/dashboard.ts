@@ -159,7 +159,7 @@ router.get("/referrals/issues", authenticate, resolveAplAgentId, async (req: Req
       },
       serviceListings: {
         orderBy: { createdAt: "desc" },
-        select: { id: true, title: true, images: true, city: true, location: true },
+        select: { id: true, title: true, images: true, city: true, location: true, category: { select: { type: true, name: true } } },
       },
     },
   })
@@ -181,7 +181,7 @@ router.get("/referrals/issues", authenticate, resolveAplAgentId, async (req: Req
         ? `/dashboard/agent/referrals/${u.id}/properties/${l.id}`
         : `/dashboard/agent/referrals/${u.id}`
       const lIssues = listingIssues(
-        { id: l.id, address: (l as { address?: string | null }).address ?? null, city: l.city ?? null, images: l.images, coverImage: (l as { coverImage?: string | null }).coverImage ?? null, latitude: (l as { latitude?: unknown }).latitude, longitude: (l as { longitude?: unknown }).longitude },
+        { id: l.id, address: (l as { address?: string | null }).address ?? null, city: l.city ?? null, images: l.images, coverImage: (l as { coverImage?: string | null }).coverImage ?? null, latitude: (l as { latitude?: unknown }).latitude, longitude: (l as { longitude?: unknown }).longitude, companyName: (u as { companyName?: string | null }).companyName ?? null, categoryType: (l as { category?: { type?: string | null } | null }).category?.type ?? null, categoryName: (l as { category?: { name?: string | null } | null }).category?.name ?? null },
         editHref,
       )
       if (lIssues.length) listingRows.push({ kind: l.kind, id: l.id, title: (l as { title?: string }).title ?? "", issues: lIssues })
