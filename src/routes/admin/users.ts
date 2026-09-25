@@ -126,6 +126,32 @@ router.patch("/:id", requireAdmin, requirePermission("users", "write"), async (r
     if (req.body.category !== undefined) {
       data.category = req.body.category === null || req.body.category === "" ? null : String(req.body.category)
     }
+    // Contact repair for unreachable accounts (no email AND no phone).
+    // Null/"" clears; setting validates format + live uniqueness.
+    if (req.body.email !== undefined) {
+      if (req.body.email === null || req.body.email === "") {
+        data.email = null
+      } else {
+        const email = String(req.body.email).trim().toLowerCase()
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          res.status(400).json({ error: "Invalid email address" })
+          return
+        }
+        const clash = await prisma.user.findFirst({ where: { email, deletedAt: null, id: { not: String(req.params.id) } }, select: { id: true } })
+        if (clash) {
+          res.status(409).json({ error: "Email already in use by another account" })
+          return
+        }
+        data.email = email
+      }
+    }
+    if (req.body.phone !== undefined) {
+      if (req.body.phone === null || req.body.phone === "") {
+        data.phone = null
+      } else {
+        data.phone = String(req.body.phone).trim()
+      }
+    }
     if (Object.keys(data).length === 0) {
       res.status(400).json({ error: "Nothing to update" })
       return
