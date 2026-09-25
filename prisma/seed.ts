@@ -529,6 +529,38 @@ async function main() {
   }
   console.log(`  plot sizes restored: ${sizesFixed} | no explicit size: ${sizesUnknown} of ${landSizeRows.length}`)
 
+  // ── 2i. Phase 5b HTML-name cleanup (idempotent, conservative) ──
+  // Miss finding (2026-09-25): 15 user rows wear a raw old-site page dump
+  // (`<div class="apl-wrap">…`) as companyName — the scraper captured tag
+  // soup and a later sync stamped it in. Strip tags; keep the text ONLY if
+  // it reads like a real name/company, else NULL it for the queue.
+  const stripTags = (s: string): string =>
+    s.replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/\s{2,}/g, " ").trim()
+  const plausibleName = (s: string): boolean => {
+    if (!s || s.length > 80) return false
+    if (!/[a-zA-Z]{2,}/.test(s)) return false
+    if (/https?:|\.jpg|\.png|Cover|apl-|uploads\//i.test(s)) return false
+    return true
+  }
+  const htmlUsers = await prisma.user.findMany({ where: { deletedAt: null }, select: { id: true, companyName: true, contactPerson: true } })
+  let htmlFixed = 0, htmlNulled = 0
+  for (const u of htmlUsers) {
+    const data: Record<string, string | null> = {}
+    for (const field of ["companyName", "contactPerson"] as const) {
+      const v = u[field]
+      if (typeof v === "string" && v.includes("<") && v.includes(">")) {
+        const clean = stripTags(v)
+        data[field] = plausibleName(clean) ? clean : null
+      }
+    }
+    if (Object.keys(data).length) {
+      await prisma.user.update({ where: { id: u.id }, data })
+      if (Object.values(data).every((v) => v === null)) htmlNulled++
+      else htmlFixed++
+    }
+  }
+  console.log(`  html names repaired: ${htmlFixed} kept-text | ${htmlNulled} nulled`)
+
   // ── 3-7. Demo data: ONLY on a fresh (empty) database ────────
   // Production databases already have real users — demo users, demo reps,
   // demo KYC, demo properties and demo services must NEVER be re-created

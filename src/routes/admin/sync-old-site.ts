@@ -635,10 +635,13 @@ async function getOrCreateUser(opts: {
     if (user) report.users.matched++
   }
   if (user) {
+    // Phase 5b: never stamp tag soup onto people. Listing-agent blobs from
+    // the old pages sometimes arrive as raw HTML — those fills are skipped.
+    const noHtml = (s: unknown): s is string => typeof s === "string" && !(s.includes("<") && s.includes(">"))
     const updates: Record<string, unknown> = {}
     if (strongMatch) {
-      if (opts.company && !user.companyName) updates.companyName = opts.company
-      if (opts.contactPerson && !user.contactPerson) updates.contactPerson = opts.contactPerson
+      if (opts.company && noHtml(opts.company) && !user.companyName) updates.companyName = opts.company
+      if (opts.contactPerson && noHtml(opts.contactPerson) && !user.contactPerson) updates.contactPerson = opts.contactPerson
       if (opts.category && !user.category) updates.category = opts.category
       if (opts.location && !user.location) updates.location = opts.location
       if (opts.photo && !user.avatar) updates.avatar = opts.photo

@@ -120,8 +120,14 @@ router.patch("/:id", requireAdmin, requirePermission("users", "write"), async (r
     }
     // Phase 5b: clear or correct sync-stamped free text (company/category).
     // Null/"" clears; any other string sets verbatim (audited below).
+    // Raw markup is rejected outright — it is never a real name.
+    const hasHtml = (s: unknown): boolean => typeof s === "string" && s.includes("<") && s.includes(">")
     if (req.body.companyName !== undefined) {
-      data.companyName = req.body.companyName === null || req.body.companyName === "" ? null : String(req.body.companyName)
+      if (req.body.companyName === null || req.body.companyName === "") data.companyName = null
+      else if (hasHtml(req.body.companyName)) {
+        res.status(400).json({ error: "Company name must not contain web code" })
+        return
+      } else data.companyName = String(req.body.companyName)
     }
     if (req.body.category !== undefined) {
       data.category = req.body.category === null || req.body.category === "" ? null : String(req.body.category)

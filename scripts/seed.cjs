@@ -1616,6 +1616,31 @@ async function main() {
     sizesFixed++;
   }
   console.log(`  plot sizes restored: ${sizesFixed} | no explicit size: ${sizesUnknown} of ${landSizeRows.length}`);
+  const stripTags = (s) => s.replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/\s{2,}/g, " ").trim();
+  const plausibleName = (s) => {
+    if (!s || s.length > 80) return false;
+    if (!/[a-zA-Z]{2,}/.test(s)) return false;
+    if (/https?:|\.jpg|\.png|Cover|apl-|uploads\//i.test(s)) return false;
+    return true;
+  };
+  const htmlUsers = await prisma.user.findMany({ where: { deletedAt: null }, select: { id: true, companyName: true, contactPerson: true } });
+  let htmlFixed = 0, htmlNulled = 0;
+  for (const u of htmlUsers) {
+    const data = {};
+    for (const field of ["companyName", "contactPerson"]) {
+      const v = u[field];
+      if (typeof v === "string" && v.includes("<") && v.includes(">")) {
+        const clean = stripTags(v);
+        data[field] = plausibleName(clean) ? clean : null;
+      }
+    }
+    if (Object.keys(data).length) {
+      await prisma.user.update({ where: { id: u.id }, data });
+      if (Object.values(data).every((v) => v === null)) htmlNulled++;
+      else htmlFixed++;
+    }
+  }
+  console.log(`  html names repaired: ${htmlFixed} kept-text | ${htmlNulled} nulled`);
   const isFreshDb = await prisma.user.count() === 0 && await prisma.aplAgent.count() === 0;
   if (!isFreshDb) {
     console.log("\n[3-7/7] Database already has users/reps \u2014 skipping demo data (production-safe).");
