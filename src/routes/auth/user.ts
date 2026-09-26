@@ -972,9 +972,38 @@ router.post("/consent", authenticate, async (req: Request, res: Response) => {
       res.status(404).json({ error: "User not found" })
       return
     }
-    // Already consented to current version -> idempotent
+    // Already consented to current version -> idempotent (still returns
+    // the full user so the client never needs a second GET /me round-trip
+    // that can race with stale caches and bounce back to /auth/consent).
+    const buildConsentUser = async () => {
+      const full = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true, email: true, firstName: true, lastName: true, role: true, avatar: true,
+          phone: true, kycStatus: true, accountStatus: true, isAgent: true, aplAgentId: true,
+          referredByAgentCode: true, mustChangePassword: true,
+          companyName: true, category: true, createdAt: true, userTypes: true, primaryUserType: true,
+          onboardingComplete: true, acceptedTermsAt: true, termsVersion: true, ageConfirmed: true,
+        },
+      })
+      let consentAgentInfo: Record<string, unknown> = {}
+      if (full?.aplAgentId) {
+        const agent = await prisma.aplAgent.findUnique({
+          where: { id: full.aplAgentId },
+          select: { agentCode: true, fullName: true, mustChangePassword: true },
+        })
+        if (agent) {
+          consentAgentInfo = { agentCode: agent.agentCode, fullName: agent.fullName, mustChangePassword: agent.mustChangePassword }
+        }
+      }
+      const method = req.user?.authMethod === "agent" ? "agent" : "user"
+      return full
+        ? { ...full, ...consentAgentInfo, isAgent: full.isAgent || full.aplAgentId != null, authMethod: method, aplAgentId: req.user?.aplAgentId || full.aplAgentId }
+        : null
+    }
     if (user.acceptedTermsAt && user.termsVersion === CURRENT_TERMS_VERSION && user.ageConfirmed) {
-      res.json({ success: true, acceptedTermsAt: user.acceptedTermsAt, termsVersion: user.termsVersion })
+      const existing = await buildConsentUser()
+      res.json({ success: true, acceptedTermsAt: user.acceptedTermsAt, termsVersion: user.termsVersion, user: existing })
       return
     }
     const updated = await prisma.user.update({
@@ -994,7 +1023,8 @@ router.post("/consent", authenticate, async (req: Request, res: Response) => {
       newData: { acceptedTermsAt: updated.acceptedTermsAt, termsVersion: updated.termsVersion, via: "consent-endpoint" },
       ipAddress: getClientIp(req),
     }).catch(() => {})
-    res.json({ success: true, acceptedTermsAt: updated.acceptedTermsAt, termsVersion: updated.termsVersion })
+    const fresh = await buildConsentUser()
+    res.json({ success: true, acceptedTermsAt: updated.acceptedTermsAt, termsVersion: updated.termsVersion, user: fresh })
   } catch (error) {
     console.error("[AUTH]", "Consent error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
