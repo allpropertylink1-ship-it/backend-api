@@ -116,6 +116,86 @@ export async function allowedCategoryIdsForUser(userId: string): Promise<Set<str
   return new Set(cats.map((c) => c.id))
 }
 
+// Single-listing plan (2026-09): Fundis / Service Providers own max ONE ACTIVE
+// ServiceListing. Soft-deleted rows don't count, so delete-then-create replaces.
+export const SINGLE_LISTING_LIMIT_CODE = "SINGLE_LISTING_LIMIT"
+export const SPECIALTIES_REQUIRED_CODE = "SPECIALTIES_REQUIRED"
+export const SHELVES_SYNCED_CODE = "SHELVES_SYNCED_FROM_PROFILE"
+
+export async function countActiveServiceListings(userId: string): Promise<number> {
+  return prisma.serviceListing.count({ where: { userId, deletedAt: null } })
+}
+
+/** Pure: specialty codes -> deduped listing-shelf slugs (alias-aware). */
+export function specialtySlugsForProfile(specialties: unknown): string[] {
+  if (!Array.isArray(specialties)) return []
+  const out: string[] = []
+  for (const raw of specialties) {
+    if (typeof raw !== "string") continue
+    const code = raw.trim().toUpperCase()
+    if (!code) continue
+    const slug = categorySlugForSpecialty(canonicalCode(code))
+    if (slug && !out.includes(slug)) out.push(slug)
+  }
+  return out
+}
+
+/** Pure: keep only shelfPrices rows pointing at the listing's own shelves. */
+export function pruneShelfPricesToShelves(
+  input: unknown,
+  shelfIds: string[]
+): { categoryId: string; price: number }[] {
+  const parsed = sanitizeShelfPrices(input, shelfIds)
+  return parsed ?? []
+}
+
+/**
+ * Immediate server-side sync: rewrite a user's SINGLE active listing shelves
+ * to match their current profile specialties. Skips when 0 or 2+ active
+ * (grandfathered multi-listing users are never auto-merged).
+ */
+export async function syncSingleListingToSpecialties(
+  userId: string,
+  specialties: unknown
+): Promise<{ synced: boolean; reason?: string }> {
+  const slugs = specialtySlugsForProfile(specialties)
+  if (slugs.length === 0) return { synced: false, reason: "empty-specialties" }
+  const active = await prisma.serviceListing.findMany({
+    where: { userId, deletedAt: null },
+    select: { id: true, categoryId: true, shelfPrices: true },
+  })
+  if (active.length !== 1) return { synced: false, reason: active.length === 0 ? "no-listing" : "multi-grandfathered" }
+  const cats = await prisma.serviceCategory.findMany({
+    where: { slug: { in: slugs } },
+    select: { id: true, slug: true },
+  })
+  const bySlug = new Map(cats.map((c) => [c.slug, c.id]))
+  const next = slugs.map((s) => bySlug.get(s)).filter((v): v is string => !!v)
+  if (next.length === 0) return { synced: false, reason: "no-matching-categories" }
+  const listing = active[0]
+  const extras = await prisma.serviceListingCategory.findMany({
+    where: { serviceListingId: listing.id },
+    select: { categoryId: true },
+  })
+  const current = [listing.categoryId, ...extras.map((e) => e.categoryId)].sort()
+  if (JSON.stringify([...next].sort()) === JSON.stringify(current)) return { synced: true }
+  const pruned = pruneShelfPricesToShelves(listing.shelfPrices, next)
+  await prisma.$transaction(async (tx) => {
+    await tx.serviceListing.update({
+      where: { id: listing.id },
+      data: { categoryId: next[0], shelfPrices: pruned },
+    })
+    await tx.serviceListingCategory.deleteMany({ where: { serviceListingId: listing.id } })
+    if (next.length > 1) {
+      await tx.serviceListingCategory.createMany({
+        data: next.slice(1).map((id) => ({ serviceListingId: listing.id, categoryId: id })),
+        skipDuplicates: true,
+      })
+    }
+  })
+  return { synced: true }
+}
+
 async function unlinkServiceFileIfOrphan(fileUrl: string | null | undefined, excludeId: string): Promise<void> {
   if (!fileUrl || typeof fileUrl !== "string" || !fileUrl.startsWith("/uploads/services/")) return
   try {
@@ -412,7 +492,33 @@ router.post("/create", authenticate, requireServiceProvider, async (req: Request
   try {
     const userId = req.user!.userId
     const { title, description, price, pricePeriod, location, city, region, images, tags } = req.body
-    const shelfIds = normalizeCategoryIds(req.body as Record<string, unknown>)
+    const owner = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { specialties: true },
+    })
+    const profileSpecs = ((owner?.specialties ?? []) as unknown[]).filter(
+      (s): s is string => typeof s === "string" && s.trim().length > 0
+    )
+    if (profileSpecs.length === 0) {
+      res.status(400).json({ error: "Add at least one specialty to your business profile first.", code: SPECIALTIES_REQUIRED_CODE })
+      return
+    }
+
+    // Single-listing plan: one ACTIVE listing per user (soft-deleted don't count).
+    if ((await countActiveServiceListings(userId)) >= 1) {
+      res.status(409).json({ error: "You already have an active service listing. Edit it instead of creating a new one.", code: SINGLE_LISTING_LIMIT_CODE })
+      return
+    }
+
+    // Shelves auto-sync from profile specialties; client-supplied categoryIds
+    // are ignored (legacy customs with no matching category fall back to them).
+    const allowed = await allowedCategoryIdsForUser(userId)
+    let shelfIds: string[]
+    if (allowed.size > 0) {
+      shelfIds = [...allowed]
+    } else {
+      shelfIds = normalizeCategoryIds(req.body as Record<string, unknown>)
+    }
     // Currency is always KES (no selector in UI); ignore anything else.
     const shelfPrices = sanitizeShelfPrices((req.body as Record<string, unknown>).shelfPrices, shelfIds)
     const coverImage = isValidCoverRef((req.body as Record<string, unknown>).coverImage)
@@ -420,21 +526,13 @@ router.post("/create", authenticate, requireServiceProvider, async (req: Request
       : undefined
 
     if (shelfIds.length === 0 || !title || !description) {
-      res.status(400).json({ error: "categoryId, title, and description are required" })
+      res.status(400).json({ error: "title and description are required (categories sync from your specialties)" })
       return
     }
 
     const found = await resolveCategoryIds(shelfIds)
     if (found.length !== shelfIds.length) {
       res.status(400).json({ error: "Invalid categoryId" })
-      return
-    }
-
-    // Specialty connection: EVERY shelf must intersect the provider's own
-    // specialties (alias-aware). Admins bypass via /api/admin/services.
-    const allowed = await allowedCategoryIdsForUser(userId)
-    if (allowed.size > 0 && shelfIds.some((id) => !allowed.has(id))) {
-      res.status(403).json({ error: "A selected category is outside your selected specialties. Add the specialty to your business profile first.", code: "CATEGORY_NOT_IN_SPECIALTY" })
       return
     }
 
@@ -505,35 +603,22 @@ router.patch("/:id", authenticate, requireServiceProvider, async (req: Request, 
 
     const data: Record<string, unknown> = {}
     const shelvesTouched = (req.body as Record<string, unknown>).categoryId !== undefined || (req.body as Record<string, unknown>).categoryIds !== undefined
-    let nextShelves: string[] | null = null
+    // Single-listing plan: shelves sync from the business profile. Manual moves
+    // are rejected; keeping the exact same set is a no-op (grandfathered).
+    // Shelves never change via PATCH anymore (profile sync owns them).
     let currentSet: string[] = []
-    if (shelvesTouched) {
-      nextShelves = normalizeCategoryIds(req.body as Record<string, unknown>)
+    {
       const current = await prisma.serviceListingCategory.findMany({
         where: { serviceListingId: serviceId },
         select: { categoryId: true },
       })
       currentSet = [existing.categoryId, ...current.map((c) => c.categoryId)].sort()
-      // Grandfather: keeping the exact same shelves is always allowed (e.g.
-      // specialties shrank after posting). Only a *change* is guarded.
-      if (JSON.stringify([...nextShelves].sort()) !== JSON.stringify(currentSet)) {
-        if (nextShelves.length === 0) {
-          res.status(400).json({ error: "At least one category is required" })
-          return
-        }
-        const found = await resolveCategoryIds(nextShelves)
-        if (found.length !== nextShelves.length) {
-          res.status(400).json({ error: "Invalid categoryId" })
-          return
-        }
-        const allowed = await allowedCategoryIdsForUser(userId)
-        if (allowed.size > 0 && nextShelves.some((id) => !allowed.has(id))) {
-          res.status(403).json({ error: "A selected category is outside your selected specialties. Add the specialty to your business profile first.", code: "CATEGORY_NOT_IN_SPECIALTY" })
-          return
-        }
-        data.categoryId = nextShelves[0]
-      } else {
-        nextShelves = null
+    }
+    if (shelvesTouched) {
+      const attempted = normalizeCategoryIds(req.body as Record<string, unknown>)
+      if (JSON.stringify([...attempted].sort()) !== JSON.stringify(currentSet)) {
+        res.status(403).json({ error: "Categories are synced from your business profile specialties. Update your specialties there instead.", code: SHELVES_SYNCED_CODE })
+        return
       }
     }
     if (title !== undefined) data.title = title
@@ -543,9 +628,9 @@ router.patch("/:id", authenticate, requireServiceProvider, async (req: Request, 
     data.currency = "KES"
     if (pricePeriod !== undefined) data.pricePeriod = pricePeriod
     if ((req.body as Record<string, unknown>).shelfPrices !== undefined) {
-      // Validate per-shelf prices against the listing's resulting shelves
-      // (the new set when shelves change, else the stored set).
-      let shelvesForPrices = nextShelves ?? currentSet
+      // Validate per-shelf prices against the stored shelves (profile sync
+      // owns shelf membership; PATCH only edits prices within them).
+      let shelvesForPrices = currentSet
       if (shelvesForPrices.length === 0) {
         const current = await prisma.serviceListingCategory.findMany({
           where: { serviceListingId: serviceId },
@@ -568,20 +653,12 @@ router.patch("/:id", authenticate, requireServiceProvider, async (req: Request, 
 
     // Edits stay live: do not reset moderationStatus to PENDING_REVIEW.
     // Admins can still REJECT/takedown via PATCH /api/admin/services/:id/moderate.
+    // Shelves are owned by profile sync — PATCH never rewrites them.
     const service = await prisma.$transaction(async (tx) => {
       await tx.serviceListing.update({
         where: { id: serviceId },
         data,
       })
-      if (nextShelves) {
-        await tx.serviceListingCategory.deleteMany({ where: { serviceListingId: serviceId } })
-        if (nextShelves.length > 1) {
-          await tx.serviceListingCategory.createMany({
-            data: nextShelves.slice(1).map((id) => ({ serviceListingId: serviceId, categoryId: id })),
-            skipDuplicates: true,
-          })
-        }
-      }
       return tx.serviceListing.findUnique({
         where: { id: serviceId },
         include: {
@@ -638,6 +715,10 @@ router.post("/:id/restore", authenticate, requireServiceProvider, async (req: Re
     }
     if (existing.userId !== userId) {
       res.status(403).json({ error: "Not authorized to restore this service" })
+      return
+    }
+    if ((await countActiveServiceListings(userId)) >= 1) {
+      res.status(409).json({ error: "You already have an active service listing. Delete it before restoring another.", code: SINGLE_LISTING_LIMIT_CODE })
       return
     }
 

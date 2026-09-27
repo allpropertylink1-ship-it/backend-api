@@ -8,7 +8,7 @@ import { authenticate } from "../middleware/auth"
 import { rejectRep } from "../middleware/persona"
 import { userIssues, listingIssues } from "../lib/issues"
 import { sendEmail, sendKycSubmittedAdminEmail } from "../services/email"
-import { withCategories } from "./services"
+import { withCategories, syncSingleListingToSpecialties } from "./services"
 import {
   validateSpecialties,
 } from "../lib/service-taxonomy"
@@ -161,6 +161,11 @@ router.patch("/profile", authenticate, async (req: Request, res: Response) => {
       data,
       select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true, companyName: true, contactPerson: true, category: true, specialties: true, website: true, businessLogo: true, businessProfilePhoto: true, estateSubLocation: true, location: true, onboardingComplete: true, userTypes: true, primaryUserType: true },
     })
+    // Single-listing plan: specialties save immediately re-syncs the user's
+    // one ACTIVE listing (best-effort; never fails the profile update).
+    if (data.specialties !== undefined) {
+      try { await syncSingleListingToSpecialties(user.id, user.specialties) } catch {}
+    }
     res.json({ user })
   } catch (error) {
     console.error("[USER]", "Profile update error:", error instanceof Error ? error.message : error)
