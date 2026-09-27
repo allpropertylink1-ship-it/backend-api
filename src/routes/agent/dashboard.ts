@@ -16,7 +16,7 @@ import { createNotification } from "../../services/notification"
 import { sendListingCreatedByRepEmail } from "../../services/email"
 import { userIssues, listingIssues } from "../../lib/issues"
 import { config } from "../../config"
-import { allowedCategoryIdsForUser } from "../services"
+import { allowedCategoryIdsForUser, normalizeCategoryIds, resolveCategoryIds, withCategories } from "../services"
 
 const router = Router()
 
@@ -913,24 +913,25 @@ router.post(
       return res.status(400).json({ error: "Owner consent confirmation is required" })
     }
 
-    const { categoryId, title, description, price, currency, pricePeriod, location, city, region, images } = req.body
-    if (!categoryId || !title || !description) {
+    const { title, description, price, currency, pricePeriod, location, city, region, images } = req.body
+    const shelfIds = normalizeCategoryIds(req.body as Record<string, unknown>)
+    if (shelfIds.length === 0 || !title || !description) {
       return res.status(400).json({ error: "categoryId, title, and description are required" })
     }
-    const category = await prisma.serviceCategory.findUnique({ where: { id: String(categoryId) }, select: { id: true } })
-    if (!category) {
+    const found = await resolveCategoryIds(shelfIds)
+    if (found.length !== shelfIds.length) {
       return res.status(400).json({ error: "Invalid categoryId" })
     }
     // Owner's specialties govern, not the rep's.
     const allowedOwner = await allowedCategoryIdsForUser(referral.id)
-    if (allowedOwner.size > 0 && !allowedOwner.has(category.id)) {
-      return res.status(403).json({ error: "This category is outside the owner's selected specialties.", code: "CATEGORY_NOT_IN_SPECIALTY" })
+    if (allowedOwner.size > 0 && shelfIds.some((id) => !allowedOwner.has(id))) {
+      return res.status(403).json({ error: "A selected category is outside the owner's selected specialties.", code: "CATEGORY_NOT_IN_SPECIALTY" })
     }
 
     const service = await prisma.serviceListing.create({
       data: {
         userId: referral.id,
-        categoryId: category.id,
+        categoryId: shelfIds[0],
         title,
         description,
         price: price != null ? parseFloat(price) : undefined,
@@ -942,6 +943,9 @@ router.post(
         images: Array.isArray(images) ? images : [],
         moderationStatus: "APPROVED",
         status: "ACTIVE",
+        extraCategories: {
+          create: shelfIds.slice(1).map((id) => ({ categoryId: id })),
+        },
       },
     })
 
@@ -988,12 +992,17 @@ router.get(
     }
     const service = await prisma.serviceListing.findFirst({
       where: { id: serviceId, userId: referral.id },
-      include: { category: { select: { id: true, name: true, slug: true } } },
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+        extraCategories: {
+          select: { category: { select: { id: true, name: true, slug: true } } },
+        },
+      },
     })
     if (!service) {
       return res.status(404).json({ error: "Service listing not found" })
     }
-    res.json({ service })
+    res.json({ service: withCategories(service as unknown as { category: unknown; extraCategories: { category: unknown }[] }) })
   }
 )
 
@@ -1019,22 +1028,35 @@ router.patch(
       return res.status(404).json({ error: "Service listing not found" })
     }
 
-    const { categoryId, title, description, price, currency, pricePeriod, location, city, region, images } = req.body
+    const { title, description, price, currency, pricePeriod, location, city, region, images } = req.body
     const data: Record<string, unknown> = {}
-    if (categoryId !== undefined) {
-      // Grandfather unchanged shelf; guard only real changes against the OWNER's specialties.
-      if (categoryId !== existing.categoryId) {
-        const category = await prisma.serviceCategory.findUnique({ where: { id: String(categoryId) }, select: { id: true } })
-        if (!category) {
+    const shelvesTouched =
+      (req.body as Record<string, unknown>).categoryId !== undefined ||
+      (req.body as Record<string, unknown>).categoryIds !== undefined
+    let nextShelves: string[] | null = null
+    if (shelvesTouched) {
+      nextShelves = normalizeCategoryIds(req.body as Record<string, unknown>)
+      const current = await prisma.serviceListingCategory.findMany({
+        where: { serviceListingId: serviceId },
+        select: { categoryId: true },
+      })
+      const currentSet = [existing.categoryId, ...current.map((c) => c.categoryId)].sort()
+      // Grandfather unchanged shelves; guard only real changes against the OWNER's specialties.
+      if (JSON.stringify([...nextShelves].sort()) !== JSON.stringify(currentSet)) {
+        if (nextShelves.length === 0) {
+          return res.status(400).json({ error: "At least one category is required" })
+        }
+        const found = await resolveCategoryIds(nextShelves)
+        if (found.length !== nextShelves.length) {
           return res.status(400).json({ error: "Invalid categoryId" })
         }
         const allowedOwnerPatch = await allowedCategoryIdsForUser(referral.id)
-        if (allowedOwnerPatch.size > 0 && !allowedOwnerPatch.has(category.id)) {
-          return res.status(403).json({ error: "This category is outside the owner's selected specialties.", code: "CATEGORY_NOT_IN_SPECIALTY" })
+        if (allowedOwnerPatch.size > 0 && nextShelves.some((id) => !allowedOwnerPatch.has(id))) {
+          return res.status(403).json({ error: "A selected category is outside the owner's selected specialties.", code: "CATEGORY_NOT_IN_SPECIALTY" })
         }
-        data.categoryId = category.id
+        data.categoryId = nextShelves[0]
       } else {
-        data.categoryId = existing.categoryId
+        nextShelves = null
       }
     }
     if (title !== undefined) data.title = title
@@ -1051,7 +1073,27 @@ router.patch(
     }
     // Phase 5 (2026-09): no approval — rep edits stay live like all edits.
 
-    const service = await prisma.serviceListing.update({ where: { id: serviceId }, data })
+    const service = await prisma.$transaction(async (tx) => {
+      await tx.serviceListing.update({ where: { id: serviceId }, data })
+      if (nextShelves) {
+        await tx.serviceListingCategory.deleteMany({ where: { serviceListingId: serviceId } })
+        if (nextShelves.length > 1) {
+          await tx.serviceListingCategory.createMany({
+            data: nextShelves.slice(1).map((id) => ({ serviceListingId: serviceId, categoryId: id })),
+            skipDuplicates: true,
+          })
+        }
+      }
+      return tx.serviceListing.findUnique({
+        where: { id: serviceId },
+        include: {
+          category: { select: { id: true, name: true, slug: true } },
+          extraCategories: {
+            select: { category: { select: { id: true, name: true, slug: true } } },
+          },
+        },
+      })
+    })
 
     try {
       await prisma.auditLog.create({
@@ -1074,7 +1116,7 @@ router.patch(
       console.error("[AGENT/EDIT_SERVICE]", "Audit/notification error:", e)
     }
 
-    res.json({ service })
+    res.json({ service: withCategories(service as unknown as { category: unknown; extraCategories: { category: unknown }[] }) })
   }
 )
 

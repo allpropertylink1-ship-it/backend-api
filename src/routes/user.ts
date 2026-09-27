@@ -8,6 +8,7 @@ import { authenticate } from "../middleware/auth"
 import { rejectRep } from "../middleware/persona"
 import { userIssues, listingIssues } from "../lib/issues"
 import { sendEmail, sendKycSubmittedAdminEmail } from "../services/email"
+import { withCategories } from "./services"
 import {
   validateSpecialties,
 } from "../lib/service-taxonomy"
@@ -604,6 +605,9 @@ router.get("/services", authenticate, async (req: Request, res: Response) => {
       orderBy: { createdAt: "desc" },
       include: {
         category: { select: { id: true, name: true, slug: true } },
+        extraCategories: {
+          select: { category: { select: { id: true, name: true, slug: true } } },
+        },
       },
     })
 
@@ -614,7 +618,7 @@ router.get("/services", authenticate, async (req: Request, res: Response) => {
     })
     const countMap = new Map(reviewCounts.map((r) => [r.targetId, r._count.targetId]))
 
-    res.json({ services: services.map((s) => ({ ...s, reviewCount: countMap.get(s.id) ?? 0 })) })
+    res.json({ services: services.map((s) => ({ ...withCategories(s as unknown as { category: unknown; extraCategories: { category: unknown }[] }), reviewCount: countMap.get(s.id) ?? 0 })) })
   } catch (error) {
     console.error("[USER]", "Own services error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -630,10 +634,13 @@ router.get("/services/:id", authenticate, async (req: Request, res: Response) =>
       where: { id: String(req.params.id), userId: req.user!.userId },
       include: {
         category: { select: { id: true, name: true, slug: true } },
+        extraCategories: {
+          select: { category: { select: { id: true, name: true, slug: true } } },
+        },
       },
     })
     if (!service) { res.status(404).json({ error: "Service listing not found" }); return }
-    res.json({ service })
+    res.json({ service: withCategories(service as unknown as { category: unknown; extraCategories: { category: unknown }[] }) })
   } catch (error) {
     console.error("[USER]", "Own service detail error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })

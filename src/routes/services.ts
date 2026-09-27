@@ -13,11 +13,58 @@ import { canonicalCode, categorySlugForSpecialty } from "../lib/service-taxonomy
 const router = Router()
 
 /**
- * Resolve the listing-category ids a user may post under from their
- * profile specialties (alias-aware). Unknown customs fall back to the
- * sector-Other / Other buckets they carry (see taxonomy: customs are
- * always saved alongside their sector's *_OTHER code).
+ * Normalize the shelves for a listing write. Accepts the legacy single
+ * `categoryId` plus an optional `categoryIds` array (multi-shelf: one advert
+ * across several sectors, or chips shown separately). Returns the deduped
+ * list with the primary first. Caps at 10 shelves.
  */
+export function normalizeCategoryIds(body: Record<string, unknown>): string[] {
+  const out: string[] = []
+  const push = (v: unknown) => {
+    const id = String(v || "").trim()
+    if (id && !out.includes(id)) out.push(id)
+  }
+  push(body.categoryId)
+  if (Array.isArray(body.categoryIds)) {
+    for (const v of (body.categoryIds as unknown[]).slice(0, 10)) push(v)
+  }
+  return out.slice(0, 10)
+}
+
+export async function resolveCategoryIds(ids: string[]): Promise<{ id: string }[]> {
+  if (ids.length === 0) return []
+  const cats = await prisma.serviceCategory.findMany({
+    where: { id: { in: ids } },
+    select: { id: true },
+  })
+  const found = new Set(cats.map((c) => c.id))
+  return ids.filter((id) => found.has(id)).map((id) => ({ id }))
+}
+
+/** Shape a service row with `category` + `extraCategories` into the public
+ *  `categories[]` array (primary first, deduped by id). Keeps `category` for old clients. */
+export function withCategories<T extends {
+  category: unknown
+  extraCategories?: { category: unknown }[]
+}>(row: T): T & { categories: unknown[] } {
+  const idOf = (c: unknown): string | null =>
+    typeof c === "object" && c !== null && typeof (c as { id?: unknown }).id === "string"
+      ? (c as { id: string }).id
+      : null
+  const seen = new Set<string>()
+  const primaryId = idOf(row.category)
+  if (primaryId) seen.add(primaryId)
+  const extras = (row.extraCategories ?? [])
+    .map((e) => e.category)
+    .filter((c) => {
+      const id = idOf(c)
+      if (!id || seen.has(id)) return false
+      seen.add(id)
+      return true
+    })
+  return { ...row, categories: [row.category, ...extras] }
+}
+
 export async function allowedCategoryIdsForUser(userId: string): Promise<Set<string>> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -151,11 +198,14 @@ router.get("/", async (req: Request, res: Response) => {
       deletedAt: null,
     }
 
+    const andClauses: Record<string, unknown>[] = []
     if (search) {
-      where.OR = [
-        { title: { contains: search, mode: "insensitive" } },
-        { description: { contains: search, mode: "insensitive" } },
-      ]
+      andClauses.push({
+        OR: [
+          { title: { contains: search, mode: "insensitive" } },
+          { description: { contains: search, mode: "insensitive" } },
+        ],
+      })
     }
     if (city) where.city = { equals: city, mode: "insensitive" }
     const userType = searchParams.get("type") || ""
@@ -163,13 +213,21 @@ router.get("/", async (req: Request, res: Response) => {
       where.user = { userTypes: { has: userType } }
     }
     if (category) {
-      where.category = {
+      // Matches the primary shelf OR any extra shelf of the listing.
+      const catMatch = {
         OR: [
           { slug: category },
           { id: category },
         ],
       }
+      andClauses.push({
+        OR: [
+          { category: catMatch },
+          { extraCategories: { some: { category: catMatch } } },
+        ],
+      })
     }
+    if (andClauses.length > 0) where.AND = andClauses
 
     const allowedSort = ["createdAt", "price", "viewCount"]
     const allowedOrder = ["asc", "desc"]
@@ -213,13 +271,25 @@ router.get("/", async (req: Request, res: Response) => {
               icon: true,
             },
           },
+          extraCategories: {
+            select: {
+              category: {
+                select: {
+                  id: true,
+                  name: true,
+                  slug: true,
+                  icon: true,
+                },
+              },
+            },
+          },
         },
       }),
       prisma.serviceListing.count({ where: where as any }),
     ])
 
     res.json({
-      services,
+      services: services.map((s) => withCategories(s as unknown as { category: unknown; extraCategories: { category: unknown }[] })),
       total,
       page,
       totalPages: Math.ceil(total / limit),
@@ -255,6 +325,18 @@ router.get("/:id", async (req: Request, res: Response) => {
             icon: true,
           },
         },
+        extraCategories: {
+          select: {
+            category: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                icon: true,
+              },
+            },
+          },
+        },
       },
     })
 
@@ -281,7 +363,7 @@ router.get("/:id", async (req: Request, res: Response) => {
 
     res.json({
       service: {
-        ...service,
+        ...withCategories(service as unknown as { category: unknown; extraCategories: { category: unknown }[] }),
         avgRating: ratingAgg._avg.rating ? Number(ratingAgg._avg.rating.toFixed(1)) : null,
         reviewCount: ratingAgg._count.rating,
       },
@@ -295,24 +377,25 @@ router.get("/:id", async (req: Request, res: Response) => {
 router.post("/create", authenticate, requireServiceProvider, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.userId
-    const { categoryId, title, description, price, currency, pricePeriod, location, city, region, images, tags } = req.body
+    const { title, description, price, currency, pricePeriod, location, city, region, images, tags } = req.body
+    const shelfIds = normalizeCategoryIds(req.body as Record<string, unknown>)
 
-    if (!categoryId || !title || !description) {
+    if (shelfIds.length === 0 || !title || !description) {
       res.status(400).json({ error: "categoryId, title, and description are required" })
       return
     }
 
-    const category = await prisma.serviceCategory.findUnique({ where: { id: String(categoryId) }, select: { id: true } })
-    if (!category) {
+    const found = await resolveCategoryIds(shelfIds)
+    if (found.length !== shelfIds.length) {
       res.status(400).json({ error: "Invalid categoryId" })
       return
     }
 
-    // Specialty connection: the listing shelf must intersect the provider's
-    // own specialties (alias-aware). Admins bypass via /api/admin/services.
+    // Specialty connection: EVERY shelf must intersect the provider's own
+    // specialties (alias-aware). Admins bypass via /api/admin/services.
     const allowed = await allowedCategoryIdsForUser(userId)
-    if (allowed.size > 0 && !allowed.has(category.id)) {
-      res.status(403).json({ error: "This category is outside your selected specialties. Add the specialty to your business profile first.", code: "CATEGORY_NOT_IN_SPECIALTY" })
+    if (allowed.size > 0 && shelfIds.some((id) => !allowed.has(id))) {
+      res.status(403).json({ error: "A selected category is outside your selected specialties. Add the specialty to your business profile first.", code: "CATEGORY_NOT_IN_SPECIALTY" })
       return
     }
 
@@ -329,7 +412,7 @@ router.post("/create", authenticate, requireServiceProvider, async (req: Request
     const service = await prisma.serviceListing.create({
       data: {
         userId,
-        categoryId,
+        categoryId: shelfIds[0],
         title,
         description,
         price: price ? parseFloat(price) : undefined,
@@ -343,10 +426,19 @@ router.post("/create", authenticate, requireServiceProvider, async (req: Request
         status: "ACTIVE",
         moderationStatus: "APPROVED",
         reviewedAt: new Date(),
+        extraCategories: {
+          create: shelfIds.slice(1).map((id) => ({ categoryId: id })),
+        },
+      },
+      include: {
+        category: { select: { id: true, name: true, slug: true, icon: true } },
+        extraCategories: {
+          select: { category: { select: { id: true, name: true, slug: true, icon: true } } },
+        },
       },
     })
 
-    res.status(201).json({ service })
+    res.status(201).json({ service: withCategories(service as unknown as { category: unknown; extraCategories: { category: unknown }[] }) })
   } catch (error) {
     console.error("[SERVICES]", "Create error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -368,25 +460,39 @@ router.patch("/:id", authenticate, requireServiceProvider, async (req: Request, 
       return
     }
 
-    const { categoryId, title, description, price, currency, pricePeriod, location, city, region, images, tags } = req.body
+    const { title, description, price, currency, pricePeriod, location, city, region, images, tags } = req.body
 
     const data: Record<string, unknown> = {}
-    if (categoryId !== undefined) {
-      // Grandfather: keeping the existing shelf is always allowed (e.g.
+    const shelvesTouched = (req.body as Record<string, unknown>).categoryId !== undefined || (req.body as Record<string, unknown>).categoryIds !== undefined
+    let nextShelves: string[] | null = null
+    if (shelvesTouched) {
+      nextShelves = normalizeCategoryIds(req.body as Record<string, unknown>)
+      const current = await prisma.serviceListingCategory.findMany({
+        where: { serviceListingId: serviceId },
+        select: { categoryId: true },
+      })
+      const currentSet = [existing.categoryId, ...current.map((c) => c.categoryId)].sort()
+      // Grandfather: keeping the exact same shelves is always allowed (e.g.
       // specialties shrank after posting). Only a *change* is guarded.
-      if (categoryId !== existing.categoryId) {
-        const target = await prisma.serviceCategory.findUnique({ where: { id: String(categoryId) }, select: { id: true } })
-        if (!target) {
+      if (JSON.stringify([...nextShelves].sort()) !== JSON.stringify(currentSet)) {
+        if (nextShelves.length === 0) {
+          res.status(400).json({ error: "At least one category is required" })
+          return
+        }
+        const found = await resolveCategoryIds(nextShelves)
+        if (found.length !== nextShelves.length) {
           res.status(400).json({ error: "Invalid categoryId" })
           return
         }
         const allowed = await allowedCategoryIdsForUser(userId)
-        if (allowed.size > 0 && !allowed.has(target.id)) {
-          res.status(403).json({ error: "This category is outside your selected specialties. Add the specialty to your business profile first.", code: "CATEGORY_NOT_IN_SPECIALTY" })
+        if (allowed.size > 0 && nextShelves.some((id) => !allowed.has(id))) {
+          res.status(403).json({ error: "A selected category is outside your selected specialties. Add the specialty to your business profile first.", code: "CATEGORY_NOT_IN_SPECIALTY" })
           return
         }
+        data.categoryId = nextShelves[0]
+      } else {
+        nextShelves = null
       }
-      data.categoryId = categoryId
     }
     if (title !== undefined) data.title = title
     if (description !== undefined) data.description = description
@@ -401,12 +507,32 @@ router.patch("/:id", authenticate, requireServiceProvider, async (req: Request, 
 
     // Edits stay live: do not reset moderationStatus to PENDING_REVIEW.
     // Admins can still REJECT/takedown via PATCH /api/admin/services/:id/moderate.
-    const service = await prisma.serviceListing.update({
-      where: { id: serviceId },
-      data,
+    const service = await prisma.$transaction(async (tx) => {
+      await tx.serviceListing.update({
+        where: { id: serviceId },
+        data,
+      })
+      if (nextShelves) {
+        await tx.serviceListingCategory.deleteMany({ where: { serviceListingId: serviceId } })
+        if (nextShelves.length > 1) {
+          await tx.serviceListingCategory.createMany({
+            data: nextShelves.slice(1).map((id) => ({ serviceListingId: serviceId, categoryId: id })),
+            skipDuplicates: true,
+          })
+        }
+      }
+      return tx.serviceListing.findUnique({
+        where: { id: serviceId },
+        include: {
+          category: { select: { id: true, name: true, slug: true, icon: true } },
+          extraCategories: {
+            select: { category: { select: { id: true, name: true, slug: true, icon: true } } },
+          },
+        },
+      })
     })
 
-    res.json({ service })
+    res.json({ service: withCategories(service as unknown as { category: unknown; extraCategories: { category: unknown }[] }) })
   } catch (error) {
     console.error("[SERVICES]", "Update error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })

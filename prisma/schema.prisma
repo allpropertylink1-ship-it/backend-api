@@ -395,10 +395,28 @@ model ServiceCategory {
   createdAt   DateTime @default(now())
 
   serviceListings ServiceListing[]
+  listingLinks    ServiceListingCategory[]
 
   @@index([parentId])
   @@index([slug])
   @@map("service_categories")
+}
+
+// Phase 7: secondary shelves for a service listing (many-to-many).
+// Primary shelf stays ServiceListing.categoryId; rows here are extras.
+model ServiceListingCategory {
+  id              String   @id @default(uuid())
+  serviceListingId String
+  categoryId      String
+  createdAt       DateTime @default(now())
+
+  serviceListing ServiceListing  @relation(fields: [serviceListingId], references: [id], onDelete: Cascade)
+  category       ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceListingId, categoryId])
+  @@index([serviceListingId])
+  @@index([categoryId])
+  @@map("service_listing_categories")
 }
 
 model ServiceListing {
@@ -422,17 +440,35 @@ model ServiceListing {
   rejectionReason String?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
+  deletedAt       DateTime?
   tags            String[]    @default([])
 
   user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   category ServiceCategory @relation(fields: [categoryId], references: [id])
+
+  // Phase 7: extra shelves — a listing may span several sectors/categories.
+  // `categoryId` stays the primary shelf (backward compatible); rows here are
+  // the additional ones. Guarded by the same specialty check as the primary.
+  extraCategories ServiceListingCategory[]
 
   @@index([userId])
   @@index([categoryId])
   @@index([city])
   @@index([status])
   @@index([moderationStatus])
+  @@index([deletedAt])
   @@map("service_listings")
+}
+
+// Phase 6 (2026-09): permanent-purge slug reservation. Purged property slugs
+// are never reused — the row itself is gone, so the reservation outlives it.
+// Checked alongside Property.slug in uniqueSlug() + create paths.
+model PurgedSlug {
+  slug        String   @id
+  listingType String   @default("PROPERTY")
+  purgedAt    DateTime @default(now())
+
+  @@map("purged_slugs")
 }
 
 model Review {
@@ -562,6 +598,9 @@ model OtpToken {
   type       OtpType
   expiresAt  DateTime
   usedAt     DateTime?
+  // Wrong-code attempts against the latest live code. verify-otp burns the
+  // code (marks used) after MAX_OTP_ATTEMPTS (5) failures.
+  attempts   Int      @default(0)
   metadata   Json?
   createdAt  DateTime @default(now())
 
