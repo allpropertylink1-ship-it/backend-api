@@ -8,6 +8,18 @@ import { authenticate } from "../middleware/auth"
 import { rejectRep } from "../middleware/persona"
 import { userIssues, listingIssues } from "../lib/issues"
 import { sendEmail, sendKycSubmittedAdminEmail } from "../services/email"
+import {
+  validateSpecialties,
+} from "../lib/service-taxonomy"
+
+// Custom services typed during onboarding (Fundi / Service Provider) arrive as
+// UPPER_SNAKE codes from the client. Canonicalize via the shared taxonomy:
+// trim/uppercase/collapse, resolve aliases (PLUMBING_SERVICES -> PLUMBING),
+// dedupe, cap 20 total / 8 per sector. Sector-Other buckets never count.
+function sanitizeSpecialties(input: unknown): string[] {
+  if (!Array.isArray(input)) return []
+  return validateSpecialties(input.filter((r): r is string => typeof r === "string")).valid
+}
 
 function deleteLocalFile(url: string | null | undefined): void {
   if (!url || !url.startsWith("/uploads/")) return
@@ -123,6 +135,19 @@ router.patch("/profile", authenticate, async (req: Request, res: Response) => {
     for (const key of allowed) {
       if (req.body[key] !== undefined) data[key] = req.body[key]
     }
+    if (data.specialties !== undefined) {
+      data.specialties = sanitizeSpecialties(data.specialties)
+      // Validate specialties even when category is unchanged (custom services
+      // typed on the business-profile page arrive here without a category).
+      if (req.body.category === undefined) {
+        const owner = await prisma.user.findUnique({ where: { id: req.user!.userId }, select: { category: true } })
+        const cat = owner?.category
+        if ((cat === "AGENT" || cat === "PROPERTY_OWNER" || cat === "CUSTOMER") && (data.specialties as string[]).length > 0) {
+          res.status(400).json({ error: cat + " does not require specialties" })
+          return
+        }
+      }
+    }
     if (data.category && typeof data.category === "string" && VALID_CATEGORIES.includes(data.category as any)) {
       data.userTypes = [data.category]
       data.primaryUserType = data.category
@@ -154,7 +179,7 @@ router.patch("/password", authenticate, async (req: Request, res: Response) => {
       res.status(400).json({ error: "Cannot change password" })
       return
     }
-    // Phase 2 (2026-09): flagged sessions imply OTP/magic-link/Google proof
+    // Phase 2 (2026-09): flagged sessions imply OTP/magic-link proof
     // (password login is blocked while flagged), so current is waived then.
     const flagged = !!(user as { mustChangePassword?: boolean }).mustChangePassword
     if (!flagged) {
@@ -489,6 +514,13 @@ router.post("/onboarding", authenticate, async (req: Request, res: Response) => 
     for (const key of allowed) {
       if (req.body[key] !== undefined) data[key] = req.body[key]
     }
+    if (data.specialties !== undefined) {
+      data.specialties = sanitizeSpecialties(data.specialties)
+    }
+    if ((category === "FUNDI" || category === "SERVICE_PROVIDER") && (!Array.isArray(data.specialties) || (data.specialties as string[]).length === 0)) {
+      res.status(400).json({ error: "Please select at least one specialty for " + category })
+      return
+    }
     if (req.body.aplAgentId) {
       const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.body.aplAgentId) } })
       if (!agent) { res.status(400).json({ error: "Invalid APL Representative code" }); return }
@@ -531,8 +563,10 @@ async function requireServiceProviderUser(req: Request, res: Response): Promise<
 
 router.get("/properties", authenticate, async (req: Request, res: Response) => {
   try {
+    // Recycle bin view: ?deleted=1 lists soft-deleted only; default hides them.
+    const deletedOnly = (req.query.deleted as string) === "1"
     const listings = await prisma.property.findMany({
-      where: { agentId: req.user!.userId, deletedAt: null },
+      where: { agentId: req.user!.userId, deletedAt: deletedOnly ? { not: null } : null },
       orderBy: { createdAt: "desc" },
       select: {
         id: true, title: true, price: true, currency: true,
@@ -566,7 +600,7 @@ router.get("/services", authenticate, async (req: Request, res: Response) => {
 
   try {
     const services = await prisma.serviceListing.findMany({
-      where: { userId: req.user!.userId },
+      where: { userId: req.user!.userId, deletedAt: (req.query.deleted as string) === "1" ? { not: null } : null },
       orderBy: { createdAt: "desc" },
       include: {
         category: { select: { id: true, name: true, slug: true } },
@@ -611,7 +645,7 @@ router.get("/stats", authenticate, async (req: Request, res: Response) => {
     const userId = req.user!.userId
     const [totalListings, totalServices, unreadNotifications] = await Promise.all([
       prisma.property.count({ where: { agentId: userId, deletedAt: null } }),
-      prisma.serviceListing.count({ where: { userId, status: { not: "INACTIVE" } } }),
+      prisma.serviceListing.count({ where: { userId, status: { not: "INACTIVE" }, deletedAt: null } }),
       prisma.notification.count({ where: { userId, read: false } }),
     ])
     res.json({ stats: { totalListings, totalServices, unreadNotifications } })

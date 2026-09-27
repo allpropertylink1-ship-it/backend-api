@@ -1,8 +1,73 @@
 import { Router, Request, Response, NextFunction } from "express"
+import * as crypto from "crypto"
+import * as fs from "fs"
+import * as path from "path"
 import { prisma } from "../lib/prisma"
+import { Prisma } from "@prisma/client"
 import { authenticate } from "../middleware/auth"
+import { rateLimitMiddleware } from "../middleware/rate-limit"
+import { invalidateCache } from "../lib/cache-invalidate"
+import { getUploadsDir } from "../lib/uploads"
+import { canonicalCode, categorySlugForSpecialty } from "../lib/service-taxonomy"
 
 const router = Router()
+
+/**
+ * Resolve the listing-category ids a user may post under from their
+ * profile specialties (alias-aware). Unknown customs fall back to the
+ * sector-Other / Other buckets they carry (see taxonomy: customs are
+ * always saved alongside their sector's *_OTHER code).
+ */
+export async function allowedCategoryIdsForUser(userId: string): Promise<Set<string>> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { specialties: true },
+  })
+  const specs = (user?.specialties ?? []) as string[]
+  const slugs = new Set<string>()
+  for (const raw of specs) {
+    if (typeof raw !== "string") continue
+    slugs.add(categorySlugForSpecialty(canonicalCode(raw.trim().toUpperCase())))
+  }
+  if (slugs.size === 0) return new Set()
+  const cats = await prisma.serviceCategory.findMany({
+    where: { slug: { in: [...slugs] } },
+    select: { id: true },
+  })
+  return new Set(cats.map((c) => c.id))
+}
+
+async function unlinkServiceFileIfOrphan(fileUrl: string | null | undefined, excludeId: string): Promise<void> {
+  if (!fileUrl || typeof fileUrl !== "string" || !fileUrl.startsWith("/uploads/services/")) return
+  try {
+    const candidates = await prisma.serviceListing.findMany({
+      where: { id: { not: excludeId } },
+      select: { images: true },
+    })
+    for (const row of candidates) {
+      const imgs = (row.images as unknown as string[]) || []
+      if (Array.isArray(imgs) && imgs.includes(fileUrl)) return
+    }
+    const uploadsDir = getUploadsDir()
+    const relative = fileUrl.replace(/^\/uploads\//, "")
+    const filePath = path.join(uploadsDir, relative)
+    const resolved = path.resolve(filePath)
+    const servicesDir = path.resolve(path.join(uploadsDir, "services"))
+    if (!resolved.startsWith(servicesDir)) return
+    try { if (fs.existsSync(resolved)) fs.unlinkSync(resolved) } catch {}
+    const ext = path.extname(resolved)
+    const baseWithoutExt = resolved.slice(0, -ext.length)
+    const thumb = `${baseWithoutExt}-thumb${ext}`
+    try { if (fs.existsSync(thumb)) fs.unlinkSync(thumb) } catch {}
+    const altExt = ext === ".webp" ? ".jpg" : ext === ".jpg" ? ".webp" : null
+    if (altExt) {
+      const altThumb = `${baseWithoutExt}-thumb${altExt}`
+      try { if (fs.existsSync(altThumb)) fs.unlinkSync(altThumb) } catch {}
+    }
+  } catch {
+    // best-effort never fail
+  }
+}
 
 async function requireServiceProvider(req: Request, res: Response, next: NextFunction): Promise<void> {
   if (!req.user) { res.status(401).json({ error: "Authentication required" }); return }
@@ -26,7 +91,7 @@ router.get("/categories", async (_req: Request, res: Response) => {
       orderBy: { name: "asc" },
       include: {
         children: { orderBy: { name: "asc" } },
-        _count: { select: { serviceListings: { where: { moderationStatus: "APPROVED", status: "ACTIVE" } } } },
+        _count: { select: { serviceListings: { where: { moderationStatus: "APPROVED", status: "ACTIVE", deletedAt: null } } } },
       },
     })
 
@@ -35,6 +100,36 @@ router.get("/categories", async (_req: Request, res: Response) => {
     res.json({ categories: rootCategories })
   } catch (error) {
     console.error("[SERVICES]", "Categories list error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+// GET /api/services/categories/mine — per-user filtered tree (private).
+// Only sectors/children intersecting the caller's specialties. Never cached
+// shared: private, no-store (admin api-client + Redis must not reuse it).
+router.get("/categories/mine", authenticate, async (req: Request, res: Response) => {
+  try {
+    const allowed = await allowedCategoryIdsForUser(req.user!.userId)
+    const categories = await prisma.serviceCategory.findMany({
+      orderBy: { name: "asc" },
+      include: {
+        children: { orderBy: { name: "asc" } },
+        _count: { select: { serviceListings: { where: { moderationStatus: "APPROVED", status: "ACTIVE", deletedAt: null } } } },
+      },
+    })
+    const roots = categories
+      .filter((c) => !c.parentId)
+      .map((r) => ({
+        ...r,
+        children: (r as unknown as { children: { id: string }[] }).children.filter((ch) => allowed.has(ch.id)),
+      }))
+      // Keep a root if the root itself is allowed (sector-level listers) or
+      // it still has allowed children. Drop empty sectors entirely.
+      .filter((r) => allowed.has(r.id) || (r as unknown as { children: unknown[] }).children.length > 0)
+    res.setHeader("Cache-Control", "private, no-store")
+    res.json({ categories: roots })
+  } catch (error) {
+    console.error("[SERVICES]", "Categories/mine error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -53,6 +148,7 @@ router.get("/", async (req: Request, res: Response) => {
     const where: Record<string, unknown> = {
       moderationStatus: "APPROVED",
       status: "ACTIVE",
+      deletedAt: null,
     }
 
     if (search) {
@@ -162,7 +258,7 @@ router.get("/:id", async (req: Request, res: Response) => {
       },
     })
 
-    if (!service || service.moderationStatus !== "APPROVED" || service.status !== "ACTIVE") {
+    if (!service || service.deletedAt || service.moderationStatus !== "APPROVED" || service.status !== "ACTIVE") {
       res.status(404).json({ error: "Service listing not found" })
       return
     }
@@ -212,6 +308,14 @@ router.post("/create", authenticate, requireServiceProvider, async (req: Request
       return
     }
 
+    // Specialty connection: the listing shelf must intersect the provider's
+    // own specialties (alias-aware). Admins bypass via /api/admin/services.
+    const allowed = await allowedCategoryIdsForUser(userId)
+    if (allowed.size > 0 && !allowed.has(category.id)) {
+      res.status(403).json({ error: "This category is outside your selected specialties. Add the specialty to your business profile first.", code: "CATEGORY_NOT_IN_SPECIALTY" })
+      return
+    }
+
     // Phase 3 (2026-09): KYC verification is the only gate (mirrors listings).
     const provider = await prisma.user.findUnique({
       where: { id: userId },
@@ -255,7 +359,7 @@ router.patch("/:id", authenticate, requireServiceProvider, async (req: Request, 
     const serviceId = String(req.params.id)
 
     const existing = await prisma.serviceListing.findUnique({ where: { id: serviceId } })
-    if (!existing) {
+    if (!existing || (existing as unknown as { deletedAt: Date | null }).deletedAt) {
       res.status(404).json({ error: "Service listing not found" })
       return
     }
@@ -267,7 +371,23 @@ router.patch("/:id", authenticate, requireServiceProvider, async (req: Request, 
     const { categoryId, title, description, price, currency, pricePeriod, location, city, region, images, tags } = req.body
 
     const data: Record<string, unknown> = {}
-    if (categoryId !== undefined) data.categoryId = categoryId
+    if (categoryId !== undefined) {
+      // Grandfather: keeping the existing shelf is always allowed (e.g.
+      // specialties shrank after posting). Only a *change* is guarded.
+      if (categoryId !== existing.categoryId) {
+        const target = await prisma.serviceCategory.findUnique({ where: { id: String(categoryId) }, select: { id: true } })
+        if (!target) {
+          res.status(400).json({ error: "Invalid categoryId" })
+          return
+        }
+        const allowed = await allowedCategoryIdsForUser(userId)
+        if (allowed.size > 0 && !allowed.has(target.id)) {
+          res.status(403).json({ error: "This category is outside your selected specialties. Add the specialty to your business profile first.", code: "CATEGORY_NOT_IN_SPECIALTY" })
+          return
+        }
+      }
+      data.categoryId = categoryId
+    }
     if (title !== undefined) data.title = title
     if (description !== undefined) data.description = description
     if (price !== undefined) data.price = parseFloat(price)
@@ -299,7 +419,7 @@ router.delete("/:id", authenticate, requireServiceProvider, async (req: Request,
     const serviceId = String(req.params.id)
 
     const existing = await prisma.serviceListing.findUnique({ where: { id: serviceId } })
-    if (!existing) {
+    if (!existing || (existing as unknown as { deletedAt: Date | null }).deletedAt) {
       res.status(404).json({ error: "Service listing not found" })
       return
     }
@@ -308,11 +428,116 @@ router.delete("/:id", authenticate, requireServiceProvider, async (req: Request,
       return
     }
 
-    await prisma.serviceListing.delete({ where: { id: serviceId } })
+    // Soft-delete: day 0 of the 3-day recycle bin. Permanent purge via POST /:id/purge.
+    await prisma.serviceListing.update({ where: { id: serviceId }, data: { deletedAt: new Date() } })
+    try { await invalidateCache("services", "services:*") } catch {}
 
     res.json({ success: true })
   } catch (error) {
     console.error("[SERVICES]", "Delete error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/:id/restore", authenticate, requireServiceProvider, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.userId
+    const serviceId = String(req.params.id)
+
+    const existing = await prisma.serviceListing.findUnique({ where: { id: serviceId } })
+    if (!existing || !(existing as unknown as { deletedAt: Date | null }).deletedAt) {
+      res.status(404).json({ error: "Deleted service listing not found" })
+      return
+    }
+    if (existing.userId !== userId) {
+      res.status(403).json({ error: "Not authorized to restore this service" })
+      return
+    }
+
+    await prisma.serviceListing.update({ where: { id: serviceId }, data: { deletedAt: null } })
+    try { await invalidateCache("services", "services:*") } catch {}
+
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[SERVICES]", "Restore error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+// POST /api/services/:id/purge — permanent, irreversible delete. Requires a
+// prior soft-delete (3-day recycle bin) + exact-title confirmation. Wipes
+// SERVICE_LISTING reviews, files, caches. Writes one minimal SERVICE_PURGE
+// tombstone (no PII/details).
+router.post("/:id/purge", authenticate, requireServiceProvider, rateLimitMiddleware({ max: 5, windowMs: 60 * 60 * 1000, name: "service-purge" }), async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.userId
+    const serviceId = String(req.params.id)
+    const confirmTitle = (req.body as Record<string, unknown>)?.confirmTitle
+
+    const existing = await prisma.serviceListing.findUnique({ where: { id: serviceId } })
+    if (!existing) {
+      res.status(404).json({ error: "Service listing not found" })
+      return
+    }
+    if (!(existing as unknown as { deletedAt: Date | null }).deletedAt) {
+      res.status(400).json({ error: "Listing must be deleted first — it enters a 3-day recycle bin before permanent purge" })
+      return
+    }
+    if (existing.userId !== userId) {
+      res.status(403).json({ error: "Not authorized to permanently delete this service" })
+      return
+    }
+    if (typeof confirmTitle !== "string" || confirmTitle !== existing.title) {
+      res.status(400).json({ error: "confirmTitle must exactly match the listing title" })
+      return
+    }
+
+    const images = (Array.isArray(existing.images) ? (existing.images as unknown as string[]) : []) || []
+
+    await prisma.$transaction(async (tx) => {
+      await tx.review.deleteMany({ where: { targetType: "SERVICE_LISTING", targetId: serviceId } })
+      await tx.serviceListing.delete({ where: { id: serviceId } })
+      await tx.auditLog.create({
+        data: {
+          action: "SERVICE_PURGE",
+          entityType: "SERVICE_LISTING",
+          entityId: serviceId,
+          newData: {
+            titleHash: crypto.createHash("sha256").update(existing.title).digest("hex"),
+            imageCount: images.length,
+            purgedBy: userId,
+          } as unknown as Prisma.InputJsonValue,
+          ipAddress: req.ip || null,
+          userId,
+        },
+      })
+    })
+
+    try {
+      const urls = Array.from(new Set(images.filter((u): u is string => typeof u === "string")))
+      for (const url of urls) {
+        try { await unlinkServiceFileIfOrphan(url, serviceId) } catch {}
+      }
+    } catch {}
+    try { await invalidateCache("services", "services:*") } catch {}
+
+    try {
+      await prisma.notification.create({
+        data: {
+          userId,
+          type: "SYSTEM",
+          title: "Service permanently deleted",
+          message: `"${existing.title}" was permanently deleted. This cannot be undone. Backup copies expire with retention.`,
+          link: "/dashboard/services",
+        },
+      })
+    } catch (error) {
+      console.error("[SERVICES]", "Purge notification error:", error instanceof Error ? error.message : error)
+    }
+
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[SERVICES]", "Purge error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

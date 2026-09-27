@@ -688,9 +688,24 @@ async function findMigrated(type: "prop" | "airbnb" | "land", oldId: number) {
 async function ensureCategory(name: string, type: string): Promise<string> {
   const slug = slugify(name) || "general"
   let cat = await prisma.serviceCategory.findUnique({ where: { slug } })
-  if (!cat) {
-    cat = await prisma.serviceCategory.create({ data: { name, slug, type } })
-  }
+  if (cat) return cat.id
+  // Taxonomy routing: known specialty labels resolve to their canonical shelf
+  // (alias-aware) instead of spawning a duplicate; true strays collect under
+  // the Other root instead of sprawling top-level.
+  try {
+    const { sanitizeSpecialtyCode, canonicalCode, categorySlugForSpecialty } =
+      await import("../../lib/service-taxonomy");
+    const code = canonicalCode(sanitizeSpecialtyCode(name));
+    const taxSlug = categorySlugForSpecialty(code);
+    if (taxSlug && taxSlug !== slug) {
+      const taxCat = await prisma.serviceCategory.findUnique({ where: { slug: taxSlug } });
+      if (taxCat) return taxCat.id;
+    }
+  } catch { /* taxonomy optional — fall through to legacy behavior */ }
+  const otherRoot = await prisma.serviceCategory.findUnique({ where: { slug: "other-services" } });
+  cat = await prisma.serviceCategory.create({
+    data: { name, slug, type, ...(otherRoot ? { parentId: otherRoot.id } : {}) },
+  });
   return cat.id
 }
 
@@ -699,16 +714,16 @@ const FUNDI_CATEGORY_KEYWORDS: [RegExp, string][] = [
   [/electr/i, "electrical"],
   [/carpent|wood|joiner/i, "carpentry"],
   [/paint|spray|panel/i, "painting"],
-  [/weld|fabricat/i, "general-fundi"],
-  [/mason|tile|build/i, "general-fundi"],
-  [/roof/i, "general-fundi"],
-  [/ceiling/i, "general-fundi"],
-  [/repair|fix/i, "general-fundi"],
-  [/mechanic|auto/i, "general-fundi"],
+  [/weld|fabricat/i, "welding"],
+  [/mason|tile|build/i, "masonry"],
+  [/roof/i, "roofing"],
+  [/ceiling/i, "ceiling-works"],
+  [/repair|fix/i, "general-repair"],
+  [/mechanic|auto/i, "auto-mechanic-general"],
   [/security/i, "security"],
   [/clean/i, "cleaning"],
   [/landscap|garden/i, "landscaping"],
-  [/event|mc|decor|dj/i, "general-fundi"],
+  [/event|mc|decor|dj/i, "dj"],
   [/phone|mobile|electronics|electronics/i, "electrical"],
 ]
 

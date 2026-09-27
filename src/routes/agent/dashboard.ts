@@ -1,5 +1,8 @@
 import { Router, Request, Response } from "express"
 import bcrypt from "bcryptjs"
+import * as crypto from "crypto"
+import * as fs from "fs"
+import * as path from "path"
 import { prisma } from "../../lib/prisma"
 import { Prisma } from "@prisma/client"
 import { authenticate } from "../../middleware/auth"
@@ -8,12 +11,51 @@ import { rateLimitMiddleware } from "../../middleware/rate-limit"
 import { uniqueSlug } from "../../lib/slug"
 import { propertyCreateSchema, SUB_TYPES, type PropertyCreateInput } from "../../lib/validations"
 import { invalidateCache } from "../../lib/cache-invalidate"
+import { getUploadsDir } from "../../lib/uploads"
 import { createNotification } from "../../services/notification"
 import { sendListingCreatedByRepEmail } from "../../services/email"
 import { userIssues, listingIssues } from "../../lib/issues"
 import { config } from "../../config"
+import { allowedCategoryIdsForUser } from "../services"
 
 const router = Router()
+
+async function unlinkRepFileIfOrphan(fileUrl: string | null | undefined, excludeId: string): Promise<void> {
+  if (!fileUrl || typeof fileUrl !== "string" || !fileUrl.startsWith("/uploads/properties/")) return
+  try {
+    const referencedCover = await prisma.property.findFirst({
+      where: { id: { not: excludeId }, coverImage: fileUrl },
+      select: { id: true },
+    })
+    if (referencedCover) return
+    const candidates = await prisma.property.findMany({
+      where: { id: { not: excludeId } },
+      select: { images: true },
+    })
+    for (const row of candidates) {
+      const imgs = (row.images as unknown as string[]) || []
+      if (Array.isArray(imgs) && imgs.includes(fileUrl)) return
+    }
+    const uploadsDir = getUploadsDir()
+    const relative = fileUrl.replace(/^\/uploads\//, "")
+    const filePath = path.join(uploadsDir, relative)
+    const resolved = path.resolve(filePath)
+    const propertiesDir = path.resolve(path.join(uploadsDir, "properties"))
+    if (!resolved.startsWith(propertiesDir)) return
+    try { if (fs.existsSync(resolved)) fs.unlinkSync(resolved) } catch {}
+    const ext = path.extname(resolved)
+    const baseWithoutExt = resolved.slice(0, -ext.length)
+    const thumb = `${baseWithoutExt}-thumb${ext}`
+    try { if (fs.existsSync(thumb)) fs.unlinkSync(thumb) } catch {}
+    const altExt = ext === ".webp" ? ".jpg" : ext === ".jpg" ? ".webp" : null
+    if (altExt) {
+      const altThumb = `${baseWithoutExt}-thumb${altExt}`
+      try { if (fs.existsSync(altThumb)) fs.unlinkSync(altThumb) } catch {}
+    }
+  } catch {
+    // best-effort never fail
+  }
+}
 
 router.get("/dashboard", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
   const agentId = req.user!.aplAgentId!
@@ -158,6 +200,7 @@ router.get("/referrals/issues", authenticate, resolveAplAgentId, async (req: Req
         },
       },
       serviceListings: {
+        where: { deletedAt: null },
         orderBy: { createdAt: "desc" },
         select: { id: true, title: true, images: true, city: true, location: true, category: { select: { type: true, name: true } } },
       },
@@ -201,6 +244,9 @@ router.get("/referrals/issues", authenticate, resolveAplAgentId, async (req: Req
 router.get("/referrals/:id", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
   const agentId = req.user!.aplAgentId!
   const referralId = String(req.params.id)
+  // Recycle bin view: ?deleted=1 lists soft-deleted only; default hides them.
+  const deletedOnly = (req.query.deleted as string) === "1"
+  const listingFilter = deletedOnly ? { not: null } : null
 
   const referral = await prisma.user.findFirst({
     where: { id: referralId, aplAgentId: agentId },
@@ -208,12 +254,21 @@ router.get("/referrals/:id", authenticate, resolveAplAgentId, async (req: Reques
       id: true, firstName: true, lastName: true, email: true, phone: true,
       category: true, kycStatus: true, accountStatus: true, createdAt: true,
       properties: {
-        where: { deletedAt: null },
+        where: { deletedAt: listingFilter },
         orderBy: { createdAt: "desc" },
         select: {
           id: true, title: true, slug: true, price: true, currency: true,
           propertyType: true, city: true, status: true, moderationStatus: true,
-          images: true, createdAt: true,
+          images: true, createdAt: true, deletedAt: true,
+        },
+      },
+      serviceListings: {
+        where: { deletedAt: listingFilter },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true, title: true, price: true, currency: true, city: true,
+          status: true, moderationStatus: true, images: true, createdAt: true,
+          deletedAt: true, category: { select: { id: true, name: true } },
         },
       },
     },
@@ -411,6 +466,142 @@ router.delete(
       })
     } catch (e) {
       console.error("[AGENT/DELETE_PROPERTY]", "Audit/notification error:", e)
+    }
+
+    res.json({ success: true })
+  }
+)
+
+// POST /api/agent/referrals/:id/properties/:propertyId/restore - Undo a
+// soft-delete while the row still exists (3-day recycle bin window).
+router.post(
+  "/referrals/:id/properties/:propertyId/restore",
+  authenticate,
+  resolveAplAgentId,
+  async (req: Request, res: Response) => {
+    const agentId = req.user!.aplAgentId!
+    const referralId = String(req.params.id)
+    const propertyId = String(req.params.propertyId)
+
+    const referral = await prisma.user.findFirst({
+      where: { id: referralId, aplAgentId: agentId, deletedAt: null },
+      select: { id: true },
+    })
+    if (!referral) {
+      return res.status(404).json({ error: "Referred user not found" })
+    }
+    const existing = await prisma.property.findFirst({
+      where: { id: propertyId, agentId: referral.id },
+      select: { id: true, deletedAt: true },
+    })
+    if (!existing || !existing.deletedAt) {
+      return res.status(404).json({ error: "Deleted property not found" })
+    }
+
+    await prisma.property.update({ where: { id: propertyId }, data: { deletedAt: null } })
+    try { await invalidateCache("properties", "properties:*") } catch { /* best-effort */ }
+
+    res.json({ success: true })
+  }
+)
+
+// POST /api/agent/referrals/:id/properties/:propertyId/purge - Permanent,
+// irreversible delete on behalf of a referred user. Requires a prior
+// soft-delete (3-day recycle bin), exact-title confirmation, and explicit
+// owner consent. Claims survive nulled + stamped; one minimal
+// PROPERTY_PURGE tombstone is kept; purged slugs are reserved forever.
+router.post(
+  "/referrals/:id/properties/:propertyId/purge",
+  authenticate,
+  resolveAplAgentId,
+  rateLimitMiddleware({ max: 5, windowMs: 60 * 60 * 1000, name: "rep-property-purge" }),
+  async (req: Request, res: Response) => {
+    const agentId = req.user!.aplAgentId!
+    const referralId = String(req.params.id)
+    const propertyId = String(req.params.propertyId)
+    const body = (req.body || {}) as Record<string, unknown>
+
+    const referral = await prisma.user.findFirst({
+      where: { id: referralId, aplAgentId: agentId, deletedAt: null },
+      select: { id: true },
+    })
+    if (!referral) {
+      return res.status(404).json({ error: "Referred user not found" })
+    }
+    const existing = await prisma.property.findFirst({
+      where: { id: propertyId, agentId: referral.id },
+    })
+    if (!existing) {
+      return res.status(404).json({ error: "Property not found" })
+    }
+    if (!existing.deletedAt) {
+      return res.status(400).json({ error: "Listing must be deleted first — it enters a 3-day recycle bin before permanent purge" })
+    }
+    if (body.ownerConsent !== true) {
+      return res.status(400).json({ error: "Owner consent confirmation is required" })
+    }
+    if (typeof body.confirmTitle !== "string" || body.confirmTitle !== existing.title) {
+      return res.status(400).json({ error: "confirmTitle must exactly match the listing title" })
+    }
+
+    const images = (Array.isArray(existing.images) ? (existing.images as unknown as string[]) : []) || []
+    const coverImage = (existing as unknown as { coverImage: string | null }).coverImage ?? null
+    const imageCount = images.length + (coverImage && !images.includes(coverImage) ? 1 : 0)
+
+    await prisma.$transaction(async (tx) => {
+      const linkedClaims = await tx.paymentClaim.findMany({
+        where: { propertyId },
+        select: { id: true, agentNotes: true },
+      })
+      for (const claim of linkedClaims) {
+        const stamp = `[Purged listing "${existing.title}" (${existing.city})]`
+        await tx.paymentClaim.update({
+          where: { id: claim.id },
+          data: { agentNotes: claim.agentNotes ? `${claim.agentNotes}\n${stamp}` : stamp },
+        })
+      }
+      await tx.review.deleteMany({ where: { targetType: "PROPERTY", targetId: propertyId } })
+      await tx.property.delete({ where: { id: propertyId } })
+      try {
+        await tx.purgedSlug.create({ data: { slug: existing.slug, listingType: "PROPERTY" } })
+      } catch {
+        // already reserved — idempotent
+      }
+      await tx.auditLog.create({
+        data: {
+          action: "PROPERTY_PURGE",
+          entityType: "PROPERTY",
+          entityId: propertyId,
+          newData: {
+            titleHash: crypto.createHash("sha256").update(existing.title).digest("hex"),
+            imageCount,
+            purgedBy: req.user!.userId,
+            isRep: true,
+          } as unknown as Prisma.InputJsonValue,
+          ipAddress: req.ip || null,
+          userId: req.user!.userId,
+        },
+      })
+    })
+
+    try {
+      const urls = Array.from(new Set([...images, coverImage].filter((u): u is string => typeof u === "string")))
+      for (const url of urls) {
+        try { await unlinkRepFileIfOrphan(url, propertyId) } catch {}
+      }
+    } catch {}
+    try { await invalidateCache("properties", "properties:*") } catch { /* best-effort */ }
+
+    try {
+      await createNotification({
+        userId: referral.id,
+        type: "SYSTEM",
+        title: "Listing permanently deleted",
+        message: `Your All Property Link representative permanently deleted "${existing.title}". This cannot be undone. Backup copies expire with retention.`,
+        link: "/dashboard/listings",
+      })
+    } catch (e) {
+      console.error("[AGENT/PURGE_PROPERTY]", "Notification error:", e)
     }
 
     res.json({ success: true })
@@ -661,14 +852,37 @@ router.post("/first-password-change", authenticate, resolveAplAgentId, async (re
 // referrals only), edits re-enter review with an audit trail, deletes are
 // hard deletes with owner notification. Consent checkbox required on create.
 
-// GET /api/agent/services/categories - category tree for rep service forms
-router.get("/services/categories", authenticate, resolveAplAgentId, async (_req: Request, res: Response) => {
+// GET /api/agent/services/categories - category tree for rep service forms.
+// ?referralId=<userId> filters the tree to the OWNER's specialties (the
+// rep's own specialties never apply). Without it, returns the full tree.
+// Private, no-store when filtered.
+router.get("/services/categories", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
   try {
     const categories = await prisma.serviceCategory.findMany({
       orderBy: { name: "asc" },
       include: { children: { orderBy: { name: "asc" } } },
     })
-    res.json({ categories: categories.filter((c) => !c.parentId) })
+    const roots = categories.filter((c) => !c.parentId)
+    const referralId = typeof req.query.referralId === "string" ? req.query.referralId : ""
+    if (!referralId) {
+      res.json({ categories: roots })
+      return
+    }
+    const referral = await prisma.user.findFirst({
+      where: { id: referralId, aplAgentId: req.user!.aplAgentId!, deletedAt: null },
+      select: { id: true },
+    })
+    if (!referral) {
+      res.status(404).json({ error: "Referred user not found" })
+      return
+    }
+    const allowed = await allowedCategoryIdsForUser(referral.id)
+    const filtered = roots.map((r) => ({
+      ...r,
+      children: (r as unknown as { children: { id: string }[] }).children.filter((ch) => allowed.has(ch.id)),
+    })).filter((r) => allowed.has(r.id) || (r as unknown as { children: unknown[] }).children.length > 0)
+    res.setHeader("Cache-Control", "private, no-store")
+    res.json({ categories: filtered })
   } catch (error) {
     console.error("[AGENT/SERVICES]", "Categories error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -706,6 +920,11 @@ router.post(
     const category = await prisma.serviceCategory.findUnique({ where: { id: String(categoryId) }, select: { id: true } })
     if (!category) {
       return res.status(400).json({ error: "Invalid categoryId" })
+    }
+    // Owner's specialties govern, not the rep's.
+    const allowedOwner = await allowedCategoryIdsForUser(referral.id)
+    if (allowedOwner.size > 0 && !allowedOwner.has(category.id)) {
+      return res.status(403).json({ error: "This category is outside the owner's selected specialties.", code: "CATEGORY_NOT_IN_SPECIALTY" })
     }
 
     const service = await prisma.serviceListing.create({
@@ -796,18 +1015,27 @@ router.patch(
       return res.status(404).json({ error: "Referred user not found" })
     }
     const existing = await prisma.serviceListing.findUnique({ where: { id: serviceId } })
-    if (!existing || existing.userId !== referral.id) {
+    if (!existing || existing.userId !== referral.id || (existing as unknown as { deletedAt: Date | null }).deletedAt) {
       return res.status(404).json({ error: "Service listing not found" })
     }
 
     const { categoryId, title, description, price, currency, pricePeriod, location, city, region, images } = req.body
     const data: Record<string, unknown> = {}
     if (categoryId !== undefined) {
-      const category = await prisma.serviceCategory.findUnique({ where: { id: String(categoryId) }, select: { id: true } })
-      if (!category) {
-        return res.status(400).json({ error: "Invalid categoryId" })
+      // Grandfather unchanged shelf; guard only real changes against the OWNER's specialties.
+      if (categoryId !== existing.categoryId) {
+        const category = await prisma.serviceCategory.findUnique({ where: { id: String(categoryId) }, select: { id: true } })
+        if (!category) {
+          return res.status(400).json({ error: "Invalid categoryId" })
+        }
+        const allowedOwnerPatch = await allowedCategoryIdsForUser(referral.id)
+        if (allowedOwnerPatch.size > 0 && !allowedOwnerPatch.has(category.id)) {
+          return res.status(403).json({ error: "This category is outside the owner's selected specialties.", code: "CATEGORY_NOT_IN_SPECIALTY" })
+        }
+        data.categoryId = category.id
+      } else {
+        data.categoryId = existing.categoryId
       }
-      data.categoryId = category.id
     }
     if (title !== undefined) data.title = title
     if (description !== undefined) data.description = description
@@ -850,7 +1078,7 @@ router.patch(
   }
 )
 
-// DELETE /api/agent/referrals/:id/services/:serviceId - Delete referral's service
+// DELETE /api/agent/referrals/:id/services/:serviceId - Soft-delete referral's service (day 0 of 3-day bin)
 router.delete(
   "/referrals/:id/services/:serviceId",
   authenticate,
@@ -868,11 +1096,12 @@ router.delete(
       return res.status(404).json({ error: "Referred user not found" })
     }
     const existing = await prisma.serviceListing.findUnique({ where: { id: serviceId } })
-    if (!existing || existing.userId !== referral.id) {
+    if (!existing || existing.userId !== referral.id || (existing as unknown as { deletedAt: Date | null }).deletedAt) {
       return res.status(404).json({ error: "Service listing not found" })
     }
 
-    await prisma.serviceListing.delete({ where: { id: serviceId } })
+    await prisma.serviceListing.update({ where: { id: serviceId }, data: { deletedAt: new Date() } })
+    try { await invalidateCache("services", "services:*") } catch { /* best-effort */ }
 
     try {
       await prisma.auditLog.create({
@@ -894,6 +1123,119 @@ router.delete(
       })
     } catch (e) {
       console.error("[AGENT/DELETE_SERVICE]", "Audit/notification error:", e)
+    }
+
+    res.json({ success: true })
+  }
+)
+
+// POST /api/agent/referrals/:id/services/:serviceId/restore
+router.post(
+  "/referrals/:id/services/:serviceId/restore",
+  authenticate,
+  resolveAplAgentId,
+  async (req: Request, res: Response) => {
+    const agentId = req.user!.aplAgentId!
+    const referralId = String(req.params.id)
+    const serviceId = String(req.params.serviceId)
+
+    const referral = await prisma.user.findFirst({
+      where: { id: referralId, aplAgentId: agentId, deletedAt: null },
+      select: { id: true },
+    })
+    if (!referral) {
+      return res.status(404).json({ error: "Referred user not found" })
+    }
+    const existing = await prisma.serviceListing.findUnique({ where: { id: serviceId } })
+    if (!existing || existing.userId !== referral.id || !(existing as unknown as { deletedAt: Date | null }).deletedAt) {
+      return res.status(404).json({ error: "Deleted service listing not found" })
+    }
+
+    await prisma.serviceListing.update({ where: { id: serviceId }, data: { deletedAt: null } })
+    try { await invalidateCache("services", "services:*") } catch { /* best-effort */ }
+
+    res.json({ success: true })
+  }
+)
+
+// POST /api/agent/referrals/:id/services/:serviceId/purge - Permanent delete
+// on behalf. Requires prior soft-delete + exact title + owner consent.
+router.post(
+  "/referrals/:id/services/:serviceId/purge",
+  authenticate,
+  resolveAplAgentId,
+  rateLimitMiddleware({ max: 5, windowMs: 60 * 60 * 1000, name: "rep-service-purge" }),
+  async (req: Request, res: Response) => {
+    const agentId = req.user!.aplAgentId!
+    const referralId = String(req.params.id)
+    const serviceId = String(req.params.serviceId)
+    const body = (req.body || {}) as Record<string, unknown>
+
+    const referral = await prisma.user.findFirst({
+      where: { id: referralId, aplAgentId: agentId, deletedAt: null },
+      select: { id: true },
+    })
+    if (!referral) {
+      return res.status(404).json({ error: "Referred user not found" })
+    }
+    const existing = await prisma.serviceListing.findUnique({ where: { id: serviceId } })
+    if (!existing || existing.userId !== referral.id) {
+      return res.status(404).json({ error: "Service listing not found" })
+    }
+    if (!(existing as unknown as { deletedAt: Date | null }).deletedAt) {
+      return res.status(400).json({ error: "Listing must be deleted first — it enters a 3-day recycle bin before permanent purge" })
+    }
+    if (body.ownerConsent !== true) {
+      return res.status(400).json({ error: "Owner consent confirmation is required" })
+    }
+    if (typeof body.confirmTitle !== "string" || body.confirmTitle !== existing.title) {
+      return res.status(400).json({ error: "confirmTitle must exactly match the listing title" })
+    }
+
+    const images = (Array.isArray(existing.images) ? (existing.images as unknown as string[]) : []) || []
+
+    await prisma.$transaction(async (tx) => {
+      await tx.review.deleteMany({ where: { targetType: "SERVICE_LISTING", targetId: serviceId } })
+      await tx.serviceListing.delete({ where: { id: serviceId } })
+      await tx.auditLog.create({
+        data: {
+          action: "SERVICE_PURGE",
+          entityType: "SERVICE_LISTING",
+          entityId: serviceId,
+          newData: {
+            titleHash: crypto.createHash("sha256").update(existing.title).digest("hex"),
+            imageCount: images.length,
+            purgedBy: req.user!.userId,
+            isRep: true,
+          } as unknown as Prisma.InputJsonValue,
+          ipAddress: req.ip || null,
+          userId: req.user!.userId,
+        },
+      })
+    })
+
+    try {
+      const urls = Array.from(new Set(images.filter((u): u is string => typeof u === "string" && u.startsWith("/uploads/services/"))))
+      for (const url of urls) {
+        const uploadsDir = getUploadsDir()
+        const resolved = path.resolve(path.join(uploadsDir, url.replace(/^\/uploads\//, "")))
+        const servicesDir = path.resolve(path.join(uploadsDir, "services"))
+        if (!resolved.startsWith(servicesDir)) continue
+        try { if (fs.existsSync(resolved)) fs.unlinkSync(resolved) } catch {}
+      }
+    } catch {}
+    try { await invalidateCache("services", "services:*") } catch { /* best-effort */ }
+
+    try {
+      await createNotification({
+        userId: referral.id,
+        type: "SYSTEM",
+        title: "Service permanently deleted",
+        message: `Your All Property Link representative permanently deleted "${existing.title}". This cannot be undone. Backup copies expire with retention.`,
+        link: "/dashboard/services",
+      })
+    } catch (e) {
+      console.error("[AGENT/PURGE_SERVICE]", "Notification error:", e)
     }
 
     res.json({ success: true })
