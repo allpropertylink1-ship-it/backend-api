@@ -16,7 +16,7 @@ import { createNotification } from "../../services/notification"
 import { sendListingCreatedByRepEmail } from "../../services/email"
 import { userIssues, listingIssues } from "../../lib/issues"
 import { config } from "../../config"
-import { allowedCategoryIdsForUser, normalizeCategoryIds, resolveCategoryIds, withCategories } from "../services"
+import { allowedCategoryIdsForUser, isValidCoverRef, normalizeCategoryIds, resolveCategoryIds, sanitizeShelfPrices, withCategories } from "../services"
 
 const router = Router()
 
@@ -913,8 +913,13 @@ router.post(
       return res.status(400).json({ error: "Owner consent confirmation is required" })
     }
 
-    const { title, description, price, currency, pricePeriod, location, city, region, images } = req.body
+    const { title, description, price, pricePeriod, location, city, region, images } = req.body
     const shelfIds = normalizeCategoryIds(req.body as Record<string, unknown>)
+    // Currency is always KES (no selector in UI).
+    const shelfPrices = sanitizeShelfPrices((req.body as Record<string, unknown>).shelfPrices, shelfIds)
+    const coverImage = isValidCoverRef((req.body as Record<string, unknown>).coverImage)
+      ? ((req.body as Record<string, unknown>).coverImage as string)
+      : undefined
     if (shelfIds.length === 0 || !title || !description) {
       return res.status(400).json({ error: "categoryId, title, and description are required" })
     }
@@ -934,9 +939,11 @@ router.post(
         categoryId: shelfIds[0],
         title,
         description,
-        price: price != null ? parseFloat(price) : undefined,
-        currency: currency || "KES",
+        price: price != null ? parseFloat(price as string) : undefined,
+        currency: "KES",
         pricePeriod: pricePeriod || "TOTAL",
+        shelfPrices: shelfPrices && shelfPrices.length > 0 ? shelfPrices : undefined,
+        coverImage,
         location,
         city,
         region,
@@ -1028,19 +1035,20 @@ router.patch(
       return res.status(404).json({ error: "Service listing not found" })
     }
 
-    const { title, description, price, currency, pricePeriod, location, city, region, images } = req.body
+    const { title, description, price, pricePeriod, location, city, region, images } = req.body
     const data: Record<string, unknown> = {}
     const shelvesTouched =
       (req.body as Record<string, unknown>).categoryId !== undefined ||
       (req.body as Record<string, unknown>).categoryIds !== undefined
     let nextShelves: string[] | null = null
+    let currentSet: string[] = []
     if (shelvesTouched) {
       nextShelves = normalizeCategoryIds(req.body as Record<string, unknown>)
       const current = await prisma.serviceListingCategory.findMany({
         where: { serviceListingId: serviceId },
         select: { categoryId: true },
       })
-      const currentSet = [existing.categoryId, ...current.map((c) => c.categoryId)].sort()
+      currentSet = [existing.categoryId, ...current.map((c) => c.categoryId)].sort()
       // Grandfather unchanged shelves; guard only real changes against the OWNER's specialties.
       if (JSON.stringify([...nextShelves].sort()) !== JSON.stringify(currentSet)) {
         if (nextShelves.length === 0) {
@@ -1061,9 +1069,25 @@ router.patch(
     }
     if (title !== undefined) data.title = title
     if (description !== undefined) data.description = description
-    if (price !== undefined) data.price = parseFloat(price)
-    if (currency !== undefined) data.currency = currency
+    if (price !== undefined) data.price = price ? parseFloat(price as string) : null
+    data.currency = "KES"
     if (pricePeriod !== undefined) data.pricePeriod = pricePeriod
+    if ((req.body as Record<string, unknown>).shelfPrices !== undefined) {
+      let shelvesForPrices = nextShelves ?? currentSet
+      if (shelvesForPrices.length === 0) {
+        const current = await prisma.serviceListingCategory.findMany({
+          where: { serviceListingId: serviceId },
+          select: { categoryId: true },
+        })
+        shelvesForPrices = [existing.categoryId, ...current.map((c) => c.categoryId)]
+      }
+      data.shelfPrices = sanitizeShelfPrices((req.body as Record<string, unknown>).shelfPrices, shelvesForPrices) ?? []
+    }
+    if ((req.body as Record<string, unknown>).coverImage !== undefined) {
+      data.coverImage = isValidCoverRef((req.body as Record<string, unknown>).coverImage)
+        ? ((req.body as Record<string, unknown>).coverImage as string)
+        : null
+    }
     if (location !== undefined) data.location = location
     if (city !== undefined) data.city = city
     if (region !== undefined) data.region = region

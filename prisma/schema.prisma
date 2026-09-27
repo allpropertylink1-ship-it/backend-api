@@ -428,6 +428,11 @@ model ServiceListing {
   price           Decimal?    @db.Decimal(12, 2)
   currency        String      @default("KES")
   pricePeriod     PricePeriod @default(TOTAL)
+  // Phase 7: optional per-shelf prices [{categoryId, price}]. Overall `price`
+  // applies where a shelf has no override; all optional; currency always KES.
+  shelfPrices     Json?
+  // Phase 7: explicit cover photo (first gallery frame shown to customers).
+  coverImage      String?
   location        String?
   city            String?
   region          String?

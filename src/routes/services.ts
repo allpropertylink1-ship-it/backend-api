@@ -65,6 +65,38 @@ export function withCategories<T extends {
   return { ...row, categories: [row.category, ...extras] }
 }
 
+/**
+ * Sanitize per-shelf prices [{categoryId, price}]. Every entry must point at
+ * one of the listing's own shelves with a finite non-negative price.
+ * Returns undefined when input isn't an array (field left untouched on PATCH).
+ */
+export function sanitizeShelfPrices(
+  input: unknown,
+  shelfIds: string[]
+): { categoryId: string; price: number }[] | undefined {
+  if (!Array.isArray(input)) return undefined
+  const out: { categoryId: string; price: number }[] = []
+  for (const row of input) {
+    if (typeof row !== "object" || row === null) continue
+    const r = row as Record<string, unknown>
+    const categoryId = String(r.categoryId || "").trim()
+    const price = typeof r.price === "number" ? r.price : parseFloat(String(r.price ?? ""))
+    if (!categoryId || !shelfIds.includes(categoryId)) continue
+    if (!Number.isFinite(price) || price < 0) continue
+    if (out.some((e) => e.categoryId === categoryId)) continue
+    out.push({ categoryId, price })
+  }
+  return out
+}
+
+export function isValidCoverRef(v: unknown): v is string {
+  return (
+    typeof v === "string" &&
+    v.length > 0 &&
+    (v.startsWith("/uploads/") || v.startsWith("https://") || v.startsWith("http://localhost"))
+  )
+}
+
 export async function allowedCategoryIdsForUser(userId: string): Promise<Set<string>> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -248,6 +280,8 @@ router.get("/", async (req: Request, res: Response) => {
           price: true,
           currency: true,
           pricePeriod: true,
+          shelfPrices: true,
+          coverImage: true,
           location: true,
           city: true,
           region: true,
@@ -377,8 +411,13 @@ router.get("/:id", async (req: Request, res: Response) => {
 router.post("/create", authenticate, requireServiceProvider, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.userId
-    const { title, description, price, currency, pricePeriod, location, city, region, images, tags } = req.body
+    const { title, description, price, pricePeriod, location, city, region, images, tags } = req.body
     const shelfIds = normalizeCategoryIds(req.body as Record<string, unknown>)
+    // Currency is always KES (no selector in UI); ignore anything else.
+    const shelfPrices = sanitizeShelfPrices((req.body as Record<string, unknown>).shelfPrices, shelfIds)
+    const coverImage = isValidCoverRef((req.body as Record<string, unknown>).coverImage)
+      ? ((req.body as Record<string, unknown>).coverImage as string)
+      : undefined
 
     if (shelfIds.length === 0 || !title || !description) {
       res.status(400).json({ error: "categoryId, title, and description are required" })
@@ -416,8 +455,10 @@ router.post("/create", authenticate, requireServiceProvider, async (req: Request
         title,
         description,
         price: price ? parseFloat(price) : undefined,
-        currency: currency || "KES",
+        currency: "KES",
         pricePeriod: pricePeriod || "TOTAL",
+        shelfPrices: shelfPrices && shelfPrices.length > 0 ? shelfPrices : undefined,
+        coverImage,
         location,
         city,
         region,
@@ -460,18 +501,19 @@ router.patch("/:id", authenticate, requireServiceProvider, async (req: Request, 
       return
     }
 
-    const { title, description, price, currency, pricePeriod, location, city, region, images, tags } = req.body
+    const { title, description, price, pricePeriod, location, city, region, images, tags } = req.body
 
     const data: Record<string, unknown> = {}
     const shelvesTouched = (req.body as Record<string, unknown>).categoryId !== undefined || (req.body as Record<string, unknown>).categoryIds !== undefined
     let nextShelves: string[] | null = null
+    let currentSet: string[] = []
     if (shelvesTouched) {
       nextShelves = normalizeCategoryIds(req.body as Record<string, unknown>)
       const current = await prisma.serviceListingCategory.findMany({
         where: { serviceListingId: serviceId },
         select: { categoryId: true },
       })
-      const currentSet = [existing.categoryId, ...current.map((c) => c.categoryId)].sort()
+      currentSet = [existing.categoryId, ...current.map((c) => c.categoryId)].sort()
       // Grandfather: keeping the exact same shelves is always allowed (e.g.
       // specialties shrank after posting). Only a *change* is guarded.
       if (JSON.stringify([...nextShelves].sort()) !== JSON.stringify(currentSet)) {
@@ -496,9 +538,28 @@ router.patch("/:id", authenticate, requireServiceProvider, async (req: Request, 
     }
     if (title !== undefined) data.title = title
     if (description !== undefined) data.description = description
-    if (price !== undefined) data.price = parseFloat(price)
-    if (currency !== undefined) data.currency = currency
+    // Price is optional: empty clears it (null). Currency is always KES.
+    if (price !== undefined) data.price = price ? parseFloat(price as string) : null
+    data.currency = "KES"
     if (pricePeriod !== undefined) data.pricePeriod = pricePeriod
+    if ((req.body as Record<string, unknown>).shelfPrices !== undefined) {
+      // Validate per-shelf prices against the listing's resulting shelves
+      // (the new set when shelves change, else the stored set).
+      let shelvesForPrices = nextShelves ?? currentSet
+      if (shelvesForPrices.length === 0) {
+        const current = await prisma.serviceListingCategory.findMany({
+          where: { serviceListingId: serviceId },
+          select: { categoryId: true },
+        })
+        shelvesForPrices = [existing.categoryId, ...current.map((c) => c.categoryId)]
+      }
+      data.shelfPrices = sanitizeShelfPrices((req.body as Record<string, unknown>).shelfPrices, shelvesForPrices) ?? []
+    }
+    if ((req.body as Record<string, unknown>).coverImage !== undefined) {
+      data.coverImage = isValidCoverRef((req.body as Record<string, unknown>).coverImage)
+        ? ((req.body as Record<string, unknown>).coverImage as string)
+        : null
+    }
     if (location !== undefined) data.location = location
     if (city !== undefined) data.city = city
     if (region !== undefined) data.region = region
