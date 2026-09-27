@@ -3,6 +3,11 @@ import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { invalidateCache } from "../../lib/cache-invalidate"
+import {
+  SECTORS,
+  SPECIALTY_ALIASES,
+  categorySlugForSpecialty,
+} from "../../lib/service-taxonomy"
 
 const router = Router()
 
@@ -108,7 +113,7 @@ router.post("/merge", requireAdmin, requirePermission("services", "write"), asyn
       if (!target) { res.status(400).json({ error: `Target category not found: ${targetSlug}` }); return }
       if (source.id === target.id) { res.status(400).json({ error: `Source equals target: ${source.name}` }); return }
       const [listings, children] = await Promise.all([
-        prisma.serviceListing.count({ where: { categoryId: source.id } }),
+        prisma.serviceListing.count({ where: { categoryId: source.id, deletedAt: null } }),
         prisma.serviceCategory.count({ where: { parentId: source.id } }),
       ])
       plan.push({ sourceId: source.id, sourceName: source.name, sourceSlug: source.slug, targetId: target.id, targetName: target.name, targetSlug: target.slug, listings, children })
@@ -137,6 +142,47 @@ router.post("/merge", requireAdmin, requirePermission("services", "write"), asyn
     res.json({ success: true, moved, deleted, plan })
   } catch (error) {
     console.error("[ADMIN/CATEGORIES]", "Merge error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+// POST /seed-taxonomy — one-shot/idempotent sector rollout.
+// Upserts the 17 sector roots + canonical specialty children from the
+// shared taxonomy lib (aliases share one shelf, no duplicates). Audited.
+router.post("/seed-taxonomy", requireAdmin, requirePermission("services", "write"), async (req: Request, res: Response) => {
+  try {
+    let roots = 0
+    let children = 0
+    for (const sector of SECTORS) {
+      const rootSlug = sector.id === "OTHER" ? "other-services" : slugify(sector.name)
+      const root = await prisma.serviceCategory.upsert({
+        where: { slug: rootSlug },
+        update: { name: sector.name, type: sector.persona },
+        create: { name: sector.name, slug: rootSlug, description: `${sector.name} services`, type: sector.persona },
+      })
+      roots++
+      for (const sp of sector.specialties) {
+        if (SPECIALTY_ALIASES[sp.code]) continue
+        const slug = sp.code === "OTHER_CUSTOM" ? "other" : categorySlugForSpecialty(sp.code)
+        await prisma.serviceCategory.upsert({
+          where: { slug },
+          update: { name: sp.label, type: sector.persona, parentId: root.id },
+          create: { name: sp.label, slug, description: `${sp.label} services`, type: sector.persona, parentId: root.id },
+        })
+        children++
+      }
+    }
+    await invalidateCache("services:*")
+    await prisma.auditLog.create({
+      data: {
+        action: "SEED_TAXONOMY",
+        entityType: "SERVICE_CATEGORY",
+        newData: { roots, children, adminId: req.adminId, adminEmail: req.adminEmail },
+      },
+    })
+    res.json({ success: true, roots, children })
+  } catch (error) {
+    console.error("[ADMIN/CATEGORIES]", "Seed-taxonomy error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -194,7 +240,7 @@ router.delete("/:id", requireAdmin, requirePermission("services", "write"), asyn
   try {
     const id = String(req.params.id)
     const [listingCount, childCount] = await Promise.all([
-      prisma.serviceListing.count({ where: { categoryId: id } }),
+      prisma.serviceListing.count({ where: { categoryId: id, deletedAt: null } }),
       prisma.serviceCategory.count({ where: { parentId: id } }),
     ])
     if (listingCount > 0) {
