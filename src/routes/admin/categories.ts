@@ -147,45 +147,63 @@ router.post("/merge", requireAdmin, requirePermission("services", "write"), asyn
 })
 
 // POST /seed-taxonomy — one-shot/idempotent sector rollout.
-// Upserts the 17 sector roots + canonical specialty children from the
-// shared taxonomy lib (aliases share one shelf, no duplicates). Audited.
+// ~200 sequential upserts on shared hosting outlast the 8s admin-panel
+// proxy timeout, so the work runs in the background: this returns
+// { started: true } immediately and the client polls GET / until the
+// roots appear. Re-running while active returns { running: true }.
+let taxonomySeeding = false;
 router.post("/seed-taxonomy", requireAdmin, requirePermission("services", "write"), async (req: Request, res: Response) => {
   try {
-    let roots = 0
-    let children = 0
-    for (const sector of SECTORS) {
-      const rootSlug = sector.id === "OTHER" ? "other-services" : slugify(sector.name)
-      const root = await prisma.serviceCategory.upsert({
-        where: { slug: rootSlug },
-        update: { name: sector.name, type: sector.persona },
-        create: { name: sector.name, slug: rootSlug, description: `${sector.name} services`, type: sector.persona },
-      })
-      roots++
-      for (const sp of sector.specialties) {
-        if (SPECIALTY_ALIASES[sp.code]) continue
-        const slug = sp.code === "OTHER_CUSTOM" ? "other" : categorySlugForSpecialty(sp.code)
-        await prisma.serviceCategory.upsert({
-          where: { slug },
-          update: { name: sp.label, type: sector.persona, parentId: root.id },
-          create: { name: sp.label, slug, description: `${sp.label} services`, type: sector.persona, parentId: root.id },
-        })
-        children++
-      }
+    if (taxonomySeeding) {
+      res.json({ running: true });
+      return;
     }
-    await invalidateCache("services:*")
-    await prisma.auditLog.create({
-      data: {
-        action: "SEED_TAXONOMY",
-        entityType: "SERVICE_CATEGORY",
-        newData: { roots, children, adminId: req.adminId, adminEmail: req.adminEmail },
-      },
-    })
-    res.json({ success: true, roots, children })
+    taxonomySeeding = true;
+    const adminId = req.adminId;
+    const adminEmail = req.adminEmail;
+    void (async () => {
+      try {
+        let roots = 0;
+        let children = 0;
+        for (const sector of SECTORS) {
+          const rootSlug = sector.id === "OTHER" ? "other-services" : slugify(sector.name);
+          const root = await prisma.serviceCategory.upsert({
+            where: { slug: rootSlug },
+            update: { name: sector.name, type: sector.persona },
+            create: { name: sector.name, slug: rootSlug, description: `${sector.name} services`, type: sector.persona },
+          });
+          roots++;
+          for (const sp of sector.specialties) {
+            if (SPECIALTY_ALIASES[sp.code]) continue;
+            const slug = sp.code === "OTHER_CUSTOM" ? "other" : categorySlugForSpecialty(sp.code);
+            await prisma.serviceCategory.upsert({
+              where: { slug },
+              update: { name: sp.label, type: sector.persona, parentId: root.id },
+              create: { name: sp.label, slug, description: `${sp.label} services`, type: sector.persona, parentId: root.id },
+            });
+            children++;
+          }
+        }
+        await invalidateCache("services:*");
+        await prisma.auditLog.create({
+          data: {
+            action: "SEED_TAXONOMY",
+            entityType: "SERVICE_CATEGORY",
+            newData: { roots, children, adminId, adminEmail },
+          },
+        });
+      } catch (error) {
+        console.error("[ADMIN/CATEGORIES]", "Seed-taxonomy background error:", error instanceof Error ? error.message : error);
+      } finally {
+        taxonomySeeding = false;
+      }
+    })();
+    res.json({ started: true });
   } catch (error) {
-    console.error("[ADMIN/CATEGORIES]", "Seed-taxonomy error:", error instanceof Error ? error.message : error)
-    res.status(500).json({ error: "Internal server error" })
+    console.error("[ADMIN/CATEGORIES]", "Seed-taxonomy error:", error instanceof Error ? error.message : error);
+    res.status(500).json({ error: "Internal server error" });
   }
-})
+});
 
 router.patch("/:id", requireAdmin, requirePermission("services", "write"), async (req: Request, res: Response) => {
   try {
