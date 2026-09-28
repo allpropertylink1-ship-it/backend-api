@@ -10,6 +10,7 @@ import { SUB_TYPES } from "../lib/validations"
 import { buildPropertyWhere } from "../lib/property-filters"
 import { invalidateCache } from "../lib/cache-invalidate"
 import { getUploadsDir } from "../lib/uploads"
+import * as crypto from "crypto"
 import * as fs from "fs"
 import * as path from "path"
 
@@ -71,6 +72,17 @@ async function unlinkIfOrphan(oldUrl: string | null | undefined, excludeId: stri
   }
 }
 
+async function unlinkImagesIfOrphan(urls: Array<string | null | undefined>, excludeId: string): Promise<void> {
+  const unique = Array.from(new Set((urls || []).filter((u): u is string => typeof u === "string" && u.startsWith("/uploads/properties/"))))
+  for (const url of unique) {
+    try { await unlinkIfOrphan(url, excludeId) } catch {}
+  }
+}
+
+function titleHash(title: string): string {
+  return crypto.createHash("sha256").update(title).digest("hex")
+}
+
 router.get("/", async (req: Request, res: Response) => {
   try {
     const { searchParams } = new URL(req.url, `http://${req.headers.host}`)
@@ -116,7 +128,7 @@ router.get("/", async (req: Request, res: Response) => {
           propertyType: true, listingPurpose: true, status: true, city: true, region: true,
           bedrooms: true, bathrooms: true, area: true, images: true, coverImage: true,
           isFeatured: true, createdAt: true,
-          agent: { select: { id: true, firstName: true, lastName: true, avatar: true, phone: true } },
+          agent: { select: { id: true, firstName: true, lastName: true, avatar: true, phone: true, companyName: true, userTypes: true } },
         },
       }),
       prisma.property.count({ where: where as any }),
@@ -394,7 +406,7 @@ router.delete("/:id", authenticate, async (req: Request, res: Response) => {
       data: { deletedAt: new Date() },
     })
 
-    try { await invalidateCache("properties:*") } catch {}
+    try { await invalidateCache("properties", "properties:*") } catch {}
 
     if (isRep) {
       try {
@@ -427,6 +439,141 @@ router.delete("/:id", authenticate, async (req: Request, res: Response) => {
     res.json({ success: true })
   } catch (error) {
     console.error("[PROPERTIES]", "Delete error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+// POST /api/properties/:id/restore — undo a soft-delete while the row still
+// exists (3-day recycle bin window; auto-purge removes it afterwards).
+router.post("/:id/restore", authenticate, async (req: Request, res: Response) => {
+  try {
+    const propertyId = String(req.params.id)
+    const userId = req.user!.userId
+
+    const existing = await prisma.property.findUnique({
+      where: { id: propertyId },
+      include: { agent: { select: { id: true, aplAgentId: true } } },
+    })
+    if (!existing || !existing.deletedAt) {
+      res.status(404).json({ error: "Deleted property not found" })
+      return
+    }
+    const isOwner = existing.agentId === userId
+    const isAdmin = req.user!.role === "ADMIN"
+    const isRep = !isOwner && !isAdmin && req.user!.aplAgentId != null && existing.agent?.aplAgentId === req.user!.aplAgentId
+    if (!isOwner && !isAdmin && !isRep) {
+      res.status(403).json({ error: "Not authorized to restore this property" })
+      return
+    }
+
+    await prisma.property.update({ where: { id: propertyId }, data: { deletedAt: null } })
+    try { await invalidateCache("properties", "properties:*") } catch {}
+
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[PROPERTIES]", "Restore error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+// POST /api/properties/:id/purge — permanent, irreversible delete.
+// Requires a prior soft-delete (3-day recycle bin), exact-title confirmation,
+// and wipes: reviews (polymorphic targetId), files, caches. Linked payment
+// claims survive with propertyId nulled (SetNull) + title snapshot in
+// agentNotes. Writes one minimal PROPERTY_PURGE tombstone (no PII/details).
+// Purged slugs are reserved forever via purged_slugs.
+router.post("/:id/purge", authenticate, rateLimitMiddleware({ max: 5, windowMs: 60 * 60 * 1000, name: "property-purge" }), async (req: Request, res: Response) => {
+  try {
+    const propertyId = String(req.params.id)
+    const userId = req.user!.userId
+    const confirmTitle = (req.body as Record<string, unknown>)?.confirmTitle
+
+    const existing = await prisma.property.findUnique({
+      where: { id: propertyId },
+      include: { agent: { select: { id: true, aplAgentId: true } } },
+    })
+    if (!existing) {
+      res.status(404).json({ error: "Property not found" })
+      return
+    }
+    if (!existing.deletedAt) {
+      res.status(400).json({ error: "Listing must be deleted first — it enters a 3-day recycle bin before permanent purge" })
+      return
+    }
+    const isOwner = existing.agentId === userId
+    const isAdmin = req.user!.role === "ADMIN"
+    const isRep = !isOwner && !isAdmin && req.user!.aplAgentId != null && existing.agent?.aplAgentId === req.user!.aplAgentId
+    if (!isOwner && !isAdmin && !isRep) {
+      res.status(403).json({ error: "Not authorized to permanently delete this property" })
+      return
+    }
+    if (typeof confirmTitle !== "string" || confirmTitle !== existing.title) {
+      res.status(400).json({ error: "confirmTitle must exactly match the listing title" })
+      return
+    }
+
+    const images = (Array.isArray(existing.images) ? (existing.images as unknown as string[]) : []) || []
+    const coverImage = (existing as unknown as { coverImage: string | null }).coverImage ?? null
+    const imageCount = images.length + (coverImage && !images.includes(coverImage) ? 1 : 0)
+
+    await prisma.$transaction(async (tx) => {
+      const linkedClaims = await tx.paymentClaim.findMany({
+        where: { propertyId },
+        select: { id: true, agentNotes: true },
+      })
+      for (const claim of linkedClaims) {
+        const stamp = `[Purged listing "${existing.title}" (${existing.city})]`
+        await tx.paymentClaim.update({
+          where: { id: claim.id },
+          data: { agentNotes: claim.agentNotes ? `${claim.agentNotes}\n${stamp}` : stamp },
+        })
+      }
+      await tx.review.deleteMany({ where: { targetType: "PROPERTY", targetId: propertyId } })
+      await tx.property.delete({ where: { id: propertyId } })
+      try {
+        await tx.purgedSlug.create({ data: { slug: existing.slug, listingType: "PROPERTY" } })
+      } catch {
+        // already reserved — idempotent
+      }
+      await tx.auditLog.create({
+        data: {
+          action: "PROPERTY_PURGE",
+          entityType: "PROPERTY",
+          entityId: propertyId,
+          newData: {
+            titleHash: titleHash(existing.title),
+            imageCount,
+            purgedBy: userId,
+            isRep,
+          } as unknown as Prisma.InputJsonValue,
+          ipAddress: req.ip || null,
+          userId,
+        },
+      })
+    })
+
+    try { await unlinkImagesIfOrphan([...images, coverImage], propertyId) } catch {}
+    try { await invalidateCache("properties", "properties:*") } catch {}
+
+    if (existing.agentId) {
+      try {
+        await prisma.notification.create({
+          data: {
+            userId: existing.agentId,
+            type: "SYSTEM",
+            title: "Listing permanently deleted",
+            message: `"${existing.title}" was permanently deleted. This cannot be undone. Backup copies expire with retention.`,
+            link: "/dashboard/listings",
+          },
+        })
+      } catch (error) {
+        console.error("[PROPERTIES]", "Purge notification error:", error instanceof Error ? error.message : error)
+      }
+    }
+
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[PROPERTIES]", "Purge error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
