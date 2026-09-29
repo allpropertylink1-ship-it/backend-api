@@ -167,6 +167,7 @@ model User {
   properties         Property[]
   serviceListings    ServiceListing[]
   reviews            Review[]
+  reviewResponses    ReviewResponse[] @relation("ResponseAuthor")
   auditLogs          AuditLog[]
   accounts           Account[]
   sessions           Session[]
@@ -485,12 +486,29 @@ model Review {
   comment    String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime?
+  deletedAt  DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  response ReviewResponse? @relation("ReviewThread")
 
   @@index([targetType, targetId])
   @@index([userId])
   @@map("reviews")
+}
+
+model ReviewResponse {
+  id          String   @id @default(uuid())
+  reviewId    String   @unique
+  responderId String
+  comment     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime?
+
+  review    Review @relation("ReviewThread", fields: [reviewId], references: [id], onDelete: Cascade)
+  responder User   @relation("ResponseAuthor", fields: [responderId], references: [id], onDelete: Cascade)
+
+  @@index([responderId])
+  @@map("review_responses")
 }
 
 model Notification {
