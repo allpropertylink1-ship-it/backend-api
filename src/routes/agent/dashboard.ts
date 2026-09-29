@@ -16,7 +16,7 @@ import { createNotification } from "../../services/notification"
 import { sendListingCreatedByRepEmail } from "../../services/email"
 import { userIssues, listingIssues } from "../../lib/issues"
 import { config } from "../../config"
-import { allowedCategoryIdsForUser, isValidCoverRef, normalizeCategoryIds, resolveCategoryIds, sanitizeShelfPrices, withCategories } from "../services"
+import { allowedCategoryIdsForUser, countActiveServiceListings, isValidCoverRef, normalizeCategoryIds, resolveCategoryIds, sanitizeShelfPrices, SINGLE_LISTING_LIMIT_CODE, withCategories } from "../services"
 
 const router = Router()
 
@@ -912,6 +912,11 @@ router.post(
     if (req.body.ownerConsent !== true) {
       return res.status(400).json({ error: "Owner consent confirmation is required" })
     }
+    // Single-listing plan: one ACTIVE listing per user (soft-deleted don't count).
+    // Mirrors POST /api/services/create — reps cannot bypass it on behalf.
+    if ((await countActiveServiceListings(referral.id)) >= 1) {
+      return res.status(409).json({ error: "Owner already has an active service listing. Edit it instead of creating a new one.", code: SINGLE_LISTING_LIMIT_CODE })
+    }
 
     const { title, description, price, pricePeriod, location, city, region, images } = req.body
     const shelfIds = normalizeCategoryIds(req.body as Record<string, unknown>)
@@ -1215,6 +1220,10 @@ router.post(
     const existing = await prisma.serviceListing.findUnique({ where: { id: serviceId } })
     if (!existing || existing.userId !== referral.id || !(existing as unknown as { deletedAt: Date | null }).deletedAt) {
       return res.status(404).json({ error: "Deleted service listing not found" })
+    }
+    // Single-listing plan: restoring must not create a 2nd active listing.
+    if ((await countActiveServiceListings(referral.id)) >= 1) {
+      return res.status(409).json({ error: "Owner already has an active service listing. Delete it before restoring another.", code: SINGLE_LISTING_LIMIT_CODE })
     }
 
     await prisma.serviceListing.update({ where: { id: serviceId }, data: { deletedAt: null } })
