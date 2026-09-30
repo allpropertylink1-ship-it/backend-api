@@ -13,15 +13,30 @@ import { auditLogStore } from "../../lib/audit"
 import {
   OTP_LENGTH, OTP_EXPIRY_MS, OTP_COOLDOWN_MS,
   generateOtp, FRONTEND_URL, setTokenCookies, clearTokenCookies,
-  baseEmailHtml, getGoogleClient, verifyMagicLink, rotateRefreshToken,
+  baseEmailHtml, verifyMagicLink, rotateRefreshToken,
+  resolveCookieDomain,
 } from "./common"
+import { normalizeKenyanPhone, phoneLookupVariants } from "../../lib/phone"
 
 const router = Router()
 
+// Agreed phone-auth policy (2026-09):
+// - MAX_OTP_ATTEMPTS: a live code is burned after 5 wrong guesses.
+// - MAX_OTP_PER_DAY: caps paid SMS per identifier (anti SMS-pumping).
+const MAX_OTP_ATTEMPTS = 5
+const MAX_OTP_PER_DAY = 10
+
+async function otpSendsToday(identifiers: string[]): Promise<number> {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000)
+  return prisma.otpToken.count({
+    where: { identifier: { in: identifiers }, createdAt: { gt: since } },
+  })
+}
+
 router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "send-otp" }), async (req: Request, res: Response) => {
   try {
-    const { identifier, type } = req.body
-    if (!identifier || !type) {
+    const { identifier: rawIdentifier, type } = req.body
+    if (!rawIdentifier || !type) {
       res.status(400).json({ error: "Missing identifier or type" })
       return
     }
@@ -30,10 +45,28 @@ router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "s
       return
     }
 
+    // All phone identifiers are stored/looked up normalized (+254XXXXXXXXX).
+    let identifier: string = rawIdentifier
+    let lookupIds: string[] = [identifier]
+    if (type === "PHONE_VERIFICATION") {
+      const normalized = normalizeKenyanPhone(rawIdentifier)
+      if (!normalized) {
+        res.status(400).json({ error: "Enter a valid Kenyan phone number" })
+        return
+      }
+      identifier = normalized
+      lookupIds = phoneLookupVariants(normalized)
+      if ((await otpSendsToday(lookupIds)) >= MAX_OTP_PER_DAY) {
+        res.status(429).json({ error: "Too many codes sent to this number. Try again tomorrow." })
+        return
+      }
+    }
+
     // Banned / suspended / rejected / deleted accounts cannot request codes.
+    // Phone lookup accepts legacy raw/0-prefixed rows (pre-normalization).
     const statusRow = type === "EMAIL_VERIFICATION"
       ? await prisma.user.findUnique({ where: { email: identifier }, select: { accountStatus: true, deletedAt: true } })
-      : await prisma.user.findFirst({ where: { phone: identifier }, select: { accountStatus: true, deletedAt: true } })
+      : await prisma.user.findFirst({ where: { phone: { in: lookupIds } }, select: { accountStatus: true, deletedAt: true } })
     if (statusRow && (statusRow.deletedAt || ["BANNED", "SUSPENDED", "REJECTED"].includes(statusRow.accountStatus))) {
       res.status(403).json({ error: "This account is not eligible for verification codes" })
       return
@@ -87,22 +120,51 @@ router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "s
 
 router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "verify-otp" }), async (req: Request, res: Response) => {
   try {
-    const { identifier, token, type, rememberMe } = req.body
+    const { identifier: rawIdentifier, token, type, rememberMe } = req.body
     const rm = rememberMe ?? true
-    if (!identifier || !token || !type) {
+    if (!rawIdentifier || !token || !type) {
       res.status(400).json({ error: "Missing identifier, token, or type" })
       return
     }
 
+    let identifier: string = rawIdentifier
+    if (type === "PHONE_VERIFICATION") {
+      const normalized = normalizeKenyanPhone(rawIdentifier)
+      if (!normalized) {
+        res.status(400).json({ error: "Enter a valid Kenyan phone number" })
+        return
+      }
+      identifier = normalized
+    }
+
+    // Wrong-code attempts burn the live code after MAX_OTP_ATTEMPTS.
     const hashedInput = crypto.createHash("sha256").update(token).digest("hex")
-    const otpRecord = await prisma.otpToken.findFirst({
-      where: { identifier, token: hashedInput, type, usedAt: null, expiresAt: { gt: new Date() } },
+    const latest = await prisma.otpToken.findFirst({
+      where: { identifier, type, usedAt: null, expiresAt: { gt: new Date() } },
       orderBy: { createdAt: "desc" },
     })
-    if (!otpRecord) {
+    if (!latest) {
       res.status(400).json({ error: "Invalid or expired verification code" })
       return
     }
+    if (latest.token !== hashedInput) {
+      const attempts = (latest.attempts ?? 0) + 1
+      if (attempts >= MAX_OTP_ATTEMPTS) {
+        await prisma.otpToken.update({
+          where: { id: latest.id },
+          data: { attempts, usedAt: new Date() },
+        })
+        res.status(400).json({ error: "Too many wrong attempts. Please request a new code." })
+        return
+      }
+      await prisma.otpToken.update({
+        where: { id: latest.id },
+        data: { attempts },
+      })
+      res.status(400).json({ error: "Invalid or expired verification code" })
+      return
+    }
+    const otpRecord = latest
 
     const metadata = otpRecord.metadata as Record<string, unknown> | null
 
@@ -112,7 +174,7 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
     })
 
     let user = await prisma.user.findFirst({
-      where: type === "EMAIL_VERIFICATION" ? { email: identifier, deletedAt: null } : { phone: identifier, deletedAt: null },
+      where: type === "EMAIL_VERIFICATION" ? { email: identifier, deletedAt: null } : { phone: { in: phoneLookupVariants(identifier) }, deletedAt: null },
     })
 
     if (!user && metadata) {
@@ -173,8 +235,11 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
     }
 
     if (user) {
-      const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
-      const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
+      // Phone-only accounts have email == null — fall back to phone so the
+      // JWT email claim is always a usable identifier (matches login).
+      const jwtEmail = user.email || user.phone || ""
+      const accessToken = signAccessToken({ userId: user.id, email: jwtEmail, role: user.role, authMethod: "user" })
+      const refreshToken = signRefreshToken({ userId: user.id, email: jwtEmail, role: user.role, authMethod: "user" })
 
       const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
 
@@ -277,192 +342,6 @@ router.post("/verify-magic-link", rateLimitMiddleware({ max: 5, windowMs: 60000,
   await verifyMagicLink(token, res, rememberMe ?? true, req)
 })
 
-router.post("/oauth/google", rateLimitMiddleware({ max: 10, windowMs: 60000, name: "oauth-google" }), async (req: Request, res: Response) => {
-  try {
-    const { credential, rememberMe, acceptedTerms, ageConfirmed, termsVersion } = req.body
-    const rm = rememberMe ?? true
-    if (!credential) {
-      res.status(400).json({ error: "Missing credential" })
-      return
-    }
-
-    const client = getGoogleClient()
-    if (!client) {
-      res.status(503).json({ error: "Google OAuth not configured" })
-      return
-    }
-
-    const ticket = await client.verifyIdToken({
-      idToken: credential,
-      audience: config.google.clientId,
-    })
-    const payload = ticket.getPayload()
-    if (!payload || !payload.email) {
-      res.status(400).json({ error: "Invalid Google credential" })
-      return
-    }
-
-    const googleId = payload.sub
-    const email = payload.email
-    const firstName = payload.given_name || email.split("@")[0]
-    const lastName = payload.family_name || ""
-    const avatar = payload.picture || null
-
-    let user = await prisma.user.findFirst({
-      where: { accounts: { some: { provider: "google", providerAccountId: googleId } } },
-    })
-
-    const hasConsent = acceptedTerms === true && ageConfirmed === true
-
-    if (!user) {
-      const existingUser = await prisma.user.findFirst({ where: { email, deletedAt: null } })
-      if (existingUser) {
-        const needsConsentStrict = !existingUser.acceptedTermsAt || existingUser.termsVersion !== CURRENT_TERMS_VERSION
-        if (needsConsentStrict && hasConsent) {
-          await prisma.user.update({
-            where: { id: existingUser.id },
-            data: {
-              acceptedTermsAt: new Date(),
-              ageConfirmed: true,
-              termsVersion: (termsVersion as string) || CURRENT_TERMS_VERSION,
-              consentIp: getClientIp(req) || null,
-              consentUserAgent: (req.headers["user-agent"] as string) || null,
-            },
-          })
-          existingUser.acceptedTermsAt = new Date()
-          auditLogStore.create({
-            action: "USER_CONSENT",
-            entityType: "User",
-            entityId: existingUser.id,
-            newData: { acceptedTermsAt: new Date().toISOString(), termsVersion: CURRENT_TERMS_VERSION, via: "google-link-existing" },
-            ipAddress: getClientIp(req),
-          }).catch(() => {})
-        }
-        await prisma.account.create({
-          data: {
-            userId: existingUser.id,
-            type: "oauth",
-            provider: "google",
-            providerAccountId: googleId,
-          },
-        })
-        user = await prisma.user.findUnique({ where: { id: existingUser.id } }) as typeof existingUser
-      } else {
-        if (!hasConsent) {
-          res.status(400).json({ error: CONSENT_REQUIRED_ERROR, code: "CONSENT_REQUIRED", termsVersion: CURRENT_TERMS_VERSION })
-          return
-        }
-        user = await prisma.user.create({
-          data: {
-            email,
-            emailVerified: new Date(),
-            firstName,
-            lastName,
-            avatar,
-            accountStatus: "ACTIVE",
-            acceptedTermsAt: new Date(),
-            ageConfirmed: true,
-            termsVersion: (termsVersion as string) || CURRENT_TERMS_VERSION,
-            consentIp: getClientIp(req) || null,
-            consentUserAgent: (req.headers["user-agent"] as string) || null,
-          },
-        })
-        auditLogStore.create({
-          action: "USER_CONSENT",
-          entityType: "User",
-          entityId: user.id,
-          newData: { acceptedTermsAt: new Date().toISOString(), termsVersion: CURRENT_TERMS_VERSION, via: "google-signup" },
-          ipAddress: getClientIp(req),
-        }).catch(() => {})
-        await prisma.account.create({
-          data: {
-            userId: user.id,
-            type: "oauth",
-            provider: "google",
-            providerAccountId: googleId,
-          },
-        })
-        await sendEmail(email, "Welcome to All Property Link!", baseEmailHtml(`
-          <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Welcome to All Property Link, ${firstName}!</h2>
-          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">You signed up with Google. Browse properties across Kenya and contact agents directly.</p>
-          <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
-            <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
-              <a href="${FRONTEND_URL}/properties" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Browse Properties</a>
-            </td></tr>
-          </table>
-        `))
-      }
-    }
-
-    // Existing Google-linked user with outdated/missing consent → allow login, dashboard will force /auth/consent before any action.
-    // If consent was supplied with this Google request (e.g. signup with tick), record it now.
-    if (user && hasConsent) {
-      const needsConsentForExisting = !(user as unknown as { acceptedTermsAt?: Date | null }).acceptedTermsAt || (user as unknown as { termsVersion?: string | null }).termsVersion !== CURRENT_TERMS_VERSION
-      if (needsConsentForExisting) {
-        await prisma.user.update({
-          where: { id: user.id },
-          data: {
-            acceptedTermsAt: new Date(),
-            ageConfirmed: true,
-            termsVersion: (termsVersion as string) || CURRENT_TERMS_VERSION,
-            consentIp: getClientIp(req) || null,
-            consentUserAgent: (req.headers["user-agent"] as string) || null,
-          },
-        })
-        auditLogStore.create({
-          action: "USER_CONSENT",
-          entityType: "User",
-          entityId: user.id,
-          newData: { acceptedTermsAt: new Date().toISOString(), termsVersion: CURRENT_TERMS_VERSION, via: "google-existing-consent" },
-          ipAddress: getClientIp(req),
-        }).catch(() => {})
-        user = await prisma.user.findUnique({ where: { id: user.id } }) as typeof user
-      }
-    }
-
-    if (!user || (user.accountStatus !== "ACTIVE" && user.role !== "ADMIN")) {
-      res.status(403).json({ error: "Account is not active. Please contact support." })
-      return
-    }
-
-    await prisma.user.update({
-      where: { id: user!.id },
-      data: { failedLoginAttempts: 0, lockedUntil: null, lastLogin: new Date() },
-    })
-
-    const accessToken = signAccessToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
-    const refreshToken = signRefreshToken({ userId: user.id, email: user.email!, role: user.role, authMethod: "user" })
-
-    const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
-
-    if (rm) {
-      const existing = await prisma.refreshToken.findMany({
-        where: { userId: user.id, revoked: false, expiresAt: { gt: new Date() } },
-        orderBy: { createdAt: "asc" },
-      })
-      if (existing.length >= 3) {
-        await prisma.refreshToken.update({ where: { id: existing[0].id }, data: { revoked: true } })
-      }
-    }
-
-    await prisma.refreshToken.create({
-        data: {
-          token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
-          userId: user.id,
-          expiresAt: absoluteExpiry,
-        },
-      })
-
-    setTokenCookies(res, accessToken, refreshToken, rm, req)
-    res.json({
-      user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, avatar: user.avatar, aplAgentId: (user as { aplAgentId?: string | null }).aplAgentId ?? null, referredByAgentCode: (user as { referredByAgentCode?: string | null }).referredByAgentCode ?? null },
-    })
-  } catch (error) {
-    console.error("[AUTH]", "Google OAuth error:", error instanceof Error ? error.message : error)
-    res.status(500).json({ error: "Google authentication failed" })
-  }
-})
-
 const CURRENT_TERMS_VERSION = config.termsVersion
 const CONSENT_REQUIRED_ERROR = "You must agree to the Terms of Service and Privacy Policy and confirm you are 18+ years old."
 
@@ -474,7 +353,7 @@ function getClientIp(req: Request): string | undefined {
 
 router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "register" }), async (req: Request, res: Response) => {
   try {
-    const { email, password, firstName, lastName, phone, referralCode, userType, acceptedTerms, ageConfirmed, termsVersion } = req.body
+    const { email, password, firstName, lastName, phone, referralCode, userType, acceptedTerms, ageConfirmed, termsVersion, recoveryEmail } = req.body
     if (!acceptedTerms || !ageConfirmed) {
       res.status(400).json({ error: CONSENT_REQUIRED_ERROR, code: "CONSENT_REQUIRED" })
       return
@@ -488,6 +367,43 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
       res.status(400).json({ error: "Provide email or phone, not both" })
       return
     }
+    if (recoveryEmail && email) {
+      res.status(400).json({ error: "Recovery email is only for phone signup" })
+      return
+    }
+
+    // Backup recovery email (phone signup only): must be a valid address that
+    // does not belong to any other live account.
+    let recoveryEmailValue: string | null = null
+    if (recoveryEmail) {
+      const trimmed = String(recoveryEmail).trim().toLowerCase()
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+        res.status(400).json({ error: "Recovery email is not a valid email address" })
+        return
+      }
+      const taken = await prisma.user.findFirst({ where: { email: trimmed, deletedAt: null } })
+      if (taken) {
+        res.status(409).json({ error: "This recovery email is already in use by another account" })
+        return
+      }
+      recoveryEmailValue = trimmed
+    }
+
+    // Normalize phone up front; dup + SMS-cap checks use all stored shapes.
+    let phoneNorm: string | null = null
+    let phoneIds: string[] = []
+    if (phone) {
+      phoneNorm = normalizeKenyanPhone(phone)
+      if (!phoneNorm) {
+        res.status(400).json({ error: "Enter a valid Kenyan phone number" })
+        return
+      }
+      phoneIds = phoneLookupVariants(phoneNorm)
+      if ((await otpSendsToday(phoneIds)) >= MAX_OTP_PER_DAY) {
+        res.status(429).json({ error: "Too many codes sent to this number. Try again tomorrow." })
+        return
+      }
+    }
 
     if (email) {
       const existing = await prisma.user.findFirst({ where: { email, deletedAt: null } })
@@ -497,7 +413,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
       }
     }
     if (phone) {
-      const existing = await prisma.user.findFirst({ where: { phone, deletedAt: null } })
+      const existing = await prisma.user.findFirst({ where: { phone: { in: phoneIds }, deletedAt: null } })
       if (existing && existing.phoneVerified) {
         res.status(409).json({ error: "Phone number already registered" })
         return
@@ -521,7 +437,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
 
     const passwordHash = await bcrypt.hash(password, 12)
     const isEmail = !!email
-    const identifier = email || phone!
+    const identifier = email || phoneNorm!
     const otpType = isEmail ? "EMAIL_VERIFICATION" : "PHONE_VERIFICATION"
 
     const code = generateOtp()
@@ -529,7 +445,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     const hashedCode = crypto.createHash("sha256").update(code).digest("hex")
 
     const metadata: Record<string, unknown> = {
-      firstName, lastName, passwordHash, phone: phone || null, email: email || null, referredByAgentCode: referredByAgentCode || null, userType: null,
+      firstName, lastName, passwordHash, phone: phoneNorm || null, email: email || recoveryEmailValue || null, referredByAgentCode: referredByAgentCode || null, userType: null,
       acceptedTermsAt: new Date().toISOString(),
       ageConfirmed: true,
       termsVersion: (termsVersion as string) || CURRENT_TERMS_VERSION,
@@ -558,7 +474,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
         return
       }
     } else {
-      const smsDelivered = await sendSms(phone!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
+      const smsDelivered = await sendSms(phoneNorm!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
       if (!smsDelivered) {
         res.status(500).json({ error: "Failed to send SMS verification code. Please try again or use email instead." })
         return
@@ -615,10 +531,24 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
         return
       }
     }
-    if (phone && phone !== oldIdentifier) {
-      const existing = await prisma.user.findFirst({ where: { phone, deletedAt: null } })
-      if (existing && existing.phoneVerified) {
-        res.status(409).json({ error: "Phone number already registered" })
+    let newPhoneNorm: string | null = null
+    if (phone) {
+      newPhoneNorm = normalizeKenyanPhone(phone)
+      if (!newPhoneNorm) {
+        res.status(400).json({ error: "Enter a valid Kenyan phone number" })
+        return
+      }
+      // Same number in a different shape (e.g. 0712... vs +254712...) is not
+      // a change — skip the duplicate check in that case.
+      if (newPhoneNorm !== normalizeKenyanPhone(oldIdentifier)) {
+        const existing = await prisma.user.findFirst({ where: { phone: { in: phoneLookupVariants(newPhoneNorm) }, deletedAt: null } })
+        if (existing && existing.phoneVerified) {
+          res.status(409).json({ error: "Phone number already registered" })
+          return
+        }
+      }
+      if ((await otpSendsToday(phoneLookupVariants(newPhoneNorm))) >= MAX_OTP_PER_DAY) {
+        res.status(429).json({ error: "Too many codes sent to this number. Try again tomorrow." })
         return
       }
     }
@@ -626,12 +556,12 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
     const meta = existingOtp.metadata as Record<string, unknown>
     const updatedMeta: Record<string, unknown> = { ...meta }
     if (email) updatedMeta.email = email
-    if (phone) updatedMeta.phone = phone
+    if (newPhoneNorm) updatedMeta.phone = newPhoneNorm
     if (firstName) updatedMeta.firstName = firstName
     if (lastName) updatedMeta.lastName = lastName
 
     const isEmail = !!email
-    const newIdentifier = email || phone!
+    const newIdentifier = email || newPhoneNorm!
     const otpType: "EMAIL_VERIFICATION" | "PHONE_VERIFICATION" = isEmail ? "EMAIL_VERIFICATION" : "PHONE_VERIFICATION"
 
     const code = generateOtp()
@@ -653,7 +583,7 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
         <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
       `))
     } else {
-      const smsDelivered = await sendSms(phone!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
+      const smsDelivered = await sendSms(newPhoneNorm!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
       if (!smsDelivered) {
         res.status(500).json({ error: "Failed to send SMS verification code. Please try again." })
         return
@@ -676,18 +606,51 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
 
 router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "login" }), async (req: Request, res: Response) => {
   try {
-    const { email, phone, password, rememberMe } = req.body
+    const { email: rawEmail, phone, password, rememberMe } = req.body
     const rm = rememberMe ?? true
-    if ((!email && !phone) || !password) {
-      res.status(400).json({ error: "Missing email/phone or password" })
+    const email = typeof rawEmail === "string" ? rawEmail.trim() : rawEmail
+    // Precise credential errors: the sign-in form tells the user exactly
+    // which field is wrong (missing identifier vs missing password vs
+    // unknown email/phone vs wrong password). Each error carries a
+    // machine-readable `code` plus the offending `field` so the client can
+    // highlight the right input.
+    if (!email && !phone) {
+      res.status(400).json({ error: "Enter your email address or phone number", code: "IDENTIFIER_REQUIRED", field: "email" })
       return
+    }
+    if (!password) {
+      res.status(400).json({ error: "Enter your password", code: "PASSWORD_REQUIRED", field: "password" })
+      return
+    }
+
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: "That email address looks invalid. Check for typos and try again.", code: "INVALID_EMAIL", field: "email" })
+      return
+    }
+
+    let phoneIds: string[] | null = null
+    if (phone) {
+      const phoneNorm = normalizeKenyanPhone(phone)
+      if (!phoneNorm) {
+        res.status(400).json({ error: "That phone number looks invalid. Enter a valid Kenyan mobile number.", code: "INVALID_PHONE", field: "phone" })
+        return
+      }
+      phoneIds = phoneLookupVariants(phoneNorm)
     }
 
     const user = email
       ? await prisma.user.findFirst({ where: { email, deletedAt: null } })
-      : await prisma.user.findFirst({ where: { phone, deletedAt: null } })
-    if (!user || !user.passwordHash) {
-      res.status(401).json({ error: "Invalid email/phone or password" })
+      : await prisma.user.findFirst({ where: { phone: { in: phoneIds! }, deletedAt: null } })
+    if (!user) {
+      if (email) {
+        res.status(401).json({ error: "No account found with this email address. Check the spelling or create a new account.", code: "EMAIL_NOT_FOUND", field: "email" })
+      } else {
+        res.status(401).json({ error: "No account found with this phone number. Check the number or create a new account.", code: "PHONE_NOT_FOUND", field: "phone" })
+      }
+      return
+    }
+    if (!user.passwordHash) {
+      res.status(401).json({ error: "No password is set for this account. Sign in with a phone code or reset your password.", code: "PASSWORD_NOT_SET", field: "password" })
       return
     }
     if (user.accountStatus !== "ACTIVE" && user.role !== "ADMIN") {
@@ -711,7 +674,7 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
           lockedUntil: newAttempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : undefined,
         },
       })
-      res.status(401).json({ error: "Invalid email/phone or password" })
+      res.status(401).json({ error: "Incorrect password. Please try again or reset your password.", code: "INCORRECT_PASSWORD", field: "password" })
       return
     }
 
@@ -764,15 +727,33 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
 
 router.post("/phone-login", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "phone-login" }), async (req: Request, res: Response) => {
   try {
-    const { phone } = req.body
+    const { phone: rawPhone } = req.body
+    if (!rawPhone) {
+      res.status(400).json({ error: "Enter your phone number", code: "PHONE_REQUIRED", field: "phone" })
+      return
+    }
+    const phone = normalizeKenyanPhone(rawPhone)
     if (!phone) {
-      res.status(400).json({ error: "Phone number required" })
+      res.status(400).json({ error: "That phone number looks invalid. Enter a valid Kenyan mobile number.", code: "INVALID_PHONE", field: "phone" })
+      return
+    }
+    const phoneIds = phoneLookupVariants(phone)
+
+    // Precise sign-in errors (per product requirement): unknown numbers and
+    // ineligible accounts are told exactly what is wrong instead of getting
+    // a silent success. No SMS is sent in either case.
+    const user = await prisma.user.findFirst({ where: { phone: { in: phoneIds }, deletedAt: null } })
+    if (!user) {
+      res.status(404).json({ error: "No account found with this phone number. Check the number or create a new account.", code: "PHONE_NOT_FOUND", field: "phone" })
+      return
+    }
+    if (user.deletedAt || ["BANNED", "SUSPENDED", "REJECTED"].includes(user.accountStatus)) {
+      res.status(403).json({ error: "This account is not eligible for code sign-in. Please contact support.", code: "ACCOUNT_INELIGIBLE", field: "phone" })
       return
     }
 
-    const user = await prisma.user.findFirst({ where: { phone, deletedAt: null } })
-    if (!user) {
-      res.status(404).json({ error: "No account found with this phone number" })
+    if ((await otpSendsToday(phoneIds)) >= MAX_OTP_PER_DAY) {
+      res.status(429).json({ error: "Too many codes sent to this number. Try again tomorrow." })
       return
     }
 
@@ -1033,15 +1014,22 @@ router.post("/consent", authenticate, async (req: Request, res: Response) => {
 
 router.post("/forgot-password", rateLimitMiddleware({ max: 3, windowMs: 300000, name: "forgot-password" }), async (req: Request, res: Response) => {
   try {
-    const { email } = req.body
+    const { email: rawEmail } = req.body
+    const email = typeof rawEmail === "string" ? rawEmail.trim() : rawEmail
     if (!email) {
-      res.status(400).json({ error: "Email required" })
+      res.status(400).json({ error: "Enter your email address", code: "IDENTIFIER_REQUIRED", field: "email" })
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: "That email address looks invalid. Check for typos and try again.", code: "INVALID_EMAIL", field: "email" })
       return
     }
 
     const user = await prisma.user.findFirst({ where: { email, deletedAt: null } })
+    // Precise sign-in recovery errors (per product requirement): an unknown
+    // email is told exactly that, so the user can fix a typo or sign up.
     if (!user) {
-      res.json({ success: true })
+      res.status(404).json({ error: "No account found with this email address. Check the spelling or create a new account.", code: "EMAIL_NOT_FOUND", field: "email" })
       return
     }
 
@@ -1139,8 +1127,8 @@ router.post("/change-password", authenticate, rateLimitMiddleware({ max: 5, wind
       return
     }
 
-    // A flagged session implies OTP / magic-link / Google proof (password
-    // login is blocked while flagged), so no current password is needed.
+    // A flagged session implies OTP / magic-link proof (password login is
+    // blocked while flagged), so no current password is needed.
     // Unflagged users must prove the old password.
     const flagged = !!(user as { mustChangePassword?: boolean }).mustChangePassword
     if (!flagged) {
@@ -1182,13 +1170,17 @@ router.get("/csrf-token", authenticate, async (req, res) => {
     const adminId = req.user?.adminId
     const token = await generateCsrfToken(userId, adminId)
     const isProd = process.env.NODE_ENV === "production"
+    // Parity with auth cookies: only pin Domain=.allpropertylink.co.ke when
+    // the request originates from that eTLD. A hardcoded domain on Vercel
+    // previews is rejected by browsers, silently breaking later mutations.
+    const cookieDomain = resolveCookieDomain(req)
     res.cookie("csrf-token", token, {
       httpOnly: false,
       secure: isProd,
       sameSite: isProd ? "none" as const : "lax" as const,
       maxAge: 24 * 60 * 60 * 1000,
       path: "/",
-      ...(isProd ? { domain: ".allpropertylink.co.ke" } : {}),
+      ...(cookieDomain ? { domain: cookieDomain } : {}),
     })
     res.json({ token })
   } catch {

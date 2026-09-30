@@ -12,16 +12,35 @@ const router = Router()
 
 router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "agent-login" }), async (req: Request, res: Response) => {
   try {
-    const { agentCode, password, rememberMe } = req.body
+    const { agentCode: rawCode, password, rememberMe } = req.body
     const rm = rememberMe ?? true
-    if (!agentCode || !password) {
-      res.status(400).json({ error: "APL Representative code and password required" })
+    const agentCode = typeof rawCode === "string" ? rawCode.trim() : rawCode
+    // Precise credential errors: missing identifier vs unknown ID/email vs
+    // wrong password each get their own message + code + field.
+    if (!agentCode) {
+      res.status(400).json({ error: "Enter your Agent ID or email address", code: "IDENTIFIER_REQUIRED", field: "agentCode" })
+      return
+    }
+    if (!password) {
+      res.status(400).json({ error: "Enter your password", code: "PASSWORD_REQUIRED", field: "password" })
       return
     }
 
-    const agent = await prisma.aplAgent.findUnique({ where: { agentCode } })
+    const isEmail = agentCode.includes("@")
+    if (isEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(agentCode)) {
+      res.status(400).json({ error: "That email address looks invalid. Check for typos and try again.", code: "INVALID_EMAIL", field: "agentCode" })
+      return
+    }
+
+    const agent = isEmail
+      ? await prisma.aplAgent.findUnique({ where: { email: agentCode } })
+      : await prisma.aplAgent.findUnique({ where: { agentCode } })
     if (!agent) {
-      res.status(401).json({ error: "Invalid APL Representative code or password" })
+      if (isEmail) {
+        res.status(401).json({ error: "No representative account found with this email address. Check the spelling and try again.", code: "EMAIL_NOT_FOUND", field: "agentCode" })
+      } else {
+        res.status(401).json({ error: "No representative account found with this ID. Check the code and try again.", code: "AGENT_CODE_NOT_FOUND", field: "agentCode" })
+      }
       return
     }
     if (!agent.passwordHash) {
@@ -40,7 +59,7 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
 
     const valid = await bcrypt.compare(password, agent.passwordHash)
     if (!valid) {
-      res.status(401).json({ error: "Invalid APL Representative code or password" })
+      res.status(401).json({ error: "Incorrect password. Please try again or reset your password.", code: "INCORRECT_PASSWORD", field: "password" })
       return
     }
 

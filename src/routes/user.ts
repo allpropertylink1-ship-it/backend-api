@@ -500,11 +500,86 @@ router.delete("/kyc/:id", authenticate, async (req: Request, res: Response) => {
 
 const VALID_CATEGORIES = ["PROPERTY_OWNER", "AGENT", "FUNDI", "SERVICE_PROVIDER", "CUSTOMER"] as const
 
+// Post-signup role choice (choose-role screen). Typeless users pick CUSTOMER
+// (permanently locked, onboarding completes immediately, KYC never required)
+// or one advertiser type (intent recorded, onboarding stays incomplete until
+// the business profile form is submitted after KYC).
+router.post("/choose-role", authenticate, async (req: Request, res: Response) => {
+  try {
+    const { category, specialties } = req.body
+    if (!category || !VALID_CATEGORIES.includes(category)) {
+      res.status(400).json({ error: "category must be one of: " + VALID_CATEGORIES.join(", ") })
+      return
+    }
+    const existing = await prisma.user.findUnique({
+      where: { id: req.user!.userId },
+      select: { category: true, userTypes: true, primaryUserType: true, onboardingComplete: true },
+    })
+    if (!existing) { res.status(404).json({ error: "User not found" }); return }
+    // Locked accounts can never change type: completed onboarding, or any CUSTOMER.
+    if (existing.primaryUserType === "CUSTOMER") {
+      res.status(403).json({ error: "Customer accounts are permanently locked. Contact support." })
+      return
+    }
+    if (existing.onboardingComplete && existing.category) {
+      res.status(403).json({ error: "Account type cannot be changed after onboarding. Contact support." })
+      return
+    }
+    if ((category === "FUNDI" || category === "SERVICE_PROVIDER") && (!Array.isArray(specialties) || specialties.length === 0)) {
+      res.status(400).json({ error: "Please select at least one specialty for " + category })
+      return
+    }
+    if ((category === "AGENT" || category === "PROPERTY_OWNER" || category === "CUSTOMER") && Array.isArray(specialties) && specialties.length > 0) {
+      res.status(400).json({ error: category + " does not require specialties" })
+      return
+    }
+    let sanitized: string[] = []
+    if (category === "FUNDI" || category === "SERVICE_PROVIDER") {
+      sanitized = sanitizeSpecialties(specialties)
+      if (sanitized.length === 0) {
+        res.status(400).json({ error: "Please select at least one specialty for " + category })
+        return
+      }
+    }
+    const isCustomer = category === "CUSTOMER"
+    const user = await prisma.user.update({
+      where: { id: req.user!.userId },
+      data: {
+        category,
+        specialties: sanitized,
+        userTypes: [category],
+        primaryUserType: category,
+        // CUSTOMER locks immediately; advertisers stay incomplete until the
+        // business onboarding form is submitted post-KYC.
+        onboardingComplete: isCustomer,
+      },
+      select: { id: true, onboardingComplete: true, isAgent: true, userTypes: true, primaryUserType: true, category: true },
+    })
+    res.json({ user })
+  } catch (error) {
+    console.error("[USER]", "Choose-role error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 router.post("/onboarding", authenticate, async (req: Request, res: Response) => {
   try {
     const { category, specialties } = req.body
     if (!category || !VALID_CATEGORIES.includes(category)) {
       res.status(400).json({ error: "category must be one of: " + VALID_CATEGORIES.join(", ") })
+      return
+    }
+    // Locked accounts can never change type via onboarding either.
+    const existing = await prisma.user.findUnique({
+      where: { id: req.user!.userId },
+      select: { category: true, primaryUserType: true, onboardingComplete: true },
+    })
+    if (existing?.primaryUserType === "CUSTOMER") {
+      res.status(403).json({ error: "Customer accounts are permanently locked. Contact support." })
+      return
+    }
+    if (existing?.onboardingComplete && existing?.category && existing.category !== category) {
+      res.status(403).json({ error: "Account type cannot be changed after onboarding. Contact support." })
       return
     }
     if ((category === "FUNDI" || category === "SERVICE_PROVIDER") && (!Array.isArray(specialties) || specialties.length === 0)) {
