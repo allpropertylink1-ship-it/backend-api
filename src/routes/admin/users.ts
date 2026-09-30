@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express"
 import * as fs from "fs"
 import * as path from "path"
 import { prisma } from "../../lib/prisma"
+import { normalizeProviderTypes } from "../../lib/provider-types"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { getUploadsDir } from "../../lib/uploads"
@@ -78,45 +79,53 @@ router.get("/pending", requireAdmin, requirePermission("users", "read"), async (
   }
 })
 
-// POST /backfill-provider-types — give FUNDI / SERVICE_PROVIDER userTypes to
-// owners of live service listings whose accounts lack them (migrated users
-// were stamped with a single type, so ~half of all listings are invisible
-// under the ?type=FUNDI / ?type=SERVICE_PROVIDER tabs).
-// Body: { dryRun?: boolean }. Type is derived from the owner's LIVE listings'
-// category types only. Audited.
+// POST /backfill-provider-types — normalize legacy FUNDI markers to the
+// unified SERVICE_PROVIDER type (userTypes + primaryUserType + category).
+// Body: { dryRun?: boolean }. Idempotent: re-running finds nothing to do.
+// Run AFTER the census; run BEFORE collapsing admin/storefront tabs and
+// BEFORE removing FUNDI from the Prisma enum. Audited.
 router.post("/backfill-provider-types", requireAdmin, requirePermission("users", "write"), async (req: Request, res: Response) => {
   try {
     const dryRun = (req.body as { dryRun?: unknown } | undefined)?.dryRun === true
-    const owners = await prisma.serviceListing.findMany({
-      where: { moderationStatus: "APPROVED", status: "ACTIVE" },
-      distinct: ["userId"],
-      select: { userId: true },
+    const candidates = await prisma.user.findMany({
+      where: {
+        deletedAt: null,
+        OR: [
+          { userTypes: { has: "FUNDI" } },
+          { primaryUserType: "FUNDI" },
+          { category: "FUNDI" },
+          { category: "Fundi" },
+        ],
+      },
+      select: { id: true, firstName: true, lastName: true, companyName: true, userTypes: true, primaryUserType: true, category: true },
     })
-    const users = await prisma.user.findMany({
-      where: { id: { in: owners.map((o) => o.userId) }, deletedAt: null },
-      select: { id: true, firstName: true, lastName: true, companyName: true, userTypes: true },
-    })
-    const plan: { userId: string; name: string; add: string[] }[] = []
-    for (const u of users) {
-      const types = (u.userTypes ?? []) as string[]
-      if (types.includes("FUNDI") && types.includes("SERVICE_PROVIDER")) continue
-      const listings = await prisma.serviceListing.findMany({
-        where: { userId: u.id, moderationStatus: "APPROVED", status: "ACTIVE" },
-        select: { category: { select: { type: true } } },
+    const plan: { userId: string; name: string; before: unknown; after: unknown }[] = []
+    for (const u of candidates) {
+      const normalized = normalizeProviderTypes({
+        userTypes: (u.userTypes ?? []) as string[],
+        primaryUserType: u.primaryUserType as string | null,
+        category: u.category,
       })
-      const need = new Set<string>()
-      for (const l of listings) {
-        if (l.category?.type === "FUNDI" && !types.includes("FUNDI")) need.add("FUNDI")
-        if (l.category?.type === "SERVICE_PROVIDER" && !types.includes("SERVICE_PROVIDER")) need.add("SERVICE_PROVIDER")
-      }
-      if (need.size > 0) plan.push({ userId: u.id, name: u.companyName || `${u.firstName} ${u.lastName}`.trim(), add: [...need] })
+      if (!normalized.changed) continue
+      plan.push({
+        userId: u.id,
+        name: u.companyName || `${u.firstName} ${u.lastName}`.trim(),
+        before: { userTypes: u.userTypes, primaryUserType: u.primaryUserType, category: u.category },
+        after: { userTypes: normalized.userTypes, primaryUserType: normalized.primaryUserType, category: normalized.category },
+      })
     }
     if (dryRun) { res.json({ dryRun: true, affected: plan.length, plan: plan.slice(0, 200) }); return }
     let updated = 0
     for (const p of plan) {
-      const current = await prisma.user.findUnique({ where: { id: p.userId }, select: { userTypes: true } })
-      const merged = Array.from(new Set([...((current?.userTypes ?? []) as string[]), ...p.add]))
-      await prisma.user.update({ where: { id: p.userId }, data: { userTypes: { set: merged as ("FUNDI" | "SERVICE_PROVIDER" | "PROPERTY_OWNER" | "AGENT" | "CUSTOMER")[] } } })
+      const after = p.after as { userTypes: string[]; primaryUserType: string | null; category: string | null }
+      await prisma.user.update({
+        where: { id: p.userId },
+        data: {
+          userTypes: { set: after.userTypes as ("SERVICE_PROVIDER" | "PROPERTY_OWNER" | "AGENT" | "CUSTOMER")[] },
+          primaryUserType: after.primaryUserType as ("SERVICE_PROVIDER" | "PROPERTY_OWNER" | "AGENT" | "CUSTOMER" | null),
+          category: after.category,
+        },
+      })
       updated++
     }
     await prisma.auditLog.create({

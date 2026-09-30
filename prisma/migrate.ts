@@ -135,7 +135,8 @@ async function main() {
       case "agent":
         newRole = "AGENT"; userTypes = ["AGENT"]; break
       case "fundi":
-        newRole = "APPLICANT"; userTypes = ["FUNDI"]; break
+        // Unified provider type: legacy fundis land here (FUNDI is never written).
+        newRole = "APPLICANT"; userTypes = ["SERVICE_PROVIDER"]; break
       case "provider":
         newRole = "APPLICANT"; userTypes = ["SERVICE_PROVIDER"]; break
       case "propertyowner":

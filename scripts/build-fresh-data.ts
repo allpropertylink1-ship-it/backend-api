@@ -142,7 +142,8 @@ const resolveEmail = (u: any): { email: string | null; recovered: boolean; note:
 // ---------------------------------------------------------------------------
 const USER_TYPES: Record<string, { role: string; userTypes: string[] }> = {
   agent: { role: "AGENT", userTypes: ["AGENT"] },
-  fundi: { role: "APPLICANT", userTypes: ["FUNDI"] },
+  // Unified provider type: old fundis land here (FUNDI is never written).
+  fundi: { role: "APPLICANT", userTypes: ["SERVICE_PROVIDER"] },
   provider: { role: "APPLICANT", userTypes: ["SERVICE_PROVIDER"] },
   propertyowner: { role: "APPLICANT", userTypes: ["PROPERTY_OWNER"] },
 }

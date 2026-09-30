@@ -96,7 +96,8 @@ router.post("/", requireAdmin, async (_req: Request, res: Response) => {
       let newRole: string; let userTypes: string[]
       switch (oldRole) {
         case "agent": newRole = "AGENT"; userTypes = ["AGENT"]; break
-        case "fundi": newRole = "APPLICANT"; userTypes = ["FUNDI"]; break
+        // Unified provider type: legacy fundis land here (FUNDI is never written).
+        case "fundi": newRole = "APPLICANT"; userTypes = ["SERVICE_PROVIDER"]; break
         case "provider": newRole = "APPLICANT"; userTypes = ["SERVICE_PROVIDER"]; break
         case "propertyowner": newRole = "APPLICANT"; userTypes = ["PROPERTY_OWNER"]; break
         default: newRole = "APPLICANT"; userTypes = ["AGENT"]; break

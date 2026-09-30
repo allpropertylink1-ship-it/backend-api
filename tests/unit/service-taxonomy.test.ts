@@ -69,6 +69,6 @@ describe("service taxonomy", () => {
     // 11 plumbing + 2 buckets, deduped (PLUMBING twice, case-insensitive)
     expect(errors.length).toBeGreaterThan(0); // 11 > 8 per-sector cap
     expect(valid.length).toBeLessThanOrEqual(20);
-    expect(TAXONOMY_VERSION).toBe(1);
+    expect(TAXONOMY_VERSION).toBe(2);
   });
 });

@@ -4,11 +4,18 @@
  * NO WIPE: only inserts missing records and updates existing ones.
  *   Users  : match by canonPhone (primary) then email; insert missing, update
  *            existing (name/phone/status/rep/email), un-soft-delete.
+ *            New users get mustChangePassword=true (Migrate@123 cohort).
  *   Reps   : upsert all 11 by email.
  *   Props  : dedupe by slug; insert only new; attach owner via phone→user.
+ *            Old status preserved (land SOLD/RENTED kept; Pending/Booked →
+ *            PENDING_REVIEW unpublished). Props/airbnbs come from publicly
+ *            visible pages (= approval evidence) → APPROVED + published.
+ *            coverImage = images[0].
  *   Airbnbs/Land : converted to properties, dedupe by slug.
- *   Fundis : converted to service listings.
- *   Services: converted to service listings.
+ *   Fundis : converted to service listings on FUNDI shelves
+ *            (general → general-fundi). Providers stay on service shelves.
+ *   Services: provider details (from resync-live serviceDetails) converted
+ *            to service listings; entries without detail are skipped+counted.
  *   KYC    : one row per user with documents, dedupe by userId+docNumber.
  * Idempotent — safe to run multiple times.
  */
@@ -38,7 +45,8 @@ const CATEGORY_TYPE_MAP: Record<string, string> = {
 }
 const USER_TYPE_MAP: Record<string, { role: string; userTypes: string[] }> = {
   agent: { role: "AGENT", userTypes: ["AGENT"] },
-  fundi: { role: "APPLICANT", userTypes: ["FUNDI"] },
+  // Unified provider type: old-site fundis land here (FUNDI is never written).
+  fundi: { role: "APPLICANT", userTypes: ["SERVICE_PROVIDER"] },
   provider: { role: "APPLICANT", userTypes: ["SERVICE_PROVIDER"] },
   propertyowner: { role: "APPLICANT", userTypes: ["PROPERTY_OWNER"] },
   admin: { role: "APPLICANT", userTypes: ["AGENT"] },
@@ -170,6 +178,7 @@ async function mergeUsers() {
           data: {
             email,
             passwordHash: HASH,
+            mustChangePassword: true,
             firstName, lastName,
             role: map.role as any, phone: u.phone || null,
             phoneVerified: !!u.phone, userTypes: map.userTypes as any,
@@ -226,10 +235,22 @@ async function mergeProperties() {
     const description = rawDesc || `${seoTitle}. Contact the lister for details.`
     const slug = uniqueSlug(`${typeLabel} ${verb} ${titleCasePlace(city)} ${city} ${price ? formatPrice(price, periodFix) : ""}`, existingSlugs)
     const images = (detail?.images && detail.images.length ? detail.images : card.image ? [card.image] : []).map((i: string) => String(i))
+    // Old status preserved: land rows carry the admin status column.
+    // Sold/Rented stay visible with their status; Pending/Booked go to the
+    // review queue unpublished. Props/airbnbs scraped from public pages are
+    // approval-evident → APPROVED + published.
+    const rawStatus = String(card.status || "").toLowerCase()
+    let status: "AVAILABLE" | "SOLD" | "RENTED" = "AVAILABLE"
+    let moderation: "APPROVED" | "PENDING_REVIEW" = "APPROVED"
+    let published = true
+    if (/sold/.test(rawStatus)) status = "SOLD"
+    else if (/rented/.test(rawStatus)) status = "RENTED"
+    else if (/pending|booked/.test(rawStatus)) { moderation = "PENDING_REVIEW"; published = false }
     rows.push({
       slug, title: seoTitle, description, price: price ? new Prisma.Decimal(price) : null, currency: "KES", pricePeriod: periodFix,
       propertyType: type as any, listingPurpose: purpose as any,
-      status: "AVAILABLE", moderationStatus: "APPROVED", reviewedAt: now, reviewedBy: admin?.id || null, isPublished: true, publishedAt: now,
+      status, moderationStatus: moderation, reviewedAt: now, reviewedBy: admin?.id || null, isPublished: published, publishedAt: published ? now : null,
+      coverImage: images[0] || null,
       address: [card.town, city].filter(Boolean).join(", ") || "Kenya", city: titleCasePlace(city), region: titleCasePlace(region), country: "Kenya",
       bedrooms: parseInt(String(card.beds || detail?.beds || "0")) || null, images, version: 1,
       agentId: detail?.agent?.phone ? idByPhone.get(canonPhone(detail.agent.phone)) || null : null,
@@ -252,7 +273,7 @@ async function mergeProperties() {
 }
 
 async function mergeFundisAndServices() {
-  console.log("\n[4] Merging fundis + services as service listings…")
+  console.log("\n[4] Merging fundis + providers as service listings (kept distinct)…")
   const users = await prisma.user.findMany({ select: { id: true, phone: true, email: true } })
   const idByPhone = new Map(users.map((u) => [u.phone ? canonPhone(u.phone) : "", u.id]).filter(([k]) => k))
   const cats = await prisma.serviceCategory.findMany()
@@ -261,33 +282,60 @@ async function mergeFundisAndServices() {
   const existKey = new Set(existing.map((s) => `${s.userId}::${s.title}`))
   const admin = await prisma.admin.findFirst({ orderBy: { createdAt: "asc" } })
   const now = new Date()
-  let inserted = 0
+  let insertedFundis = 0, insertedProviders = 0, skippedNoOwner = 0, skippedNoDetail = 0
 
-  const add = (ownerPhone: string | null, ownerEmail: string | null, name: string, category: string, location: string) => {
+  // Fundis and providers are distinct shelves: a trade default for a fundi
+  // resolves to general-fundi, for a provider it stays general (service).
+  const catSlugFor = (category: string, src: "fundi" | "provider"): string => {
+    const slug = CATEGORY_SLUG[catFromText(category)] || "general"
+    if (src === "fundi" && slug === "general") return "general-fundi"
+    return slug
+  }
+
+  const add = (src: "fundi" | "provider", ownerPhone: string | null, name: string, category: string, location: string, images: string[] = []) => {
     const uid = ownerPhone ? idByPhone.get(canonPhone(ownerPhone)) : null
-    if (!uid) return
-    const catSlug = CATEGORY_SLUG[catFromText(category)] || "general"
-    const catId = catBySlug.get(catSlug) || catBySlug.get("general")!
+    if (!uid) { skippedNoOwner++; return null }
+    const catSlug = catSlugFor(category, src)
+    const catId = catBySlug.get(catSlug) || catBySlug.get(src === "fundi" ? "general-fundi" : "general")!
     const city = titleCasePlace(String(location || "Kenya").split(" • ")[0].split(",")[0])
     const title = `${name} — ${category} in ${city || "Kenya"}`
-    if (existKey.has(`${uid}::${title}`)) return
-    const description = `${name} offers ${category.toLowerCase()} services in ${city || "Kenya"}.`
+    if (existKey.has(`${uid}::${title}`)) return null
+    const description = `${name} offers ${category.toLowerCase()} services in ${city || "Kenya"}. Contact ${ownerPhone || "via platform"} for details.`
+    existKey.add(`${uid}::${title}`)
     return prisma.serviceListing.create({
-      data: { userId: uid, categoryId: catId, title, description, price: null, currency: "KES", pricePeriod: "TOTAL", location: city, city, region: city, images: [], status: "ACTIVE", moderationStatus: "APPROVED", reviewedAt: now, reviewedBy: admin?.id || null },
+      data: { userId: uid, categoryId: catId, title, description, price: null, currency: "KES", pricePeriod: "TOTAL", location: city, city, region: city, images, coverImage: images[0] || null, status: "ACTIVE", moderationStatus: "APPROVED", reviewedAt: now, reviewedBy: admin?.id || null },
     })
   }
 
   for (const f of data.fundis) {
-    try { await add(f.phone, f.email, f.name, f.specialty || "General Fundi", "Kenya"); inserted++ } catch (e: any) { /* dup */ }
+    try { if (await add("fundi", f.phone, f.name, f.specialty || "General Fundi", "Kenya")) insertedFundis++ } catch (e: any) { /* dup */ }
   }
-  const svcUsers = await prisma.user.findMany({ where: { userTypes: { has: "SERVICE_PROVIDER" } }, select: { id: true, phone: true, companyName: true, category: true, specialties: true } })
-  const svcIdByPhone = new Map(svcUsers.map((u) => [u.phone ? canonPhone(u.phone) : "", u]).filter(([k]) => k))
+  // Fallback: the earlier full provider dump (scraped-data/sync/providers.json,
+  // 148 detailed profiles) covers provider pages whose live detail fetch fails
+  // or that are no longer listed. Fresh detail wins on id collision.
+  let fallbackCount = 0
+  try {
+    const fbPath = path.resolve(__dirname, "../../scraped-data/sync/providers.json")
+    if (fs.existsSync(fbPath)) {
+      const fb = JSON.parse(fs.readFileSync(fbPath, "utf8").replace(/^\uFEFF/, ""))
+      const freshIds = new Set((data.services || []).map((s: any) => s.id))
+      for (const p of fb) {
+        if (p?.detail && !freshIds.has(p.card?.id ?? p.id)) {
+          data.services.push({ id: p.card?.id ?? p.id, card: p.card || null, detail: p.detail, fallback: true })
+          fallbackCount++
+        }
+      }
+    }
+  } catch (e: any) { console.log("  provider fallback skipped:", (e.message || "").slice(0, 80)) }
+  console.log(`  provider fallback entries: ${fallbackCount}`)
   for (const s of data.services) {
-    // services in old admin are ids; we map by the owning user if found
-    continue // placeholders — services already over-counted in cPanel (164 vs old 48)
+    const d = s.detail
+    if (!d) { skippedNoDetail++; continue }
+    const loc = d.locationText || d.area || s.card?.town || "Kenya"
+    try { if (await add("provider", d.agent?.phone || d.phone, d.title, d.category || s.card?.category || "General Service", loc, d.images || [])) insertedProviders++ } catch (e: any) { /* dup */ }
   }
   const total = await prisma.serviceListing.count()
-  console.log(`  inserted ${inserted} fundi listings | total services now: ${total}`)
+  console.log(`  fundis +${insertedFundis} | providers +${insertedProviders} | no-owner ${skippedNoOwner} | no-detail ${skippedNoDetail} | total services now: ${total}`)
 }
 
 async function mergeKyc() {

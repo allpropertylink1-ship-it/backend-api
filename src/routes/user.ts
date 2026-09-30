@@ -542,13 +542,15 @@ router.post("/choose-role", authenticate, async (req: Request, res: Response) =>
       }
     }
     const isCustomer = category === "CUSTOMER"
+    // Legacy alias: FUNDI normalizes to SERVICE_PROVIDER (never written).
+    const normalizedCategory = category === "FUNDI" ? "SERVICE_PROVIDER" : category
     const user = await prisma.user.update({
       where: { id: req.user!.userId },
       data: {
-        category,
+        category: normalizedCategory,
         specialties: sanitized,
-        userTypes: [category],
-        primaryUserType: category,
+        userTypes: [normalizedCategory],
+        primaryUserType: normalizedCategory,
         // CUSTOMER locks immediately; advertisers stay incomplete until the
         // business onboarding form is submitted post-KYC.
         onboardingComplete: isCustomer,
@@ -609,8 +611,11 @@ router.post("/onboarding", authenticate, async (req: Request, res: Response) => 
     if (category === "AGENT" || category === "PROPERTY_OWNER" || category === "CUSTOMER") {
       data.specialties = []
     }
-    data.userTypes = [category]
-    data.primaryUserType = category
+    // Legacy alias: FUNDI normalizes to SERVICE_PROVIDER (never written).
+    const normalizedCategory = category === "FUNDI" ? "SERVICE_PROVIDER" : category
+    if (data.category === "FUNDI") data.category = normalizedCategory
+    data.userTypes = [normalizedCategory]
+    data.primaryUserType = normalizedCategory
     data.onboardingComplete = true
     const user = await prisma.user.update({
       where: { id: req.user!.userId },

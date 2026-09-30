@@ -59,10 +59,10 @@ interface ServiceSeed {
 const USERS: UserSeed[] = [
   { email: "john.kamau@example.com", phone: "+254711100001", firstName: "John", lastName: "Kamau", userType: "PROPERTY_OWNER" },
   { email: "mary.wanjiku@example.com", phone: "+254711100002", firstName: "Mary", lastName: "Wanjiku", userType: "AGENT", companyName: "Wanjiku Realty", category: "Real Estate Agent" },
-  { email: "peter.ochieng@example.com", phone: "+254711100003", firstName: "Peter", lastName: "Ochieng", userType: "FUNDI", companyName: "Ochieng Tech Solutions", category: "Fundi", specialties: ["Plumbing", "Electrical"] },
+  { email: "peter.ochieng@example.com", phone: "+254711100003", firstName: "Peter", lastName: "Ochieng", userType: "SERVICE_PROVIDER", companyName: "Ochieng Tech Solutions", category: "Service Provider", specialties: ["Plumbing", "Electrical"] },
   { email: "grace.akinyi@example.com", phone: "+254711100004", firstName: "Grace", lastName: "Akinyi", userType: "SERVICE_PROVIDER", companyName: "Akinyi Cleaners Ltd", category: "Service Provider", specialties: ["Cleaning", "Property Management"] },
   { email: "david.mwangi@example.com", phone: "+254711100005", firstName: "David", lastName: "Mwangi", userType: "AGENT", companyName: "Mwangi Properties", category: "Real Estate Agent" },
-  { email: "sarah.chebet@example.com", phone: "+254711100006", firstName: "Sarah", lastName: "Chebet", userType: "FUNDI", companyName: "Chebet Crafts", category: "Fundi", specialties: ["Carpentry", "Painting", "Masonry"] },
+  { email: "sarah.chebet@example.com", phone: "+254711100006", firstName: "Sarah", lastName: "Chebet", userType: "SERVICE_PROVIDER", companyName: "Chebet Crafts", category: "Service Provider", specialties: ["Carpentry", "Painting", "Masonry"] },
   { email: "james.kiprop@example.com", phone: "+254711100007", firstName: "James", lastName: "Kiprop", userType: "SERVICE_PROVIDER", companyName: "Kiprop Security Services", category: "Service Provider", specialties: ["Security", "Landscaping"] },
   { email: "faith.nyambura@example.com", phone: "+254711100008", firstName: "Faith", lastName: "Nyambura", userType: "PROPERTY_OWNER" },
 ]

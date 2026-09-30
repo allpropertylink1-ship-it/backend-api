@@ -428,12 +428,15 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
       }
     }
 
+    // Type-first signup: account type is required at registration. FUNDI is
+    // accepted as a legacy alias and normalized to SERVICE_PROVIDER (never
+    // written). choose-role/onboarding remain as fallback for legacy typeless rows.
     const VALID_USER_TYPES = ["PROPERTY_OWNER", "AGENT", "FUNDI", "SERVICE_PROVIDER", "CUSTOMER"]
-    if (userType && !VALID_USER_TYPES.includes(userType)) {
-      res.status(400).json({ error: "Invalid user type" })
+    if (!userType || !VALID_USER_TYPES.includes(userType)) {
+      res.status(400).json({ error: "Please select your account type" })
       return
     }
-    // Account type now selected AFTER KYC via onboarding; registration always typeless
+    const normalizedUserType = userType === "FUNDI" ? "SERVICE_PROVIDER" : userType
 
     const passwordHash = await bcrypt.hash(password, 12)
     const isEmail = !!email
@@ -445,7 +448,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     const hashedCode = crypto.createHash("sha256").update(code).digest("hex")
 
     const metadata: Record<string, unknown> = {
-      firstName, lastName, passwordHash, phone: phoneNorm || null, email: email || recoveryEmailValue || null, referredByAgentCode: referredByAgentCode || null, userType: null,
+      firstName, lastName, passwordHash, phone: phoneNorm || null, email: email || recoveryEmailValue || null, referredByAgentCode: referredByAgentCode || null, userType: normalizedUserType,
       acceptedTermsAt: new Date().toISOString(),
       ageConfirmed: true,
       termsVersion: (termsVersion as string) || CURRENT_TERMS_VERSION,

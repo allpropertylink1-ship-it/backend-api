@@ -143,7 +143,7 @@ var CATEGORY_TYPE_MAP = {
 };
 var USER_TYPE_MAP = {
   agent: { role: "AGENT", userTypes: ["AGENT"] },
-  fundi: { role: "APPLICANT", userTypes: ["FUNDI"] },
+  fundi: { role: "APPLICANT", userTypes: ["SERVICE_PROVIDER"] },
   provider: { role: "APPLICANT", userTypes: ["SERVICE_PROVIDER"] },
   propertyowner: { role: "APPLICANT", userTypes: ["PROPERTY_OWNER"] },
   admin: { role: "APPLICANT", userTypes: ["AGENT"] }
