@@ -8,6 +8,7 @@ import { uniqueSlug } from "../lib/slug"
 import { suggestSeo } from "../lib/seo-suggest"
 import { SUB_TYPES } from "../lib/validations"
 import { buildPropertyWhere } from "../lib/property-filters"
+import { cleanCityCounts } from "../lib/cities"
 import { invalidateCache } from "../lib/cache-invalidate"
 import { getUploadsDir } from "../lib/uploads"
 import * as crypto from "crypto"
@@ -626,7 +627,14 @@ router.get("/cities", async (req: Request, res: Response) => {
       _count: { city: true },
       orderBy: { _count: { city: "desc" } },
     })
-    res.json({ cities: cities.map((c) => ({ city: c.city, count: c._count.city })) })
+    // The city column is free-typed, so merge case-duplicates
+    // ("Nairobi"/"NAIROBI") and drop plot-size / bedroom / address
+    // junk before serving chips.
+    res.json({
+      cities: cleanCityCounts(
+        cities.map((c) => ({ city: c.city, count: c._count.city })),
+      ),
+    })
   } catch (error) {
     console.error("[PROPERTIES]", "Cities error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
