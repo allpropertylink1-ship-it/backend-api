@@ -3,14 +3,23 @@ export const PERMISSION_SECTIONS = {
   users: { label: "Users", readOnly: false },
   properties: { label: "Properties", readOnly: false },
   services: { label: "Services", readOnly: false },
+  // Categories UI reuses the `services` key server-side (routes/admin/categories.ts).
+  // Dedicated key reserved for a future split; do not enforce until routes migrate.
+  categories: { label: "Service Categories", readOnly: false },
   agents: { label: "APL Representatives", readOnly: false },
   claims: { label: "Claims", readOnly: false },
+  // Payouts UI reads GET /api/admin/claims?status=PAID, enforced via `claims`
+  // (no dedicated payouts route). Key reserved for a future split.
+  payouts: { label: "Payouts", readOnly: false },
   disputes: { label: "Disputes", readOnly: false },
   kyc: { label: "KYC Verification", readOnly: false },
   approvals: { label: "Approvals", readOnly: false },
   reports: { label: "Reports", readOnly: true },
   audit: { label: "Audit Log", readOnly: true },
   settings: { label: "Settings", readOnly: false },
+  // Admin Accounts is server-gated to SUPER_ADMIN (routes/admin/admins.ts).
+  // Key controls sidebar visibility only, never authorization.
+  adminAccounts: { label: "Admin Accounts", readOnly: false },
   messages: { label: "Contact Messages", readOnly: false },
   reviews: { label: "Reviews", readOnly: false },
   issues: { label: "Issues Queue", readOnly: false },

@@ -3,6 +3,7 @@ import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { invalidateCache } from "../../lib/cache-invalidate"
+import { auditLogStore } from "../../lib/audit"
 
 const router = Router()
 
@@ -124,6 +125,25 @@ router.patch("/:id", requireAdmin, requirePermission("claims", "write"), async (
 
     await invalidateCache("claims:*")
 
+    try {
+      await auditLogStore.create({
+        action: "REVIEW_CLAIM",
+        entityType: "PAYMENT_CLAIM",
+        entityId: id,
+        oldData: { status: existing.status },
+        newData: {
+          status: claim.status,
+          adminModifiedAmount: adminModifiedAmount ?? null,
+          adminNotes: adminNotes ?? null,
+          adminEmail: req.adminEmail,
+        },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
+
     res.json({ claim })
   } catch (error) {
     console.error("[ADMIN/CLAIMS]", "Review error:", error instanceof Error ? error.message : error)
@@ -161,6 +181,19 @@ router.post("/bulk", requireAdmin, requirePermission("claims", "write"), async (
     }
 
     await invalidateCache("claims:*")
+
+    try {
+      await auditLogStore.create({
+        action: "BULK_CLAIM_ACTION",
+        entityType: "PAYMENT_CLAIM",
+        entityId: ids.join(","),
+        newData: { action, count: ids.length, adminNotes: adminNotes || null, adminEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
 
     res.json({ success: true, affected: ids.length })
   } catch (error) {

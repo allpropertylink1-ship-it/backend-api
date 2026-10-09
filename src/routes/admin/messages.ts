@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
+import { auditLogStore } from "../../lib/audit"
 
 const router = Router()
 
@@ -67,7 +68,21 @@ router.patch("/:id", requireAdmin, requirePermission("messages", "write"), async
       return
     }
     data.updatedAt = new Date()
+    const previous = await prisma.contactMessage.findUnique({ where: { id: String(req.params.id) }, select: { read: true, resolved: true } })
     const message = await prisma.contactMessage.update({ where: { id: String(req.params.id) }, data })
+    try {
+      await auditLogStore.create({
+        action: "UPDATE_MESSAGE",
+        entityType: "CONTACT_MESSAGE",
+        entityId: message.id,
+        oldData: previous ? { read: previous.read, resolved: previous.resolved } : undefined,
+        newData: { read: message.read, resolved: message.resolved, adminEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
     res.json({ message })
   } catch (error) {
     console.error("[ADMIN/MESSAGES]", "Update error:", error instanceof Error ? error.message : error)
@@ -77,7 +92,21 @@ router.patch("/:id", requireAdmin, requirePermission("messages", "write"), async
 
 router.delete("/:id", requireAdmin, requirePermission("messages", "write"), async (req: Request, res: Response) => {
   try {
+    const existing = await prisma.contactMessage.findUnique({ where: { id: String(req.params.id) } })
     await prisma.contactMessage.delete({ where: { id: String(req.params.id) } })
+    try {
+      await auditLogStore.create({
+        action: "DELETE_MESSAGE",
+        entityType: "CONTACT_MESSAGE",
+        entityId: String(req.params.id),
+        oldData: existing ? { email: existing.email, subject: existing.subject } : undefined,
+        newData: { adminEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/MESSAGES]", "Delete error:", error instanceof Error ? error.message : error)

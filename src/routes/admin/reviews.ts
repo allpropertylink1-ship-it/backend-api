@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
+import { auditLogStore } from "../../lib/audit"
 
 const router = Router()
 
@@ -64,7 +65,21 @@ router.get("/", requireAdmin, requirePermission("reviews", "read"), async (req: 
 
 router.delete("/:id", requireAdmin, requirePermission("reviews", "write"), async (req: Request, res: Response) => {
   try {
+    const existing = await prisma.review.findUnique({ where: { id: String(req.params.id) } })
     await prisma.review.delete({ where: { id: String(req.params.id) } })
+    try {
+      await auditLogStore.create({
+        action: "DELETE_REVIEW",
+        entityType: "REVIEW",
+        entityId: String(req.params.id),
+        oldData: existing ? { targetType: existing.targetType, targetId: existing.targetId, rating: existing.rating } : undefined,
+        newData: { adminEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/REVIEWS]", "Delete error:", error instanceof Error ? error.message : error)

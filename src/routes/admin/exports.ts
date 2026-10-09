@@ -3,6 +3,7 @@ import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { generateExcel } from "../../lib/excel-export"
+import { auditLogStore } from "../../lib/audit"
 
 const router = Router()
 const requireAnyRead: RequestHandler = (req, res, next) => {
@@ -74,6 +75,18 @@ router.get("/claims", requireAdmin, requirePermission("claims", "read"), async (
       { header: "Created At", key: "Created At", width: 15 },
     ], data, "Claims")
 
+    try {
+      await auditLogStore.create({
+        action: "EXPORT_CLAIMS",
+        entityType: "EXPORT",
+        newData: { resource: "claims", rowCount: data.length, status: status || null, exportedBy: req.adminId, exportedByEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
+
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     res.setHeader("Content-Disposition", `attachment; filename="claims-${new Date().toISOString().split("T")[0]}.xlsx"`)
     res.send(buf)
@@ -126,6 +139,18 @@ router.get("/users", requireAdmin, requirePermission("users", "read"), async (re
       { header: "Properties", key: "Properties", width: 12 },
       { header: "Created At", key: "Created At", width: 15 },
     ], data, "Users")
+
+    try {
+      await auditLogStore.create({
+        action: "EXPORT_USERS",
+        entityType: "EXPORT",
+        newData: { resource: "users", rowCount: data.length, exportedBy: req.adminId, exportedByEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
 
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     res.setHeader("Content-Disposition", `attachment; filename="users-${new Date().toISOString().split("T")[0]}.xlsx"`)
@@ -188,6 +213,18 @@ router.get("/properties", requireAdmin, requirePermission("properties", "read"),
       { header: "Created At", key: "Created At", width: 15 },
     ], data, "Properties")
 
+    try {
+      await auditLogStore.create({
+        action: "EXPORT_PROPERTIES",
+        entityType: "EXPORT",
+        newData: { resource: "properties", rowCount: data.length, exportedBy: req.adminId, exportedByEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
+
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     res.setHeader("Content-Disposition", `attachment; filename="properties-${new Date().toISOString().split("T")[0]}.xlsx"`)
     res.send(buf)
@@ -237,6 +274,18 @@ router.get("/kyc", requireAdmin, requirePermission("kyc", "read"), async (req: R
       { header: "Created At", key: "Created At", width: 15 },
     ], data, "KYC Documents")
 
+    try {
+      await auditLogStore.create({
+        action: "EXPORT_KYC",
+        entityType: "EXPORT",
+        newData: { resource: "kyc", rowCount: data.length, exportedBy: req.adminId, exportedByEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
+
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     res.setHeader("Content-Disposition", `attachment; filename="kyc-${new Date().toISOString().split("T")[0]}.xlsx"`)
     res.send(buf)
@@ -279,6 +328,18 @@ router.get("/audit", requireAdmin, requirePermission("audit", "read"), async (re
       { header: "IP Address", key: "IP Address", width: 18 },
       { header: "Created At", key: "Created At", width: 15 },
     ], data, "Audit Log")
+
+    try {
+      await auditLogStore.create({
+        action: "EXPORT_AUDIT",
+        entityType: "EXPORT",
+        newData: { resource: "audit", rowCount: data.length, exportedBy: req.adminId, exportedByEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
 
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     res.setHeader("Content-Disposition", `attachment; filename="audit-${new Date().toISOString().split("T")[0]}.xlsx"`)

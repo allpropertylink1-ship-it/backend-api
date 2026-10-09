@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
+import { auditLogStore } from "../../lib/audit"
 
 const router = Router()
 
@@ -87,6 +88,7 @@ router.patch("/:id", requireAdmin, requirePermission("disputes", "write"), async
       data.resolvedAt = new Date()
     }
 
+    const previous = await prisma.dispute.findUnique({ where: { id: String(req.params.id) }, select: { status: true } })
     const dispute = await prisma.dispute.update({
       where: { id: String(req.params.id) },
       data,
@@ -94,6 +96,20 @@ router.patch("/:id", requireAdmin, requirePermission("disputes", "write"), async
         aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
       },
     })
+
+    try {
+      await auditLogStore.create({
+        action: "UPDATE_DISPUTE",
+        entityType: "DISPUTE",
+        entityId: dispute.id,
+        oldData: previous ? { status: previous.status } : undefined,
+        newData: { status: dispute.status, resolution: resolution ?? null, adminEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
 
     res.json({ dispute })
   } catch (error) {
@@ -119,6 +135,19 @@ router.post("/bulk", requireAdmin, requirePermission("disputes", "write"), async
         break
       default:
         res.status(400).json({ error: `Unknown action: ${action}` }); return
+    }
+
+    try {
+      await auditLogStore.create({
+        action: "BULK_DISPUTE_ACTION",
+        entityType: "DISPUTE",
+        entityId: ids.join(","),
+        newData: { action, count: ids.length, resolution: resolution || null, adminEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
     }
 
     res.json({ success: true, affected: ids.length })

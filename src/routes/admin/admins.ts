@@ -5,6 +5,7 @@ import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { sendEmail } from "../../services/email"
 import { config } from "../../config"
+import { auditLogStore } from "../../lib/audit"
 
 const router = Router()
 
@@ -55,6 +56,18 @@ router.post("/", async (req: Request, res: Response) => {
       data: { email, fullName, passwordHash, role: role || "ADMIN", permissions: permissions || {} },
       select: { id: true, email: true, fullName: true, role: true, permissions: true, createdAt: true },
     })
+    try {
+      await auditLogStore.create({
+        action: "CREATE_ADMIN",
+        entityType: "ADMIN",
+        entityId: admin.id,
+        newData: { email: admin.email, fullName: admin.fullName, role: admin.role, createdBy: req.adminId, createdByEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
     res.status(201).json({ admin })
   } catch (error) {
     console.error("[ADMIN/ADMINS]", "Create error:", error instanceof Error ? error.message : error)
@@ -76,7 +89,21 @@ router.patch("/:id", async (req: Request, res: Response) => {
     }
     if (req.body.role) data.role = req.body.role
     if (req.body.permissions) data.permissions = req.body.permissions
+    const previous = await prisma.admin.findUnique({ where: { id: String(req.params.id) }, select: { email: true, fullName: true, role: true } })
     await prisma.admin.update({ where: { id: String(req.params.id) }, data })
+    try {
+      await auditLogStore.create({
+        action: "UPDATE_ADMIN",
+        entityType: "ADMIN",
+        entityId: String(req.params.id),
+        oldData: previous ? { email: previous.email, fullName: previous.fullName, role: previous.role } : undefined,
+        newData: { updates: Object.keys(data), updatedBy: req.adminId, updatedByEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/ADMINS]", "Update error:", error instanceof Error ? error.message : error)
@@ -93,6 +120,19 @@ router.delete("/:id", async (req: Request, res: Response) => {
     const admin = await prisma.admin.findUnique({ where: { id: String(req.params.id) } })
     if (!admin) { res.status(404).json({ error: "Admin not found" }); return }
     await prisma.admin.delete({ where: { id: String(req.params.id) } })
+    try {
+      await auditLogStore.create({
+        action: "DELETE_ADMIN",
+        entityType: "ADMIN",
+        entityId: String(req.params.id),
+        oldData: { email: admin.email, fullName: admin.fullName, role: admin.role },
+        newData: { deletedBy: req.adminId, deletedByEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/ADMINS]", "Delete error:", error instanceof Error ? error.message : error)
@@ -140,6 +180,19 @@ router.post("/:id/resend-invite", async (req: Request, res: Response) => {
       `,
     )
 
+    try {
+      await auditLogStore.create({
+        action: "RESEND_ADMIN_INVITE",
+        entityType: "ADMIN",
+        entityId: id,
+        newData: { email: admin.email, emailStatus: delivered ? "sent" : "failed", invitedBy: req.adminId, invitedByEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
+
     res.json({
       success: true,
       message: "Invitation email resent",
@@ -168,6 +221,18 @@ router.post("/bulk", async (req: Request, res: Response) => {
           console.warn("[ADMIN/ADMINS]", "Admin attempted self-deletion in bulk — skipped self")
         }
         await prisma.admin.deleteMany({ where: { id: { in: filtered } } })
+        try {
+          await auditLogStore.create({
+            action: "BULK_ADMIN_ACTION",
+            entityType: "ADMIN",
+            entityId: filtered.join(","),
+            newData: { action, count: filtered.length, deletedBy: req.adminId, deletedByEmail: req.adminEmail },
+            adminId: req.adminId,
+            ipAddress: req.ip,
+          })
+        } catch {
+          // audit must never fail the request
+        }
         break
       default:
         res.status(400).json({ error: `Unknown action: ${action}` }); return

@@ -4,6 +4,7 @@ import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { createNotification } from "../../services/notification"
 import { invalidateCache } from "../../lib/cache-invalidate"
+import { auditLogStore } from "../../lib/audit"
 
 const router = Router()
 
@@ -120,6 +121,20 @@ router.patch("/:id", requireAdmin, requirePermission("kyc", "write"), async (req
         link: "/dashboard/kyc",
       })
 
+      try {
+        await auditLogStore.create({
+          action: "RESET_KYC",
+          entityType: "KYC_DOCUMENT",
+          entityId: id,
+          oldData: { status: existing.status },
+          newData: { status: "PENDING", adminNotes: adminNotes || null, adminEmail: req.adminEmail },
+          adminId: req.adminId,
+          ipAddress: req.ip,
+        })
+      } catch {
+        // audit must never fail the request
+      }
+
       res.json({ document })
       return
     }
@@ -170,6 +185,20 @@ router.patch("/:id", requireAdmin, requirePermission("kyc", "write"), async (req
 
     await invalidateCache("kyc:*")
 
+    try {
+      await auditLogStore.create({
+        action: "REVIEW_KYC",
+        entityType: "KYC_DOCUMENT",
+        entityId: id,
+        oldData: { status: existing.status },
+        newData: { status, rejectionReason: rejectionReason || null, adminNotes: adminNotes || null, adminEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
+
     res.json({ document })
   } catch (error) {
     console.error("[ADMIN/KYC]", "KYC update error:", error instanceof Error ? error.message : error)
@@ -200,6 +229,19 @@ router.post("/bulk", requireAdmin, requirePermission("kyc", "write"), async (req
     }
 
     await invalidateCache("kyc:*")
+
+    try {
+      await auditLogStore.create({
+        action: "BULK_KYC_ACTION",
+        entityType: "KYC_DOCUMENT",
+        entityId: kycIds.join(","),
+        newData: { action, count: kycIds.length, rejectionReason: rejectionReason || null, adminEmail: req.adminEmail },
+        adminId: req.adminId,
+        ipAddress: req.ip,
+      })
+    } catch {
+      // audit must never fail the request
+    }
 
     res.json({ success: true, affected: kycIds.length })
   } catch (error) {
