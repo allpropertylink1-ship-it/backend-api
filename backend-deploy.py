@@ -75,15 +75,18 @@ def run_sftp(commands: list[str]) -> bool:
     except subprocess.TimeoutExpired:
         return False
 
-def curl_status(url: str, method="GET", extra_args=None) -> int:
+def curl_status(url: str, method="GET", extra_args=None, timeout=15) -> int:
     args = [CURL, "-s", "-o", "NUL", "-w", "%{http_code}", url]
     if method != "GET":
         args += ["-X", method]
     if extra_args:
         args += extra_args
     try:
-        result = subprocess.run(args, capture_output=True, text=True, timeout=15)
+        result = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
         return int(result.stdout.strip())
+    except subprocess.TimeoutExpired:
+        print(f"   [WARN] curl timed out after {timeout}s for {url}")
+        return -1
     except Exception:
         return -1
 
@@ -180,9 +183,13 @@ ok(STEP, f"zip + x-unzip.php uploaded to {DOCROOT}")
 
 # ── Step 5: Extract via HTTP ──────────────────────────────────────────────────
 STEP = "extract"
-status = curl_status(f"{API_BASE}/x-unzip.php?f=_deploy.zip")
+# Cold PHP + ~350 files can exceed 15s; x-unzip deletes zip+self ONLY on
+# success, so a timeout here is ambiguous — verify server-side before retry.
+status = curl_status(f"{API_BASE}/x-unzip.php?f=_deploy.zip", timeout=90)
 if status != 200:
-    fail(STEP, f"x-unzip.php returned {status}. Check PHP/ZipArchive on server.")
+    fail(STEP, f"x-unzip.php returned {status}. If -1 (curl timeout), check SFTP: "
+               f"missing _deploy.zip + x-unzip.php means extract SUCCEEDED (self-cleaned). "
+               f"Check PHP/ZipArchive only if both files are still present.")
 ok(STEP)
 
 # ── Step 6: Restart via restart.txt ──────────────────────────────────────────

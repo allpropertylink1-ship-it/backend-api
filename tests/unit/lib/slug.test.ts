@@ -6,6 +6,9 @@ vi.mock("@/lib/prisma", () => ({
     property: {
       findUnique: vi.fn(),
     },
+    purgedSlug: {
+      findUnique: vi.fn(),
+    },
   },
 }))
 
@@ -14,6 +17,7 @@ import { prisma } from "@/lib/prisma"
 describe("slug utilities", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    ;(prisma.purgedSlug.findUnique as any).mockResolvedValue(null)
   })
 
   describe("slugify", () => {
@@ -80,6 +84,15 @@ describe("slug utilities", () => {
       ;(prisma.property.findUnique as any).mockResolvedValue(null)
       const result = await uniqueSlug("!@#$%")
       expect(result).toBe("property")
+    })
+
+    it("skips slugs reserved in purged_slugs", async () => {
+      ;(prisma.property.findUnique as any).mockResolvedValue(null)
+      ;(prisma.purgedSlug.findUnique as any)
+        .mockResolvedValueOnce({ slug: "my-property" })
+        .mockResolvedValueOnce(null)
+      const result = await uniqueSlug("My Property")
+      expect(result).toBe("my-property-2")
     })
   })
 })

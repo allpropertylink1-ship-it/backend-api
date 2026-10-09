@@ -26,7 +26,7 @@ router.get("/", requireAdmin, requirePermission("dashboard", "read"), async (_re
       prisma.property.count({ where: { moderationStatus: "PENDING_REVIEW", deletedAt: null } }),
       prisma.kycDocument.count({ where: { status: "PENDING" } }),
       prisma.aplAgent.count(),
-      prisma.serviceListing.count(),
+      prisma.serviceListing.count({ where: { deletedAt: null } }),
       prisma.review.count(),
       prisma.contactMessage.count({ where: { read: false } }),
       prisma.user.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, firstName: true, lastName: true, email: true, role: true, accountStatus: true, createdAt: true, avatar: true } }),

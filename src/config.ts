@@ -58,8 +58,17 @@ export const config = {
     username: process.env.AT_USERNAME || "",
     from: process.env.AT_SENDER_ID || "",
   },
-  google: {
-    clientId: process.env.GOOGLE_CLIENT_ID || "",
+  sms: {
+    // Active SMS provider: "mobilesasa" | "zettatel" (default) | "africastalking" (fallback).
+    provider: process.env.SMS_PROVIDER || "zettatel",
+    mobilesasa: {
+      apiToken: process.env.MOBILESASA_TOKEN || "",
+      senderId: process.env.MOBILESASA_SENDER_ID || "",
+    },
+    zettatel: {
+      apiKey: process.env.ZETTATEL_API_KEY || "",
+      senderId: process.env.ZETTATEL_SENDER_ID || "",
+    },
   },
   frontendUrl: process.env.FRONTEND_URL || "https://allpropertylink.co.ke",
   adminUrl: process.env.ADMIN_URL || "https://admin.allpropertylink.co.ke",

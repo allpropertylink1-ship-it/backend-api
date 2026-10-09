@@ -1,18 +1,64 @@
 import { Router, Request, Response } from "express"
+import * as crypto from "crypto"
+import * as fs from "fs"
+import * as path from "path"
 import { prisma } from "../../lib/prisma"
+import { Prisma } from "@prisma/client"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
+import { createNotification } from "../../services/notification"
 import { invalidateCache } from "../../lib/cache-invalidate"
+import { getUploadsDir } from "../../lib/uploads"
 
 const router = Router()
+
+async function purgeServiceById(serviceId: string, adminId: string, adminEmail: string | undefined, ip: string | undefined): Promise<{ title: string; userId: string }> {
+  const existing = await prisma.serviceListing.findUnique({ where: { id: serviceId } })
+  if (!existing) throw Object.assign(new Error("Service listing not found"), { status: 404 })
+
+  const images = (Array.isArray(existing.images) ? (existing.images as unknown as string[]) : []) || []
+
+  await prisma.$transaction(async (tx) => {
+    await tx.review.deleteMany({ where: { targetType: "SERVICE_LISTING", targetId: serviceId } })
+    await tx.serviceListing.delete({ where: { id: serviceId } })
+    await tx.auditLog.create({
+      data: {
+        action: "SERVICE_PURGE",
+        entityType: "SERVICE_LISTING",
+        entityId: serviceId,
+        newData: {
+          titleHash: crypto.createHash("sha256").update(existing.title).digest("hex"),
+          imageCount: images.length,
+          purgedBy: adminId,
+          purgedByEmail: adminEmail,
+          isAdmin: true,
+        } as unknown as Prisma.InputJsonValue,
+        ipAddress: ip || null,
+      },
+    })
+  })
+
+  try {
+    const urls = Array.from(new Set(images.filter((u): u is string => typeof u === "string" && u.startsWith("/uploads/services/"))))
+    for (const url of urls) {
+      const uploadsDir = getUploadsDir()
+      const resolved = path.resolve(path.join(uploadsDir, url.replace(/^\/uploads\//, "")))
+      const servicesDir = path.resolve(path.join(uploadsDir, "services"))
+      if (!resolved.startsWith(servicesDir)) continue
+      try { if (fs.existsSync(resolved)) fs.unlinkSync(resolved) } catch {}
+    }
+  } catch {}
+
+  return { title: existing.title, userId: existing.userId }
+}
 
 router.get("/stats", requireAdmin, requirePermission("services", "read"), async (_req: Request, res: Response) => {
   try {
     const [draft, pendingReview, approved, rejected] = await Promise.all([
-      prisma.serviceListing.count({ where: { moderationStatus: "DRAFT" } }),
-      prisma.serviceListing.count({ where: { moderationStatus: "PENDING_REVIEW" } }),
-      prisma.serviceListing.count({ where: { moderationStatus: "APPROVED" } }),
-      prisma.serviceListing.count({ where: { moderationStatus: "REJECTED" } }),
+      prisma.serviceListing.count({ where: { moderationStatus: "DRAFT", deletedAt: null } }),
+      prisma.serviceListing.count({ where: { moderationStatus: "PENDING_REVIEW", deletedAt: null } }),
+      prisma.serviceListing.count({ where: { moderationStatus: "APPROVED", deletedAt: null } }),
+      prisma.serviceListing.count({ where: { moderationStatus: "REJECTED", deletedAt: null } }),
     ])
 
     res.json({
@@ -38,8 +84,10 @@ router.get("/", requireAdmin, requirePermission("services", "read"), async (req:
     const userType = (req.query.userType as string) || ""
     const page = Math.max(1, parseInt(req.query.page as string) || 1)
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
+    // Recycle bin view: ?deleted=1 lists soft-deleted only; default hides them.
+    const deletedOnly = (req.query.deleted as string) === "1"
 
-    const where: Record<string, unknown> = {}
+    const where: Record<string, unknown> = { deletedAt: deletedOnly ? { not: null } : null }
     const queryStatus = moderationStatus || status
     if (queryStatus) where.moderationStatus = queryStatus
     if (category) where.categoryId = category
@@ -72,6 +120,7 @@ router.get("/", requireAdmin, requirePermission("services", "read"), async (req:
           status: true,
           moderationStatus: true,
           viewCount: true,
+          deletedAt: true,
           reviewedAt: true,
           reviewedBy: true,
           rejectionReason: true,
@@ -178,15 +227,78 @@ router.post("/bulk", requireAdmin, requirePermission("services", "write"), async
       case "pending":
         await prisma.serviceListing.updateMany({ where: { id: { in: ids } }, data: { moderationStatus: "PENDING_REVIEW", reviewedAt: new Date() } })
         break
+      case "delete":
+        await prisma.serviceListing.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { deletedAt: new Date() } })
+        break
+      case "restore":
+        await prisma.serviceListing.updateMany({ where: { id: { in: ids }, deletedAt: { not: null } }, data: { deletedAt: null } })
+        break
+      case "purge": {
+        if ((req.body as { confirmAll?: boolean }).confirmAll !== true) {
+          res.status(400).json({ error: "confirmAll: true is required for bulk purge" })
+          return
+        }
+        let purged = 0
+        for (const id of ids) {
+          try {
+            const snapshot = await purgeServiceById(id, req.adminId!, req.adminEmail, req.ip)
+            try {
+              await createNotification({ userId: snapshot.userId, title: "Service permanently deleted", message: `"${snapshot.title}" was permanently deleted by an administrator. This cannot be undone. Backup copies expire with retention.`, type: "SYSTEM", link: "/dashboard/services" })
+            } catch {}
+            purged += 1
+          } catch (e) {
+            if ((e as { status?: number }).status === 404) continue
+            throw e
+          }
+        }
+        await invalidateCache("services", "services:*")
+        res.json({ success: true, affected: purged })
+        return
+      }
       default:
         res.status(400).json({ error: `Unknown action: ${action}` }); return
     }
 
-    await invalidateCache("services:*")
+    await invalidateCache("services", "services:*")
 
     res.json({ success: true, affected: ids.length })
   } catch (error) {
     console.error("[ADMIN/SERVICES]", "Bulk action error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/:id/restore", requireAdmin, requirePermission("services", "write"), async (req: Request, res: Response) => {
+  try {
+    const service = await prisma.serviceListing.findUnique({ where: { id: String(req.params.id) } })
+    if (!service || !(service as unknown as { deletedAt: Date | null }).deletedAt) { res.status(404).json({ error: "Deleted service not found" }); return }
+    await prisma.serviceListing.update({ where: { id: service.id }, data: { deletedAt: null } })
+    await invalidateCache("services", "services:*")
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[ADMIN/SERVICES]", "Restore error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/:id/purge", requireAdmin, requirePermission("services", "write"), async (req: Request, res: Response) => {
+  try {
+    const serviceId = String(req.params.id)
+    const confirmTitle = (req.body as Record<string, unknown>)?.confirmTitle
+    const existing = await prisma.serviceListing.findUnique({ where: { id: serviceId } })
+    if (!existing) { res.status(404).json({ error: "Service listing not found" }); return }
+    if (typeof confirmTitle !== "string" || confirmTitle !== existing.title) {
+      res.status(400).json({ error: "confirmTitle must exactly match the listing title" })
+      return
+    }
+    const snapshot = await purgeServiceById(serviceId, req.adminId!, req.adminEmail, req.ip)
+    await invalidateCache("services", "services:*")
+    try {
+      await createNotification({ userId: snapshot.userId, title: "Service permanently deleted", message: `"${snapshot.title}" was permanently deleted by an administrator. This cannot be undone. Backup copies expire with retention.`, type: "SYSTEM", link: "/dashboard/services" })
+    } catch {}
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[ADMIN/SERVICES]", "Purge error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

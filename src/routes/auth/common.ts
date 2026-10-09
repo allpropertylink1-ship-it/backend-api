@@ -1,6 +1,5 @@
 import { Request, Response } from "express"
 import crypto from "crypto"
-import { OAuth2Client } from "google-auth-library"
 import { prisma } from "../../lib/prisma"
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from "../../lib/jwt"
 import { config } from "../../config"
@@ -15,7 +14,7 @@ export function generateOtp(): string {
 
 export const FRONTEND_URL = config.frontendUrl
 
-function resolveCookieDomain(req?: Request): string | undefined {
+export function resolveCookieDomain(req?: Request): string | undefined {
   const isProduction = process.env.NODE_ENV === "production"
   if (!isProduction) return undefined
   // In production, only set Domain=.allpropertylink.co.ke when the request
@@ -165,9 +164,13 @@ export async function rotateRefreshToken(refreshTokenValue: string): Promise<Rot
         if (linkedUser && linkedUser.email) user = { id: linkedUser.id, email: linkedUser.email, role: "AGENT" }
       } else {
         const dbUser = await tx.user.findUnique({ where: { id: payload.userId } })
-        if (!dbUser || dbUser.deletedAt || dbUser.email == null) return null
+        if (!dbUser || dbUser.deletedAt) return null
+        // Phone-only accounts have email == null — they must still refresh.
+        // Fall back to the phone number as the JWT email claim (same as login).
+        const jwtEmail = dbUser.email || dbUser.phone
+        if (!jwtEmail) return null
         if (dbUser.accountStatus !== "ACTIVE" && dbUser.role !== "ADMIN") return null
-        user = { id: dbUser.id, email: dbUser.email, role: dbUser.role }
+        user = { id: dbUser.id, email: jwtEmail, role: dbUser.role }
       }
       if (!user) return null
 
@@ -221,13 +224,6 @@ ${content}
 </td></tr></table>
 </td></tr></table>
 </body></html>`
-}
-
-let googleClient: OAuth2Client | null = null
-export function getGoogleClient(): OAuth2Client | null {
-  if (!config.google.clientId) return null
-  if (!googleClient) googleClient = new OAuth2Client(config.google.clientId)
-  return googleClient
 }
 
 export async function verifyMagicLink(token: string, res: Response, rememberMe = true, req?: Request): Promise<void> {

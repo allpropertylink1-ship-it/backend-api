@@ -171,8 +171,8 @@ async function scrapeUsers(): Promise<RawUser[]> {
 // ---------------------------------------------------------------------------
 interface PropRow { id: number; title: string; town: string; type: string; image: string }
 
-async function propTableIds(): Promise<PropRow[]> {
-  const html = await get("/dashboard/admin/properties.php")
+async function propTableIds(page = 1): Promise<PropRow[]> {
+  const html = await get(`/dashboard/admin/properties.php?page=${page}`)
   const tbody = html.match(/<tbody>([\s\S]*?)<\/tbody>/i)?.[1] || ""
   const rows: PropRow[] = []
   for (const tr of tbody.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
@@ -184,6 +184,20 @@ async function propTableIds(): Promise<PropRow[]> {
     rows.push({ id, title: stripHtml(tds[1]), town: stripHtml(tds[2]), type: stripHtml(tds[3]).toLowerCase(), image: imgM ? absOldUrl(imgM[1]) : "" })
   }
   return rows
+}
+
+async function propTableAll(): Promise<PropRow[]> {
+  const all: PropRow[] = []
+  const seen = new Set<number>()
+  // Paginated admin table — walk pages until one yields nothing new (cap 8).
+  for (let page = 1; page <= 8; page++) {
+    const rows = await propTableIds(page)
+    let fresh = 0
+    for (const r of rows) if (!seen.has(r.id)) { seen.add(r.id); all.push(r); fresh++ }
+    console.log(`  admin properties page ${page}: ${rows.length} rows (+${fresh} new)`)
+    if (rows.length === 0 || fresh === 0) break
+  }
+  return all
 }
 
 interface PropDetail { id: number; title: string; price: number | null; period: string; type: string; category: string; locationText: string; description: string; images: string[]; agent: { company: string; phone: string; email: string; contactPerson: string } }
@@ -260,6 +274,84 @@ async function serviceRows(): Promise<any[]> {
 }
 
 // ---------------------------------------------------------------------------
+// Providers (service providers are distinct from fundis — own detail pages)
+// Ported from scraped-data/sync/dump.mjs providerCards/providerDetail.
+// ---------------------------------------------------------------------------
+interface ProviderCard { id: number; name: string; town: string; estate: string; category: string; area: string; phone: string; photo: string }
+
+async function providerCards(): Promise<ProviderCard[]> {
+  const html = await get("/services.php")
+  const cards: ProviderCard[] = []
+  const blocks = html.match(/<article class="border rounded-xl overflow-hidden bg-white shadow-sm hover:shadow-md transition">([\s\S]*?)<\/article>/g) || []
+  for (const b of blocks) {
+    const idM = b.match(/provider_detail\.php\?user_id=(\d+)/)
+    if (!idM) continue
+    const clean = (s: string | undefined) => stripHtml(s || "").replace(/\s+/g, " ").trim()
+    const name = b.match(/<h3 class="font-semibold text-base line-clamp-1">\s*(.*?)\s*<\/h3>/s)?.[1]
+    const locP = b.match(/<p class="text-sm text-slate-600">\s*(.*?)\s*<\/p>/s)?.[1]
+    const estateP = b.match(/<p class="text-xs text-slate-500">\s*(.*?)\s*<\/p>/s)?.[1]
+    const catP = b.match(/bg-amber-100 text-amber-700">\s*(.*?)\s*<\/span>/s)?.[1]
+    const contactP = b.match(/<p class="text-xs text-slate-400 mt-2">\s*(.*?)\s*<\/p>/s)?.[1]
+    const tel = b.match(/tel:([^"]+)/)?.[1]
+    const photoM = b.match(/background-image:url\('([^']+)'\)/)
+    cards.push({
+      id: parseInt(idM[1]),
+      name: clean(name), town: clean(locP), estate: clean(estateP),
+      category: clean(catP), area: clean((contactP || "").replace(/•.*$/, "")),
+      phone: tel ? clean(tel) : "", photo: photoM ? absOldUrl(photoM[1]) : "",
+    })
+  }
+  return cards
+}
+
+interface ProviderDetail {
+  title: string; company: string; phone: string; email: string; contactPerson: string;
+  locationText: string; area: string; category: string; images: string[];
+  agent: { company: string; phone: string; email: string; contactPerson: string }
+}
+
+async function providerDetail(userId: number): Promise<ProviderDetail | null> {
+  let html = ""
+  for (let i = 0; i < 4; i++) {
+    try {
+      html = await getPublic(`/provider_detail.php?user_id=${userId}`)
+      if (!html.includes(">Name:</span>") || !html.includes("Provider Contact")) return null
+      if (html.includes("Specialty:</span>") || html.includes("Registered Location:</span>")) break
+      if (i < 3) await new Promise((r) => setTimeout(r, 1200 * (i + 1)))
+    } catch { if (i < 3) await new Promise((r) => setTimeout(r, 1200 * (i + 1))) }
+  }
+  const clean = (s: string | undefined) => stripHtml(s || "").replace(/\s+/g, " ").trim()
+  const title = clean(html.match(/<span class="text-slate-500">Name:<\/span>\s*([^<]+)<\/div>/s)?.[1])
+  if (!title) return null
+  const company = clean(html.match(/<span class="text-slate-500">Company:<\/span>\s*([^<]+)<\/div>/s)?.[1])
+  const phone = clean(html.match(/<span class="text-slate-500">Phone:<\/span>\s*([^<]+)<\/div>/s)?.[1])
+  const locM = html.match(/Registered Location:<\/span>\s*<a class="font-medium"[^>]*>\s*([^<]+?)\s*<\/a>/s)
+  const estateM = html.match(/Estate:<\/span>\s*<span class="font-medium">\s*([^<]+?)\s*<\/span>/s)
+  const specM = html.match(/Specialty:<\/span>\s*<span class="font-medium">\s*([^<]+?)\s*<\/span>/s)
+  const category = clean(specM?.[1])
+  const area = clean(estateM?.[1])
+  if (!category && !area) return null
+  const photo = html.match(/alt="Provider photo"[^>]*src="([^"]+)"/)?.[1] || html.match(/src="([^"]+)"[^>]*alt="Provider photo"/)?.[1]
+  const images = photo ? [absOldUrl(photo)] : []
+  return {
+    title, company, phone, email: "", contactPerson: title,
+    locationText: clean(locM?.[1]), area, category, images,
+    agent: { company, phone, email: "", contactPerson: title },
+  }
+}
+
+async function serviceDetails(adminIds: number[]): Promise<any[]> {
+  const cards = await providerCards().catch(() => [] as ProviderCard[])
+  const cardById = new Map(cards.map((c) => [c.id, c]))
+  const ids = [...new Set([...adminIds, ...cards.map((c) => c.id)])]
+  const out = await mapLimit(ids, 5, async (id) => {
+    const detail = await providerDetail(id).catch(() => null)
+    return { id, card: cardById.get(id) || null, detail }
+  })
+  return out.filter((s) => s.detail)
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 async function main() {
@@ -271,36 +363,78 @@ async function main() {
   const users = await scrapeUsers()
   console.log("  users total:", users.length)
 
-  console.log("\nScraping property IDs from admin…")
-  const propRows = await propTableIds()
+  // Incremental mode: keep everything already captured, only enrich what's new.
+  let prev: any = null
+  const prevPath = path.join(OUT, "resync-data.json")
+  try {
+    if (fs.existsSync(prevPath)) prev = JSON.parse(fs.readFileSync(prevPath, "utf8"))
+  } catch { prev = null }
+  const knownProp = new Set((prev?.properties || []).map((p: any) => p.id))
+  const knownAirbnb = new Set((prev?.airbnbs || []).map((a: any) => a.id))
+  const knownLand = new Set((prev?.land || []).map((l: any) => l.id))
+  const knownFundi = new Set((prev?.fundis || []).map((f: any) => f.id))
+  const knownSvc = new Set((prev?.services || []).map((s: any) => s.id))
+  if (prev) console.log(`\nIncremental mode: known props ${knownProp.size}, airbnbs ${knownAirbnb.size}, land ${knownLand.size}, fundis ${knownFundi.size}, services ${knownSvc.size}`)
+
+  console.log("\nScraping property IDs from admin (all pages)…")
+  const propRows = await propTableAll()
   console.log("  properties in admin:", propRows.length)
 
-  console.log("Enriching property details (public pages)…")
-  const details = await mapLimit(propRows, 8, async (p) => ({ id: p.id, d: await propDetail(p.id) }))
+  const newProps = propRows.filter((p) => !knownProp.has(p.id))
+  console.log(`Enriching ${newProps.length} NEW property details (public pages)…`)
+  const details = await mapLimit(newProps, 8, async (p) => ({ id: p.id, d: await propDetail(p.id) }))
   const detailById = new Map(details.filter((x) => x.d).map((x) => [x.id, x.d]))
+  const mergedProps = [
+    ...(prev?.properties || []),
+    ...newProps.map((p) => ({ ...p, detail: detailById.get(p.id) || null })),
+  ]
 
   console.log("\nScraping airbnbs…")
-  const airbnbs = await airbnbRows()
-  console.log("  airbnbs:", airbnbs.length)
+  const freshAirbnbs = await airbnbRows()
+  const airbnbs = [...(prev?.airbnbs || []), ...freshAirbnbs.filter((a) => !knownAirbnb.has(a.id))]
+  console.log(`  airbnbs: ${freshAirbnbs.length} live, ${airbnbs.length} total`)
 
   console.log("\nScraping land…")
-  const land = await landRows()
-  console.log("  land:", land.length)
+  const freshLand = await landRows()
+  const land = [...(prev?.land || []), ...freshLand.filter((l) => !knownLand.has(l.id))]
+  console.log(`  land: ${freshLand.length} live, ${land.length} total`)
 
   console.log("\nScraping fundis…")
-  const fundis = await fundiRows()
-  console.log("  fundis:", fundis.length)
+  const freshFundis = await fundiRows()
+  const fundis = [...(prev?.fundis || []), ...freshFundis.filter((f) => !knownFundi.has(f.id))]
+  console.log(`  fundis: ${freshFundis.length} live, ${fundis.length} total`)
 
-  console.log("\nScraping service ids…")
-  const services = await serviceRows()
-  console.log("  services:", services.length)
+  console.log("\nScraping services (admin ids + public provider cards)…")
+  const adminServiceIds = (await serviceRows()).map((s) => s.id)
+  console.log("  admin service ids:", adminServiceIds.length)
+  console.log("Enriching provider details for NEW ids only (public pages, fundis stay separate)…")
+  const prevSvcById = new Map((prev?.services || []).map((s: any) => [s.id, s]))
+  const cards = await providerCards().catch(() => [])
+  const cardById = new Map(cards.map((c) => [c.id, c]))
+  const allSvcIds = [...new Set([...adminServiceIds, ...cards.map((c) => c.id)])]
+  const newSvcIds = allSvcIds.filter((id) => !prevSvcById.has(id))
+  console.log(`  service ids: ${allSvcIds.length} total, ${newSvcIds.length} new`)
+  const newSvcDetails = await mapLimit(newSvcIds, 5, async (id) => {
+    const detail = await providerDetail(id).catch(() => null)
+    return { id, card: cardById.get(id) || null, detail }
+  })
+  const services = [
+    ...(prev?.services || []),
+    ...newSvcDetails.filter((s) => s.detail),
+  ]
+  console.log(`  services with detail: ${services.length} total`)
+
+  // users: full re-scrape (paged, cheap), union by id
+  const prevUsersById = new Map((prev?.users || []).map((u: any) => [u.id, u]))
+  for (const u of users) if (!prevUsersById.has(u.id)) prevUsersById.set(u.id, u)
+  const mergedUsers = [...prevUsersById.values()]
 
   const bundle = {
     generatedAt: new Date().toISOString(),
     source: "live-admin-" + new Date().toISOString().slice(0, 10),
     reps: REPS,
-    users,
-    properties: propRows.map((p) => ({ ...p, detail: detailById.get(p.id) || null })),
+    users: mergedUsers,
+    properties: mergedProps,
     airbnbs, land, fundis, services,
   }
 

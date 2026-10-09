@@ -48,7 +48,7 @@ router.get("/:id", async (req: Request, res: Response) => {
         select: PROFILE_SELECT,
       }),
       prisma.property.count({ where: { agentId: id, deletedAt: null } }),
-      prisma.serviceListing.count({ where: { userId: id, status: "ACTIVE", moderationStatus: "APPROVED" } }),
+      prisma.serviceListing.count({ where: { userId: id, status: "ACTIVE", moderationStatus: "APPROVED", deletedAt: null } }),
     ])
 
     if (!user) {

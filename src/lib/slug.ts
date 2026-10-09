@@ -8,7 +8,10 @@ export async function uniqueSlug(base: string): Promise<string> {
   const slug = slugify(base) || "property"
   let candidate = slug
   let n = 2
-  while (await prisma.property.findUnique({ where: { slug: candidate } })) {
+  while (
+    (await prisma.property.findUnique({ where: { slug: candidate } })) ||
+    (await prisma.purgedSlug.findUnique({ where: { slug: candidate } }))
+  ) {
     candidate = `${slug}-${n}`
     n += 1
   }

@@ -2,6 +2,7 @@ import app from "./app"
 import { config } from "./config"
 import { prisma } from "./lib/prisma"
 import { getRedis, closeRedis } from "./lib/redis"
+import { startPurgeScheduler } from "./lib/purge-sweep"
 
 async function main() {
   await prisma.$connect()
@@ -30,7 +31,7 @@ async function main() {
       END $$;
     `)
     console.log("Migrated referral_partners ? apl_agents table")
-  } catch { /* silent — already migrated or table doesn't exist */ }
+  } catch { /* silent â€” already migrated or table doesn't exist */ }
 
   try {
     if (process.env.REDIS_URL) {
@@ -41,12 +42,21 @@ async function main() {
       }
     }
   } catch {
-    console.warn("Redis not available — rate limiting and caching will be disabled")
+    console.warn("Redis not available â€” rate limiting and caching will be disabled")
   }
 
   app.listen(config.port, () => {
     console.log(`API server running on port ${config.port}`)
   })
+
+  // 3-day recycle-bin auto-purge (in-process; no cPanel cron available).
+  // First run deferred 60s so boot never blocks; then every 6h.
+  try {
+    startPurgeScheduler()
+    console.log("Purge scheduler started (3-day retention, 6h interval)")
+  } catch {
+    console.warn("Purge scheduler failed to start â€” manual purge endpoints unaffected")
+  }
 }
 
 main().catch((err) => {

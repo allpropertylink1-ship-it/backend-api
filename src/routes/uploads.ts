@@ -9,7 +9,7 @@ const router = Router()
 const ALLOWED_TYPES = new Set(["properties", "services", "kyc", "avatars", "business", "misc"])
 
 function safeFilename(name: string): string | null {
-  // Prevent directory traversal � only allow alphanumeric, dash, underscore, dot
+  // Prevent directory traversal — only allow alphanumeric, dash, underscore, dot
   if (!name || name.includes("..") || name.includes("/") || name.includes("\\")) return null
   if (!/^[a-zA-Z0-9._-]+$/.test(name)) return null
   return name

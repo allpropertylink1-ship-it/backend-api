@@ -37,7 +37,7 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
         select: { accountStatus: true, deletedAt: true },
       })
       if (!row || row.deletedAt || row.accountStatus !== "ACTIVE") {
-        res.status(401).json({ error: "Account is not active" })
+        res.status(403).json({ error: "Account is not active. Please contact support.", code: "ACCOUNT_INACTIVE" })
         return
       }
     } catch {
