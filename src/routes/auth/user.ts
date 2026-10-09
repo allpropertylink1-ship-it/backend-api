@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express"
 import bcrypt from "bcryptjs"
 import crypto from "crypto"
 import { prisma } from "../../lib/prisma"
-import { signAccessToken, signRefreshToken, verifyAccessToken } from "../../lib/jwt"
+import { signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToken } from "../../lib/jwt"
 import { authenticate } from "../../middleware/auth"
 import { rateLimitMiddleware } from "../../middleware/rate-limit"
 import { sendEmail } from "../../services/email"
@@ -17,6 +17,7 @@ import {
   resolveCookieDomain,
 } from "./common"
 import { normalizeKenyanPhone, phoneLookupVariants } from "../../lib/phone"
+import { validateSignupEmail, normalizeEmail } from "../../lib/email-guard"
 
 const router = Router()
 
@@ -62,10 +63,36 @@ router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "s
       }
     }
 
+    // Option A (2026-10): refuse to mint/send codes for NEW disposable
+    // addresses (saves Brevo cost). Live grandfathered accounts keep working.
+    if (type === "EMAIL_VERIFICATION") {
+      const emailCheck = validateSignupEmail(rawIdentifier)
+      if (!emailCheck.ok && emailCheck.code === "INVALID_EMAIL") {
+        res.status(400).json({ error: "That email address looks invalid. Check for typos and try again.", code: "INVALID_EMAIL", field: "email" })
+        return
+      }
+      if (!emailCheck.ok) {
+        const known = await prisma.user.findFirst({ where: { email: String(rawIdentifier).trim(), deletedAt: null }, select: { id: true } })
+        if (!known) {
+          res.status(400).json({ error: "Please use a permanent email address. Temporary inboxes are not allowed.", code: "DISPOSABLE_EMAIL", field: "email" })
+          return
+        }
+        identifier = String(rawIdentifier).trim()
+        lookupIds = [identifier]
+      } else {
+        identifier = emailCheck.normalized
+        lookupIds = [identifier]
+        const rawTrimmed = String(rawIdentifier).trim()
+        if (rawTrimmed !== identifier) lookupIds.push(rawTrimmed)
+      }
+    }
+
     // Banned / suspended / rejected / deleted accounts cannot request codes.
     // Phone lookup accepts legacy raw/0-prefixed rows (pre-normalization).
+    // Email lookup accepts the normalized form plus the raw trimmed form
+    // (pre-normalization rows were stored raw).
     const statusRow = type === "EMAIL_VERIFICATION"
-      ? await prisma.user.findUnique({ where: { email: identifier }, select: { accountStatus: true, deletedAt: true } })
+      ? await prisma.user.findFirst({ where: { email: { in: lookupIds }, deletedAt: null }, select: { accountStatus: true, deletedAt: true } })
       : await prisma.user.findFirst({ where: { phone: { in: lookupIds } }, select: { accountStatus: true, deletedAt: true } })
     if (statusRow && (statusRow.deletedAt || ["BANNED", "SUSPENDED", "REJECTED"].includes(statusRow.accountStatus))) {
       res.status(403).json({ error: "This account is not eligible for verification codes" })
@@ -283,7 +310,20 @@ router.post("/magic-link", rateLimitMiddleware({ max: 3, windowMs: 60000, name: 
       return
     }
 
-    const user = await prisma.user.findFirst({ where: { email, deletedAt: null } })
+    // Option A (2026-10): unknown disposable addresses get the same silent
+    // success as unknown users (no token minted, no email sent). No oracle
+    // change. Live grandfathered accounts are unaffected.
+    const linkCheck = validateSignupEmail(email)
+    if (!linkCheck.ok) {
+      const known = await prisma.user.findFirst({ where: { email: String(email).trim(), deletedAt: null }, select: { id: true } })
+      if (!known) {
+        res.json({ success: true })
+        return
+      }
+    }
+    const linkEmail = linkCheck.ok ? linkCheck.normalized : String(email).trim()
+
+    const user = await prisma.user.findFirst({ where: { email: linkEmail, deletedAt: null } })
     if (!user) {
       res.json({ success: true })
       return
@@ -300,10 +340,10 @@ router.post("/magic-link", rateLimitMiddleware({ max: 3, windowMs: 60000, name: 
 
     const hashedToken = crypto.createHash("sha256").update(token).digest("hex")
     await prisma.magicLinkToken.create({
-      data: { email, token: hashedToken, expiresAt },
+      data: { email: linkEmail, token: hashedToken, expiresAt },
     })
 
-    await sendEmail(email, "Sign in to All Property Link", baseEmailHtml(`
+    await sendEmail(linkEmail, "Sign in to All Property Link", baseEmailHtml(`
       <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Sign in to All Property Link</h2>
       <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to sign in instantly. This link expires in 15 minutes.</p>
       <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
@@ -367,6 +407,21 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
       res.status(400).json({ error: "Provide email or phone, not both" })
       return
     }
+    // Option A (2026-10): hard block disposable inboxes at signup.
+    // signupEmail (normalized) is used for every check below (dup, OTP, send).
+    let signupEmail: string | null = null
+    if (email) {
+      const emailCheck = validateSignupEmail(email)
+      if (!emailCheck.ok) {
+        if (emailCheck.code === "DISPOSABLE_EMAIL") {
+          res.status(400).json({ error: "Please use a permanent email address. Temporary inboxes are not allowed.", code: "DISPOSABLE_EMAIL", field: "email" })
+        } else {
+          res.status(400).json({ error: "That email address looks invalid. Check for typos and try again.", code: "INVALID_EMAIL", field: "email" })
+        }
+        return
+      }
+      signupEmail = emailCheck.normalized
+    }
     if (recoveryEmail && email) {
       res.status(400).json({ error: "Recovery email is only for phone signup" })
       return
@@ -377,8 +432,13 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     let recoveryEmailValue: string | null = null
     if (recoveryEmail) {
       const trimmed = String(recoveryEmail).trim().toLowerCase()
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-        res.status(400).json({ error: "Recovery email is not a valid email address" })
+      const recoveryCheck = validateSignupEmail(trimmed)
+      if (!recoveryCheck.ok) {
+        if (recoveryCheck.code === "DISPOSABLE_EMAIL") {
+          res.status(400).json({ error: "Recovery email must be a permanent address. Temporary inboxes are not allowed.", code: "DISPOSABLE_EMAIL", field: "recoveryEmail" })
+        } else {
+          res.status(400).json({ error: "Recovery email is not a valid email address" })
+        }
         return
       }
       const taken = await prisma.user.findFirst({ where: { email: trimmed, deletedAt: null } })
@@ -405,8 +465,8 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
       }
     }
 
-    if (email) {
-      const existing = await prisma.user.findFirst({ where: { email, deletedAt: null } })
+    if (signupEmail) {
+      const existing = await prisma.user.findFirst({ where: { email: signupEmail, deletedAt: null } })
       if (existing) {
         res.status(409).json({ error: "Email already registered" })
         return
@@ -439,8 +499,8 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     const normalizedUserType = userType === "FUNDI" ? "SERVICE_PROVIDER" : userType
 
     const passwordHash = await bcrypt.hash(password, 12)
-    const isEmail = !!email
-    const identifier = email || phoneNorm!
+    const isEmail = !!signupEmail
+    const identifier = signupEmail || phoneNorm!
     const otpType = isEmail ? "EMAIL_VERIFICATION" : "PHONE_VERIFICATION"
 
     const code = generateOtp()
@@ -448,7 +508,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     const hashedCode = crypto.createHash("sha256").update(code).digest("hex")
 
     const metadata: Record<string, unknown> = {
-      firstName, lastName, passwordHash, phone: phoneNorm || null, email: email || recoveryEmailValue || null, referredByAgentCode: referredByAgentCode || null, userType: normalizedUserType,
+      firstName, lastName, passwordHash, phone: phoneNorm || null, email: signupEmail || recoveryEmailValue || null, referredByAgentCode: referredByAgentCode || null, userType: normalizedUserType,
       acceptedTermsAt: new Date().toISOString(),
       ageConfirmed: true,
       termsVersion: (termsVersion as string) || CURRENT_TERMS_VERSION,
@@ -461,7 +521,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     })
 
     if (isEmail) {
-      const emailOk = await sendEmail(email, "Verify your email - All Property Link", baseEmailHtml(`
+      const emailOk = await sendEmail(signupEmail!, "Verify your email - All Property Link", baseEmailHtml(`
         <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Verify your email</h2>
         <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Use the code below to verify your email address on All Property Link.</p>
         <div style="background:#F6F4EF;border-radius:8px;padding:20px;text-align:center;margin:0 0 20px">
@@ -513,6 +573,20 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
       res.status(400).json({ error: "Provide email or phone, not both" })
       return
     }
+    // Option A (2026-10): block disposables on re-submission too.
+    let newEmail: string | null = null
+    if (email) {
+      const emailCheck = validateSignupEmail(email)
+      if (!emailCheck.ok) {
+        if (emailCheck.code === "DISPOSABLE_EMAIL") {
+          res.status(400).json({ error: "Please use a permanent email address. Temporary inboxes are not allowed.", code: "DISPOSABLE_EMAIL", field: "email" })
+        } else {
+          res.status(400).json({ error: "That email address looks invalid. Check for typos and try again.", code: "INVALID_EMAIL", field: "email" })
+        }
+        return
+      }
+      newEmail = emailCheck.normalized
+    }
 
     const existingOtp = await prisma.otpToken.findFirst({
       where: { identifier: oldIdentifier, type: { in: ["EMAIL_VERIFICATION", "PHONE_VERIFICATION"] }, usedAt: null, expiresAt: { gt: new Date() } },
@@ -527,8 +601,8 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
       return
     }
 
-    if (email && email !== oldIdentifier) {
-      const existing = await prisma.user.findFirst({ where: { email, deletedAt: null } })
+    if (newEmail && newEmail !== oldIdentifier) {
+      const existing = await prisma.user.findFirst({ where: { email: newEmail, deletedAt: null } })
       if (existing) {
         res.status(409).json({ error: "Email already registered" })
         return
@@ -558,13 +632,13 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
 
     const meta = existingOtp.metadata as Record<string, unknown>
     const updatedMeta: Record<string, unknown> = { ...meta }
-    if (email) updatedMeta.email = email
+    if (newEmail) updatedMeta.email = newEmail
     if (newPhoneNorm) updatedMeta.phone = newPhoneNorm
     if (firstName) updatedMeta.firstName = firstName
     if (lastName) updatedMeta.lastName = lastName
 
-    const isEmail = !!email
-    const newIdentifier = email || newPhoneNorm!
+    const isEmail = !!newEmail
+    const newIdentifier = newEmail || newPhoneNorm!
     const otpType: "EMAIL_VERIFICATION" | "PHONE_VERIFICATION" = isEmail ? "EMAIL_VERIFICATION" : "PHONE_VERIFICATION"
 
     const code = generateOtp()
@@ -576,7 +650,7 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
     })
 
     if (isEmail) {
-      await sendEmail(email, "Verify your email - All Property Link", baseEmailHtml(`
+      await sendEmail(newEmail!, "Verify your email - All Property Link", baseEmailHtml(`
         <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Verify your email</h2>
         <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Use the code below to verify your email address on All Property Link.</p>
         <div style="background:#F6F4EF;border-radius:8px;padding:20px;text-align:center;margin:0 0 20px">
@@ -641,8 +715,12 @@ router.post("/login", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "logi
       phoneIds = phoneLookupVariants(phoneNorm)
     }
 
+    // Login never blocks disposables (grandfathered accounts keep access).
+    // Lookup tries the normalized form plus the raw trimmed form so
+    // pre-normalization rows (stored raw case) are still found.
+    const loginEmails = email ? [...new Set([normalizeEmail(email) ?? email, email])] : null
     const user = email
-      ? await prisma.user.findFirst({ where: { email, deletedAt: null } })
+      ? await prisma.user.findFirst({ where: { email: { in: loginEmails! }, deletedAt: null } })
       : await prisma.user.findFirst({ where: { phone: { in: phoneIds! }, deletedAt: null } })
     if (!user) {
       if (email) {
@@ -794,17 +872,41 @@ router.post("/phone-login", rateLimitMiddleware({ max: 3, windowMs: 60000, name:
 })
 
 router.post("/logout", async (req: Request, res: Response) => {
+  // Revoke via access token first, then fall back to the refresh token so
+  // logout still kills the session when the 15-min access cookie already
+  // expired (previously the refresh family survived logout untouched).
+  const userIds = new Set<string>()
   try {
     const token = req.cookies?.access_token
     if (token) {
       const payload = verifyAccessToken(token)
+      if (payload.userId) userIds.add(payload.userId)
+      if (payload.adminId) userIds.add(payload.adminId)
+    }
+  } catch {
+    // Expired/invalid access token: fall through to the refresh token.
+  }
+  if (userIds.size === 0) {
+    try {
+      const refresh = req.cookies?.refresh_token
+      if (refresh) {
+        const payload = verifyRefreshToken(refresh)
+        if (payload.userId) userIds.add(payload.userId)
+        if (payload.adminId) userIds.add(payload.adminId)
+      }
+    } catch {
+      // Best-effort: logout succeeds even if both tokens are invalid
+    }
+  }
+  try {
+    if (userIds.size > 0) {
       await prisma.refreshToken.updateMany({
-        where: { userId: payload.userId, revoked: false },
+        where: { userId: { in: [...userIds] }, revoked: false },
         data: { revoked: true },
       })
     }
   } catch {
-    // Best-effort: logout succeeds even if the token is already invalid
+    // Best-effort: logout succeeds even if revocation fails
   }
   clearTokenCookies(res, req)
   res.json({ success: true })

@@ -109,22 +109,68 @@ export async function rotateRefreshToken(refreshTokenValue: string): Promise<Rot
     return null
   }
 
-  if (payload.authMethod === "admin" && payload.adminId) {
-    const admin = await prisma.admin.findUnique({ where: { id: payload.adminId } })
-    if (!admin) return null
-    const permissions = admin.permissions as Record<string, { read: boolean; write: boolean }> | undefined
-    const accessToken = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
-    const refreshToken = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
-    return { accessToken, refreshToken, rememberMe: false }
-  }
-
   const hashed = crypto.createHash("sha256").update(refreshTokenValue).digest("hex")
+
+  // Admin sessions are stateful (stored in refresh_tokens with
+  // userId = admin.id, authMethod = "admin") so logout / password-reset
+  // revocation actually kills them. Previously this branch issued new
+  // tokens on signature alone — stolen admin JWTs survived every revoke.
+  if (payload.authMethod === "admin" && payload.adminId) {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const stored = await tx.refreshToken.findUnique({ where: { token: hashed } })
+        if (!stored || stored.expiresAt < new Date()) {
+          return null
+        }
+        // Reuse of a revoked admin token = possible theft: kill the whole family.
+        if (stored.revoked) {
+          await tx.refreshToken.updateMany({
+            where: { userId: payload.adminId!, revoked: false },
+            data: { revoked: true },
+          })
+          return null
+        }
+        const admin = await tx.admin.findUnique({ where: { id: payload.adminId! } })
+        if (!admin) return null
+        await tx.refreshToken.update({
+          where: { id: stored.id },
+          data: { revoked: true },
+        })
+        const permissions = admin.permissions as Record<string, { read: boolean; write: boolean }> | undefined
+        const rememberMe = stored.rememberMe ?? false
+        const accessToken = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
+        const refreshToken = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
+        const newExpiry = new Date(Date.now() + (rememberMe ? 30 : 7) * 24 * 60 * 60 * 1000)
+        await tx.refreshToken.create({
+          data: {
+            token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
+            userId: admin.id,
+            authMethod: "admin",
+            expiresAt: newExpiry,
+            rememberMe,
+          },
+        })
+        return { accessToken, refreshToken, rememberMe }
+      })
+    } catch {
+      return null
+    }
+  }
 
   try {
     return await prisma.$transaction(async (tx) => {
       const stored = await tx.refreshToken.findUnique({ where: { token: hashed } })
 
-      if (!stored || stored.revoked || stored.expiresAt < new Date()) {
+      if (!stored || stored.expiresAt < new Date()) {
+        return null
+      }
+      // Reuse of a revoked token = possible theft (attacker replayed an old
+      // token). Revoke the whole family so both sessions die, then fail.
+      if (stored.revoked) {
+        await tx.refreshToken.updateMany({
+          where: { userId: stored.userId, revoked: false },
+          data: { revoked: true },
+        })
         return null
       }
 

@@ -130,7 +130,9 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
       data: {
         token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
         userId: linkedUser.id,
+        authMethod: "agent",
         expiresAt: absoluteExpiry,
+        rememberMe: rm,
       },
     })
 

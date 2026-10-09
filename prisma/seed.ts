@@ -114,14 +114,17 @@ async function main() {
   for (const s of Object.keys(PERMISSION_SECTIONS)) {
     fullPerms[s] = { read: true, write: true }
   }
+  // Security: update must NEVER overwrite passwordHash — every bootstrap
+  // seed run used to reset both admins to Admin@123, silently undoing any
+  // password change. Default hash applies to fresh creates only.
   await prisma.admin.upsert({
     where: { email: "admin@allpropertylink.com" },
-    update: { fullName: "Admin User", role: "ADMIN", permissions: fullPerms, passwordHash: ADMIN_HASH },
+    update: { fullName: "Admin User", role: "ADMIN", permissions: fullPerms },
     create: { email: "admin@allpropertylink.com", passwordHash: ADMIN_HASH, fullName: "Admin User", role: "ADMIN", permissions: fullPerms },
   })
   await prisma.admin.upsert({
     where: { email: "allpropertylink1@gmail.com" },
-    update: { fullName: "All Property Link Super Admin", role: "SUPER_ADMIN", permissions: fullPerms, passwordHash: ADMIN_HASH },
+    update: { fullName: "All Property Link Super Admin", role: "SUPER_ADMIN", permissions: fullPerms },
     create: { email: "allpropertylink1@gmail.com", passwordHash: ADMIN_HASH, fullName: "All Property Link Super Admin", role: "SUPER_ADMIN", permissions: fullPerms },
   })
   const admins = await prisma.admin.findMany({ select: { id: true } })

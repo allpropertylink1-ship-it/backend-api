@@ -82,9 +82,36 @@ router.post("/admin-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
     const accessToken = signAccessToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
     const refreshToken = signRefreshToken({ userId: admin.id, adminId: admin.id, email: admin.email, role: admin.role, authMethod: "admin", permissions })
 
+    // Stateful admin sessions (3-session cap, like users) so logout and
+    // password-reset revocation actually work. rotateRefreshToken validates
+    // the stored row — signature alone is no longer enough.
+    const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
+    if (rm) {
+      const existing = await prisma.refreshToken.findMany({
+        where: { userId: admin.id, revoked: false, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: "asc" },
+      })
+      if (existing.length >= 3) {
+        await prisma.refreshToken.update({ where: { id: existing[0].id }, data: { revoked: true } })
+      }
+    }
+    await prisma.refreshToken.create({
+      data: {
+        token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
+        userId: admin.id,
+        authMethod: "admin",
+        expiresAt: absoluteExpiry,
+        rememberMe: rm,
+      },
+    })
+
     setTokenCookies(res, accessToken, refreshToken, rm, req)
+    // Flag default-password sessions so the admin panel can force a change.
+    // The seed no longer overwrites passwordHash, so changing it now sticks.
+    const usingDefaultPassword = password === "Admin@123"
     res.json({
       user: { id: admin.id, email: admin.email, fullName: admin.fullName, role: admin.role, authMethod: "admin", permissions },
+      requiresPasswordChange: usingDefaultPassword,
     })
   } catch (error) {
     console.error("[AUTH]", "Admin login error:", error instanceof Error ? error.message : error)
