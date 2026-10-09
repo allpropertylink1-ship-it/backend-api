@@ -18,20 +18,25 @@ export interface PropertyListFilter {
   maxPrice?: string
   bedrooms?: string
   includeLand?: boolean
+  unitType?: string
+  hasMultipleUnits?: string
 }
 
 export function buildPropertyWhere(f: PropertyListFilter): Record<string, unknown> {
   const where: Record<string, unknown> = {
     deletedAt: null,
   }
+  const and: Record<string, unknown>[] = []
 
   if (f.search) {
-    where.OR = [
-      { title: { contains: f.search, mode: "insensitive" } },
-      { description: { contains: f.search, mode: "insensitive" } },
-      { city: { contains: f.search, mode: "insensitive" } },
-      { region: { contains: f.search, mode: "insensitive" } },
-    ]
+    and.push({
+      OR: [
+        { title: { contains: f.search, mode: "insensitive" } },
+        { description: { contains: f.search, mode: "insensitive" } },
+        { city: { contains: f.search, mode: "insensitive" } },
+        { region: { contains: f.search, mode: "insensitive" } },
+      ],
+    })
   }
   if (f.type) {
     where.propertyType = f.type
@@ -39,13 +44,35 @@ export function buildPropertyWhere(f: PropertyListFilter): Record<string, unknow
   if (f.purpose) where.listingPurpose = f.purpose
   if (f.city) where.city = { equals: f.city, mode: "insensitive" }
   if (f.agentId) where.agentId = f.agentId
-  if (f.bedrooms) where.bedrooms = { gte: parseInt(f.bedrooms) }
+  if (f.hasMultipleUnits === "1" || f.hasMultipleUnits === "true") where.hasMultipleUnits = true
+  if (f.hasMultipleUnits === "0" || f.hasMultipleUnits === "false") where.hasMultipleUnits = false
+  if (f.unitType) {
+    and.push(
+      f.bedrooms
+        ? { units: { some: { configuration: f.unitType, bedrooms: { gte: parseInt(f.bedrooms) } } } }
+        : { units: { some: { configuration: f.unitType } } },
+    )
+  } else if (f.bedrooms) {
+    const minBeds = parseInt(f.bedrooms)
+    and.push({
+      OR: [
+        { bedrooms: { gte: minBeds } },
+        { units: { some: { bedrooms: { gte: minBeds } } } },
+      ],
+    })
+  }
   if (f.minPrice || f.maxPrice) {
     const priceFilter: Record<string, number> = {}
     if (f.minPrice) priceFilter.gte = parseFloat(f.minPrice)
     if (f.maxPrice) priceFilter.lte = parseFloat(f.maxPrice)
-    where.price = priceFilter
+    and.push({
+      OR: [
+        { price: priceFilter },
+        { units: { some: { price: priceFilter } } },
+      ],
+    })
   }
+  if (and.length > 0) where.AND = and
 
   return where
 }

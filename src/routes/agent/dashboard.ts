@@ -82,6 +82,7 @@ router.get("/dashboard", authenticate, resolveAplAgentId, async (req: Request, r
       take: 5,
       include: {
         property: { select: { title: true } },
+        unit: { select: { configuration: true, label: true } },
       },
     }),
     prisma.paymentClaim.groupBy({
@@ -260,6 +261,8 @@ router.get("/referrals/:id", authenticate, resolveAplAgentId, async (req: Reques
           id: true, title: true, slug: true, price: true, currency: true,
           propertyType: true, city: true, status: true, moderationStatus: true,
           images: true, createdAt: true, deletedAt: true,
+          hasMultipleUnits: true,
+          units: { select: { id: true, configuration: true, price: true, bedrooms: true } },
         },
       },
       serviceListings: {
@@ -303,6 +306,8 @@ router.get("/referrals/:id/properties/:propertyId", authenticate, resolveAplAgen
       propertyType: true, listingPurpose: true, subType: true, address: true, city: true,
       region: true, bedrooms: true, bathrooms: true, area: true, features: true, images: true,
       latitude: true, longitude: true, moderationStatus: true,
+      hasMultipleUnits: true, unitMixDescription: true,
+      units: { orderBy: { createdAt: "asc" } },
     },
   })
   if (!property) {
@@ -343,12 +348,39 @@ router.patch(
       "title", "description", "price", "currency", "propertyType", "listingPurpose",
       "subType", "address", "city", "region", "bedrooms", "bathrooms", "area",
       "features", "images", "coverImage", "latitude", "longitude",
+      "hasMultipleUnits", "unitMixDescription",
     ] as const
     const data: Record<string, unknown> = {}
     for (const key of EDITABLE) {
       if (req.body[key] !== undefined) data[key] = req.body[key]
     }
-    if (Object.keys(data).length === 0) {
+    if (data.hasMultipleUnits !== undefined && typeof data.hasMultipleUnits !== "boolean") {
+      const v = String(data.hasMultipleUnits).toLowerCase()
+      data.hasMultipleUnits = v === "true" || v === "1"
+    }
+    // Per-configuration units replace (full replace when key present).
+    const rawUnits = (req.body as Record<string, unknown>).units
+    let unitsPatch: Record<string, unknown>[] | null = null
+    if (rawUnits !== undefined) {
+      if (!Array.isArray(rawUnits)) {
+        return res.status(400).json({ error: "Units must be an array" })
+      }
+      unitsPatch = rawUnits as Record<string, unknown>[]
+      if (unitsPatch.length > 20) {
+        return res.status(400).json({ error: "Maximum 20 unit configurations allowed" })
+      }
+      const type = (data.propertyType as string) ?? existing.propertyType
+      const allowed = (SUB_TYPES[type] || []).map((s) => s.value)
+      for (const u of unitsPatch) {
+        if (!u.configuration || !allowed.includes(String(u.configuration))) {
+          return res.status(400).json({ error: "Invalid unit configuration" })
+        }
+      }
+      if (data.hasMultipleUnits === true && unitsPatch.length === 0) {
+        return res.status(400).json({ error: "Add at least one unit configuration when multiple units is enabled" })
+      }
+    }
+    if (Object.keys(data).length === 0 && unitsPatch === null) {
       return res.status(400).json({ error: "No fields to update" })
     }
     if (data.price !== undefined && data.price !== null) data.price = parseFloat(data.price as string)
@@ -385,7 +417,42 @@ router.patch(
     // Representative edits never change the slug (old URLs must keep resolving).
     // Phase 5 (2026-09): no approval — rep edits stay live like all edits.
 
-    const property = await prisma.property.update({ where: { id: propertyId }, data })
+    let property: unknown
+    if (unitsPatch !== null) {
+      const toCreate = unitsPatch.map((u) => ({
+        configuration: String(u.configuration),
+        label: typeof u.label === "string" && u.label.trim() ? u.label.trim() : undefined,
+        bedrooms: u.bedrooms != null && u.bedrooms !== "" ? parseInt(String(u.bedrooms)) : undefined,
+        bathrooms: u.bathrooms != null && u.bathrooms !== "" ? parseInt(String(u.bathrooms)) : undefined,
+        area: u.area != null && u.area !== "" ? parseInt(String(u.area)) : undefined,
+        price: u.price != null && u.price !== "" ? parseFloat(String(u.price)) : undefined,
+        pricePeriod: typeof u.pricePeriod === "string" ? u.pricePeriod as never : undefined,
+        listingPurpose: typeof u.listingPurpose === "string" ? u.listingPurpose as never : undefined,
+        features: Array.isArray(u.features) ? u.features : [],
+        images: Array.isArray(u.images) ? u.images : undefined,
+        totalUnits: u.totalUnits != null && u.totalUnits !== "" ? parseInt(String(u.totalUnits)) : undefined,
+        availableUnits: u.availableUnits != null && u.availableUnits !== "" ? parseInt(String(u.availableUnits)) : undefined,
+        status: typeof u.status === "string" ? u.status as never : undefined,
+      }))
+      if (data.price === undefined) {
+        const prices = toCreate
+          .map((u) => (typeof u.price === "number" ? u.price : NaN))
+          .filter((n: number) => Number.isFinite(n) && n > 0)
+        if (prices.length > 0) data.price = Math.min(...prices)
+      }
+      property = await prisma.$transaction(async (tx) => {
+        const upd = Object.keys(data).length > 0
+          ? await tx.property.update({ where: { id: propertyId }, data })
+          : await tx.property.findUnique({ where: { id: propertyId } })
+        await tx.propertyUnit.deleteMany({ where: { propertyId } })
+        if (toCreate.length > 0) {
+          await tx.propertyUnit.createMany({ data: toCreate.map((u) => ({ ...u, propertyId })) })
+        }
+        return upd
+      })
+    } else {
+      property = await prisma.property.update({ where: { id: propertyId }, data })
+    }
 
     try { await invalidateCache("properties:*") } catch { /* best-effort */ }
 
@@ -644,13 +711,21 @@ router.post(
     }
     const data = validation.data as PropertyCreateInput
 
+    // Headline falls back to the cheapest unit when the rep leaves it blank.
+    const repUnitPrices = (data.units ?? [])
+      .map((u) => (typeof u.price === "number" ? u.price : NaN))
+      .filter((n) => Number.isFinite(n) && n > 0)
+    const repHeadlinePrice = data.price != null
+      ? data.price
+      : repUnitPrices.length > 0 ? Math.min(...repUnitPrices) : undefined
+
     // 4. Create property - goes LIVE immediately
     const property = await prisma.property.create({
       data: {
         slug: await uniqueSlug(data.title),
         title: data.title,
         description: data.description,
-        price: data.price != null ? data.price : undefined,
+        price: repHeadlinePrice,
         currency: data.currency || "KES",
           propertyType: data.propertyType,
           listingPurpose: data.listingPurpose,
@@ -665,8 +740,30 @@ router.post(
         plotSizeUnit: (data as { plotSizeUnit?: string }).plotSizeUnit || undefined,
         features: data.features || [],
         images: data.images || [],
+        coverImage: data.coverImage,
         latitude: data.latitude,
         longitude: data.longitude,
+        hasMultipleUnits: data.hasMultipleUnits === true,
+        unitMixDescription: data.unitMixDescription || undefined,
+        units: data.units !== undefined && data.units.length > 0 ? {
+          create: data.units.map((u) => ({
+            configuration: u.configuration,
+            label: u.label || undefined,
+            floor: u.floor ?? undefined,
+            bedrooms: u.bedrooms ?? undefined,
+            bathrooms: u.bathrooms ?? undefined,
+            area: u.area ?? undefined,
+            areaUnit: u.areaUnit === "SQFT" ? "SQFT" : undefined,
+            price: u.price ?? undefined,
+            pricePeriod: u.pricePeriod || undefined,
+            listingPurpose: u.listingPurpose || undefined,
+            features: u.features || [],
+            images: u.images || undefined,
+            totalUnits: u.totalUnits ?? undefined,
+            availableUnits: u.availableUnits ?? undefined,
+            status: u.status || undefined,
+          })),
+        } : undefined,
         agentId: referral.id,
         moderationStatus: "APPROVED",
         isPublished: true,

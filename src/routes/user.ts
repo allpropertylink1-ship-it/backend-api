@@ -658,6 +658,8 @@ router.get("/properties", authenticate, async (req: Request, res: Response) => {
         id: true, title: true, price: true, currency: true,
         listingPurpose: true, status: true, moderationStatus: true,
         city: true, createdAt: true,
+        hasMultipleUnits: true,
+        units: { select: { id: true, configuration: true, price: true, bedrooms: true } },
       },
     })
     res.json({ properties: listings })
@@ -671,6 +673,7 @@ router.get("/properties/:id", authenticate, async (req: Request, res: Response) 
   try {
     const property = await prisma.property.findFirst({
       where: { id: String(req.params.id), agentId: req.user!.userId, deletedAt: null },
+      include: { units: { orderBy: { createdAt: "asc" } } },
     })
     if (!property) { res.status(404).json({ error: "Property not found" }); return }
     res.json({ property })

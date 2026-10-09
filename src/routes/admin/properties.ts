@@ -1,11 +1,107 @@
 import { Router, Request, Response } from "express"
+import * as crypto from "crypto"
+import * as fs from "fs"
+import * as path from "path"
 import { prisma } from "../../lib/prisma"
+import { Prisma } from "@prisma/client"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { createNotification } from "../../services/notification"
 import { invalidateCache } from "../../lib/cache-invalidate"
+import { getUploadsDir } from "../../lib/uploads"
 
 const router = Router()
+
+async function unlinkAdminFileIfOrphan(fileUrl: string | null | undefined, excludeId: string): Promise<void> {
+  if (!fileUrl || typeof fileUrl !== "string" || !fileUrl.startsWith("/uploads/properties/")) return
+  try {
+    const referencedCover = await prisma.property.findFirst({
+      where: { id: { not: excludeId }, coverImage: fileUrl },
+      select: { id: true },
+    })
+    if (referencedCover) return
+    const candidates = await prisma.property.findMany({
+      where: { id: { not: excludeId } },
+      select: { images: true },
+    })
+    for (const row of candidates) {
+      const imgs = (row.images as unknown as string[]) || []
+      if (Array.isArray(imgs) && imgs.includes(fileUrl)) return
+    }
+    const uploadsDir = getUploadsDir()
+    const relative = fileUrl.replace(/^\/uploads\//, "")
+    const filePath = path.join(uploadsDir, relative)
+    const resolved = path.resolve(filePath)
+    const propertiesDir = path.resolve(path.join(uploadsDir, "properties"))
+    if (!resolved.startsWith(propertiesDir)) return
+    try { if (fs.existsSync(resolved)) fs.unlinkSync(resolved) } catch {}
+    const ext = path.extname(resolved)
+    const baseWithoutExt = resolved.slice(0, -ext.length)
+    const thumb = `${baseWithoutExt}-thumb${ext}`
+    try { if (fs.existsSync(thumb)) fs.unlinkSync(thumb) } catch {}
+    const altExt = ext === ".webp" ? ".jpg" : ext === ".jpg" ? ".webp" : null
+    if (altExt) {
+      const altThumb = `${baseWithoutExt}-thumb${altExt}`
+      try { if (fs.existsSync(altThumb)) fs.unlinkSync(altThumb) } catch {}
+    }
+  } catch {
+    // best-effort never fail
+  }
+}
+
+async function purgePropertyById(propertyId: string, adminId: string, adminEmail: string | undefined, ip: string | undefined): Promise<{ title: string; agentId: string | null; city: string }> {
+  const existing = await prisma.property.findUnique({ where: { id: propertyId } })
+  if (!existing) throw Object.assign(new Error("Property not found"), { status: 404 })
+
+  const images = (Array.isArray(existing.images) ? (existing.images as unknown as string[]) : []) || []
+  const coverImage = (existing as unknown as { coverImage: string | null }).coverImage ?? null
+  const imageCount = images.length + (coverImage && !images.includes(coverImage) ? 1 : 0)
+
+  await prisma.$transaction(async (tx) => {
+    const linkedClaims = await tx.paymentClaim.findMany({
+      where: { propertyId },
+      select: { id: true, agentNotes: true },
+    })
+    for (const claim of linkedClaims) {
+      const stamp = `[Purged listing "${existing.title}" (${existing.city})]`
+      await tx.paymentClaim.update({
+        where: { id: claim.id },
+        data: { agentNotes: claim.agentNotes ? `${claim.agentNotes}\n${stamp}` : stamp },
+      })
+    }
+    await tx.review.deleteMany({ where: { targetType: "PROPERTY", targetId: propertyId } })
+    await tx.property.delete({ where: { id: propertyId } })
+    try {
+      await tx.purgedSlug.create({ data: { slug: existing.slug, listingType: "PROPERTY" } })
+    } catch {
+      // already reserved — idempotent
+    }
+    await tx.auditLog.create({
+      data: {
+        action: "PROPERTY_PURGE",
+        entityType: "PROPERTY",
+        entityId: propertyId,
+        newData: {
+          titleHash: crypto.createHash("sha256").update(existing.title).digest("hex"),
+          imageCount,
+          purgedBy: adminId,
+          purgedByEmail: adminEmail,
+          isAdmin: true,
+        } as unknown as Prisma.InputJsonValue,
+        ipAddress: ip || null,
+      },
+    })
+  })
+
+  try {
+    const urls = Array.from(new Set([...images, coverImage].filter((u): u is string => typeof u === "string")))
+    for (const url of urls) {
+      try { await unlinkAdminFileIfOrphan(url, propertyId) } catch {}
+    }
+  } catch {}
+
+  return { title: existing.title, agentId: existing.agentId, city: existing.city }
+}
 
 router.get("/", requireAdmin, requirePermission("properties", "read"), async (req: Request, res: Response) => {
   try {
@@ -17,7 +113,7 @@ router.get("/", requireAdmin, requirePermission("properties", "read"), async (re
     const page = Math.max(1, parseInt(req.query.page as string) || 1)
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
 
-    const where: Record<string, unknown> = { deletedAt: null }
+    const where: Record<string, unknown> = { deletedAt: (req.query.deleted as string) === "1" ? { not: null } : null }
     if (search) where.OR = [{ title: { contains: search, mode: "insensitive" } }, { description: { contains: search, mode: "insensitive" } }, { address: { contains: search, mode: "insensitive" } }]
     if (status) where.moderationStatus = status
     if (type) where.propertyType = type
@@ -27,7 +123,7 @@ router.get("/", requireAdmin, requirePermission("properties", "read"), async (re
     const [properties, total, cities] = await Promise.all([
       prisma.property.findMany({
         where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
-        select: { id: true, slug: true, title: true, description: true, price: true, currency: true, pricePeriod: true, propertyType: true, listingPurpose: true, subType: true, status: true, moderationStatus: true, address: true, city: true, region: true, country: true, bedrooms: true, bathrooms: true, area: true, plotSize: true, plotSizeUnit: true, features: true, isPublished: true, isFeatured: true, viewCount: true, createdAt: true, updatedAt: true, publishedAt: true, images: true, coverImage: true, agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true } } },
+        select: { id: true, slug: true, title: true, description: true, price: true, currency: true, pricePeriod: true, propertyType: true, listingPurpose: true, subType: true, status: true, moderationStatus: true, address: true, city: true, region: true, country: true, bedrooms: true, bathrooms: true, area: true, plotSize: true, plotSizeUnit: true, features: true, isPublished: true, isFeatured: true, viewCount: true, createdAt: true, updatedAt: true, publishedAt: true, deletedAt: true, images: true, coverImage: true, hasMultipleUnits: true, unitMixDescription: true, units: { select: { id: true, configuration: true, label: true, bedrooms: true, bathrooms: true, area: true, price: true, pricePeriod: true, listingPurpose: true, availableUnits: true, status: true } }, agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true } } },
       }),
       prisma.property.count({ where: where as any }),
       prisma.property.findMany({ where: { deletedAt: null }, select: { city: true }, distinct: ["city"], orderBy: { city: "asc" } }),
@@ -46,6 +142,7 @@ router.get("/:id", requireAdmin, requirePermission("properties", "read"), async 
       where: { id: String(req.params.id) },
       include: {
         agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true, companyName: true } },
+        units: { orderBy: { createdAt: "asc" } },
       },
     })
     if (!property) { res.status(404).json({ error: "Property not found" }); return }
@@ -107,13 +204,42 @@ router.patch("/:id", requireAdmin, requirePermission("properties", "write"), asy
 
 router.post("/bulk", requireAdmin, requirePermission("properties", "write"), async (req: Request, res: Response) => {
   try {
-    const { ids, action } = req.body as { ids?: string[]; action?: string }
+    const { ids, action } = req.body as { ids?: string[]; action?: string; confirmAll?: boolean }
     if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }
 
     switch (action) {
       case "delete":
         await prisma.property.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { deletedAt: new Date() } })
         break
+      case "restore":
+        await prisma.property.updateMany({ where: { id: { in: ids }, deletedAt: { not: null } }, data: { deletedAt: null } })
+        break
+      case "purge": {
+        // Irreversible bulk purge — requires explicit confirmAll, no per-row
+        // title check is possible in bulk. Prefer single purge for care.
+        if ((req.body as { confirmAll?: boolean }).confirmAll !== true) {
+          res.status(400).json({ error: "confirmAll: true is required for bulk purge" })
+          return
+        }
+        let purged = 0
+        for (const id of ids) {
+          try {
+            const snapshot = await purgePropertyById(id, req.adminId!, req.adminEmail, req.ip)
+            if (snapshot.agentId) {
+              try {
+                await createNotification({ userId: snapshot.agentId, title: "Listing permanently deleted", message: `"${snapshot.title}" was permanently deleted by an administrator. This cannot be undone. Backup copies expire with retention.`, type: "SYSTEM", link: "/dashboard/listings" })
+              } catch {}
+            }
+            purged += 1
+          } catch (e) {
+            if ((e as { status?: number }).status === 404) continue
+            throw e
+          }
+        }
+        await invalidateCache("properties", "properties:*")
+        res.json({ success: true, affected: purged })
+        return
+      }
       case "approve":
         await prisma.property.updateMany({ where: { id: { in: ids } }, data: { moderationStatus: "APPROVED", isPublished: true, reviewedAt: new Date() } })
         break
@@ -130,11 +256,48 @@ router.post("/bulk", requireAdmin, requirePermission("properties", "write"), asy
         res.status(400).json({ error: `Unknown action: ${action}` }); return
     }
 
-    await invalidateCache("properties:*")
+    await invalidateCache("properties", "properties:*")
 
     res.json({ success: true, affected: ids.length })
   } catch (error) {
     console.error("[ADMIN/PROPERTIES]", "Bulk action error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/:id/restore", requireAdmin, requirePermission("properties", "write"), async (req: Request, res: Response) => {
+  try {
+    const property = await prisma.property.findUnique({ where: { id: String(req.params.id) } })
+    if (!property || !property.deletedAt) { res.status(404).json({ error: "Deleted property not found" }); return }
+    await prisma.property.update({ where: { id: property.id }, data: { deletedAt: null } })
+    await invalidateCache("properties", "properties:*")
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[ADMIN/PROPERTIES]", "Restore error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+router.post("/:id/purge", requireAdmin, requirePermission("properties", "write"), async (req: Request, res: Response) => {
+  try {
+    const propertyId = String(req.params.id)
+    const confirmTitle = (req.body as Record<string, unknown>)?.confirmTitle
+    const existing = await prisma.property.findUnique({ where: { id: propertyId } })
+    if (!existing) { res.status(404).json({ error: "Property not found" }); return }
+    if (typeof confirmTitle !== "string" || confirmTitle !== existing.title) {
+      res.status(400).json({ error: "confirmTitle must exactly match the listing title" })
+      return
+    }
+    const snapshot = await purgePropertyById(propertyId, req.adminId!, req.adminEmail, req.ip)
+    await invalidateCache("properties", "properties:*")
+    if (snapshot.agentId) {
+      try {
+        await createNotification({ userId: snapshot.agentId, title: "Listing permanently deleted", message: `"${snapshot.title}" was permanently deleted by an administrator. This cannot be undone. Backup copies expire with retention.`, type: "SYSTEM", link: "/dashboard/listings" })
+      } catch {}
+    }
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[ADMIN/PROPERTIES]", "Purge error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

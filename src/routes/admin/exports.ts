@@ -169,29 +169,39 @@ router.get("/properties", requireAdmin, requirePermission("properties", "read"),
       take: getExportLimit(req),
       include: {
         agent: { select: { firstName: true, lastName: true, email: true } },
+        units: { select: { configuration: true, price: true } },
       },
     })
 
-    const data = properties.map((p) => toPlain({
-      "Title": p.title,
-      "Slug": p.slug,
-      "Price": Number(p.price),
-      "Currency": p.currency,
-      "Type": p.propertyType,
-      "Status": p.status,
-      "Moderation": p.moderationStatus,
-      "City": p.city,
-      "Region": p.region,
-      "Bedrooms": p.bedrooms || "",
-      "Bathrooms": p.bathrooms || "",
-      "Area": p.area || "",
-      "Views": p.viewCount,
-      "Featured": p.isFeatured ? "Yes" : "No",
-      "Published": p.isPublished ? "Yes" : "No",
-      "Agent": p.agent ? `${p.agent.firstName} ${p.agent.lastName}` : "",
-      "Agent Email": p.agent?.email || "",
-      "Created At": new Date(p.createdAt).toISOString().split("T")[0],
-    }))
+    const data = properties.map((p) => {
+      const unitPrices = (p.units ?? [])
+        .map((u) => (u.price != null ? Number(u.price) : NaN))
+        .filter((n) => Number.isFinite(n) && n > 0)
+      return toPlain({
+        "Title": p.title,
+        "Slug": p.slug,
+        "Price": Number(p.price),
+        "Currency": p.currency,
+        "Type": p.propertyType,
+        "Status": p.status,
+        "Moderation": p.moderationStatus,
+        "City": p.city,
+        "Region": p.region,
+        "Bedrooms": p.bedrooms || "",
+        "Bathrooms": p.bathrooms || "",
+        "Area": p.area || "",
+        "Multi-Unit": p.hasMultipleUnits ? "Yes" : "No",
+        "Unit Count": p.units?.length ?? 0,
+        "Min Unit Price": unitPrices.length > 0 ? Math.min(...unitPrices) : "",
+        "Max Unit Price": unitPrices.length > 0 ? Math.max(...unitPrices) : "",
+        "Views": p.viewCount,
+        "Featured": p.isFeatured ? "Yes" : "No",
+        "Published": p.isPublished ? "Yes" : "No",
+        "Agent": p.agent ? `${p.agent.firstName} ${p.agent.lastName}` : "",
+        "Agent Email": p.agent?.email || "",
+        "Created At": new Date(p.createdAt).toISOString().split("T")[0],
+      })
+    })
 
     const buf = await generateExcel([
       { header: "Title", key: "Title", width: 40 },
@@ -205,6 +215,10 @@ router.get("/properties", requireAdmin, requirePermission("properties", "read"),
       { header: "Bedrooms", key: "Bedrooms", width: 10 },
       { header: "Bathrooms", key: "Bathrooms", width: 10 },
       { header: "Area", key: "Area", width: 10 },
+      { header: "Multi-Unit", key: "Multi-Unit", width: 10 },
+      { header: "Unit Count", key: "Unit Count", width: 10 },
+      { header: "Min Unit Price", key: "Min Unit Price", width: 15, format: '#,##0.00' },
+      { header: "Max Unit Price", key: "Max Unit Price", width: 15, format: '#,##0.00' },
       { header: "Views", key: "Views", width: 8 },
       { header: "Featured", key: "Featured", width: 10 },
       { header: "Published", key: "Published", width: 10 },

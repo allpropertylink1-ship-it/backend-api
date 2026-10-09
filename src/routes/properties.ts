@@ -23,7 +23,18 @@ const PROPERTY_EDITABLE = [
   "plotSize", "plotSizeUnit",
   "features", "images", "coverImage", "latitude", "longitude",
   "seoTitle", "seoDescription",
+  "hasMultipleUnits", "unitMixDescription",
 ] as const
+
+// Minimal unit columns for list cards (From-price + bed range).
+const UNIT_LIST_SELECT = {
+  id: true, configuration: true, label: true, bedrooms: true,
+  bathrooms: true, area: true, price: true, pricePeriod: true,
+  listingPurpose: true, availableUnits: true, status: true,
+} as const
+
+// Full unit payload for detail / edit views.
+const UNIT_DETAIL_ORDER = { createdAt: "asc" } as const
 
 const EDITABLE_SNAPSHOT = [...PROPERTY_EDITABLE, "slug"] as const
 
@@ -51,6 +62,17 @@ async function unlinkIfOrphan(oldUrl: string | null | undefined, excludeId: stri
       const imgs = (row.images as unknown as string[]) || []
       if (Array.isArray(imgs) && imgs.includes(oldUrl)) return
     }
+    // Unit galleries share /uploads/properties/ — never delete a file
+    // still referenced by any unit of any building.
+    try {
+      const unitRows = await (prisma as any).propertyUnit.findMany({
+        select: { images: true },
+      })
+      for (const row of unitRows as { images: unknown }[]) {
+        const imgs = (row.images as unknown as string[]) || []
+        if (Array.isArray(imgs) && imgs.includes(oldUrl)) return
+      }
+    } catch {}
     const uploadsDir = getUploadsDir()
     const relative = oldUrl.replace(/^\/uploads\//, "")
     const filePath = path.join(uploadsDir, relative)
@@ -110,6 +132,8 @@ router.get("/", async (req: Request, res: Response) => {
       maxPrice,
       bedrooms,
       includeLand: searchParams.get("includeLand") === "1",
+      unitType: searchParams.get("unitType") || "",
+      hasMultipleUnits: searchParams.get("hasMultipleUnits") || "",
     })
 
     const allowedSort = ["createdAt", "price", "viewCount"]
@@ -129,6 +153,8 @@ router.get("/", async (req: Request, res: Response) => {
           propertyType: true, listingPurpose: true, status: true, city: true, region: true,
           bedrooms: true, bathrooms: true, area: true, images: true, coverImage: true,
           isFeatured: true, createdAt: true,
+          hasMultipleUnits: true, unitMixDescription: true,
+          units: { select: UNIT_LIST_SELECT },
           agent: { select: { id: true, firstName: true, lastName: true, avatar: true, phone: true, companyName: true, userTypes: true } },
         },
       }),
@@ -150,7 +176,7 @@ router.get("/", async (req: Request, res: Response) => {
 
 router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AGENT"), async (req: Request, res: Response) => {
   try {
-    const { title, description, price, currency, propertyType, listingPurpose, subType, address, city, region, bedrooms, bathrooms, area, plotSize, plotSizeUnit, features, images, coverImage: rawCoverImage, latitude, longitude } = req.body
+    const { title, description, price, currency, propertyType, listingPurpose, subType, address, city, region, bedrooms, bathrooms, area, plotSize, plotSizeUnit, features, images, coverImage: rawCoverImage, latitude, longitude, hasMultipleUnits, unitMixDescription, units: rawUnits } = req.body
 
     if (!title || !description || !address || !city || !region || !propertyType) {
       res.status(400).json({ error: "title, description, address, city, region, and propertyType are required" })
@@ -162,6 +188,33 @@ router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AG
         res.status(400).json({ error: `Invalid subType for ${propertyType}` })
         return
       }
+    }
+    // Validate per-configuration units (each bedsitter/studio/1BR row).
+    const unitsArr: Record<string, unknown>[] = Array.isArray(rawUnits) ? rawUnits : []
+    if (unitsArr.length > 20) {
+      res.status(400).json({ error: "Maximum 20 unit configurations allowed" })
+      return
+    }
+    for (const u of unitsArr) {
+      const allowed = (SUB_TYPES[propertyType] || []).map((s) => s.value)
+      if (!u.configuration || !allowed.includes(String(u.configuration))) {
+        res.status(400).json({ error: `Invalid unit configuration for ${propertyType}` })
+        return
+      }
+      if (u.images !== undefined) {
+        if (!Array.isArray(u.images) || !(u.images as unknown[]).every((x) => typeof x === "string")) {
+          res.status(400).json({ error: "Unit images must be an array of strings" })
+          return
+        }
+        if ((u.images as string[]).length > 10) {
+          res.status(400).json({ error: "Maximum 10 images allowed per unit" })
+          return
+        }
+      }
+    }
+    if (hasMultipleUnits === true && unitsArr.length === 0) {
+      res.status(400).json({ error: "Add at least one unit configuration when multiple units is enabled" })
+      return
     }
 
     const imagesArr: string[] = Array.isArray(images) ? images : []
@@ -198,12 +251,20 @@ router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AG
       return
     }
 
+    const unitPrices = unitsArr
+      .map((u) => (u.price != null && u.price !== "" ? parseFloat(String(u.price)) : NaN))
+      .filter((n) => Number.isFinite(n) && n > 0)
+    let headlinePrice: number | undefined = price != null && price !== "" ? parseFloat(price) : undefined
+    if ((headlinePrice === undefined || Number.isNaN(headlinePrice)) && unitPrices.length > 0) {
+      headlinePrice = Math.min(...unitPrices)
+    }
+
     const property = await prisma.property.create({
       data: {
         slug: await uniqueSlug(title),
         title,
         description,
-        price: price != null ? parseFloat(price) : undefined,
+        price: headlinePrice,
         currency: currency || "KES",
         propertyType,
         listingPurpose: listingPurpose || undefined,
@@ -221,6 +282,27 @@ router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AG
         coverImage,
         latitude: latitude != null ? parseFloat(latitude) : undefined,
         longitude: longitude != null ? parseFloat(longitude) : undefined,
+        hasMultipleUnits: hasMultipleUnits === true,
+        unitMixDescription: typeof unitMixDescription === "string" && unitMixDescription.trim() ? unitMixDescription.trim() : undefined,
+        units: unitsArr.length > 0 ? {
+          create: unitsArr.map((u) => ({
+            configuration: String(u.configuration),
+            label: typeof u.label === "string" && u.label.trim() ? u.label.trim() : undefined,
+            floor: u.floor != null && u.floor !== "" ? parseInt(String(u.floor)) : undefined,
+            bedrooms: u.bedrooms != null && u.bedrooms !== "" ? parseInt(String(u.bedrooms)) : undefined,
+            bathrooms: u.bathrooms != null && u.bathrooms !== "" ? parseInt(String(u.bathrooms)) : undefined,
+            area: u.area != null && u.area !== "" ? parseInt(String(u.area)) : undefined,
+            areaUnit: u.areaUnit === "SQFT" ? "SQFT" : undefined,
+            price: u.price != null && u.price !== "" ? parseFloat(String(u.price)) : undefined,
+            pricePeriod: typeof u.pricePeriod === "string" ? u.pricePeriod as never : undefined,
+            listingPurpose: typeof u.listingPurpose === "string" ? u.listingPurpose as never : undefined,
+            features: Array.isArray(u.features) ? (u.features as string[]) : [],
+            images: Array.isArray(u.images) ? (u.images as string[]) : undefined,
+            totalUnits: u.totalUnits != null && u.totalUnits !== "" ? parseInt(String(u.totalUnits)) : undefined,
+            availableUnits: u.availableUnits != null && u.availableUnits !== "" ? parseInt(String(u.availableUnits)) : undefined,
+            status: typeof u.status === "string" ? u.status as never : undefined,
+          })),
+        } : undefined,
         agentId: req.user!.userId,
         moderationStatus: "APPROVED",
         isPublished: true,
@@ -245,12 +327,15 @@ router.patch("/:id", authenticate, rateLimitMiddleware({ max: 40, windowMs: 60 *
 
     const existing = await prisma.property.findUnique({
       where: { id: propertyId },
-      include: { agent: { select: { id: true, aplAgentId: true } } },
+      include: { agent: { select: { id: true, aplAgentId: true } }, units: { select: { images: true } } },
     })
     if (!existing || existing.deletedAt) {
       res.status(404).json({ error: "Property not found" })
       return
     }
+    const existingUnitImages: string[] = ((existing as unknown as { units?: { images: unknown }[] }).units ?? [])
+      .flatMap((u) => (Array.isArray(u.images) ? (u.images as string[]) : []))
+      .filter((x): x is string => typeof x === "string")
 
     const isAdmin = req.user!.role === "ADMIN"
     const isOwner = existing.agentId === userId
@@ -330,17 +415,111 @@ router.patch("/:id", authenticate, rateLimitMiddleware({ max: 40, windowMs: 60 *
 
     const oldSnapshot = editableSnapshot(existing as unknown as Record<string, unknown>)
     const oldCover = (existing as any).coverImage as string | null | undefined
+    // Coerce hasMultipleUnits when sent as string (FormData / query clients).
+    if (data.hasMultipleUnits !== undefined && typeof data.hasMultipleUnits !== "boolean") {
+      const v = String(data.hasMultipleUnits).toLowerCase()
+      data.hasMultipleUnits = v === "true" || v === "1"
+    }
+    // Per-configuration units replace (full replace when key present).
+    const rawUnitsPatch = (req.body as Record<string, unknown>).units
+    let unitsPatch: Record<string, unknown>[] | null = null
+    if (rawUnitsPatch !== undefined) {
+      if (!Array.isArray(rawUnitsPatch)) {
+        res.status(400).json({ error: "Units must be an array" })
+        return
+      }
+      unitsPatch = rawUnitsPatch as Record<string, unknown>[]
+      if (unitsPatch.length > 20) {
+        res.status(400).json({ error: "Maximum 20 unit configurations allowed" })
+        return
+      }
+      const allowed = (SUB_TYPES[(data.propertyType as string) ?? (existing as any).propertyType] || []).map((s) => s.value)
+      for (const u of unitsPatch) {
+        if (!u.configuration || !allowed.includes(String(u.configuration))) {
+          res.status(400).json({ error: `Invalid unit configuration` })
+          return
+        }
+        if (u.images !== undefined) {
+          if (!Array.isArray(u.images) || !(u.images as unknown[]).every((x) => typeof x === "string")) {
+            res.status(400).json({ error: "Unit images must be an array of strings" })
+            return
+          }
+          if ((u.images as string[]).length > 10) {
+            res.status(400).json({ error: "Maximum 10 images allowed per unit" })
+            return
+          }
+        }
+      }
+      if (data.hasMultipleUnits === true && unitsPatch.length === 0) {
+        res.status(400).json({ error: "Add at least one unit configuration when multiple units is enabled" })
+        return
+      }
+    }
     let updated: { [key: string]: unknown } | null = null
-    if (Object.keys(data).length > 0) {
-      updated = await prisma.property.update({ where: { id: propertyId }, data })
+    if (Object.keys(data).length > 0 || unitsPatch !== null) {
+      if (unitsPatch !== null) {
+        const prismaAny = prisma as any
+        const toCreate = unitsPatch.map((u) => ({
+          configuration: String(u.configuration),
+          label: typeof u.label === "string" && u.label.trim() ? u.label.trim() : undefined,
+          floor: u.floor != null && u.floor !== "" ? parseInt(String(u.floor)) : undefined,
+          bedrooms: u.bedrooms != null && u.bedrooms !== "" ? parseInt(String(u.bedrooms)) : undefined,
+          bathrooms: u.bathrooms != null && u.bathrooms !== "" ? parseInt(String(u.bathrooms)) : undefined,
+          area: u.area != null && u.area !== "" ? parseInt(String(u.area)) : undefined,
+          areaUnit: u.areaUnit === "SQFT" ? "SQFT" : undefined,
+          price: u.price != null && u.price !== "" ? parseFloat(String(u.price)) : undefined,
+          pricePeriod: typeof u.pricePeriod === "string" ? u.pricePeriod : undefined,
+          listingPurpose: typeof u.listingPurpose === "string" ? u.listingPurpose : undefined,
+          features: Array.isArray(u.features) ? u.features : [],
+          images: Array.isArray(u.images) ? u.images : undefined,
+          totalUnits: u.totalUnits != null && u.totalUnits !== "" ? parseInt(String(u.totalUnits)) : undefined,
+          availableUnits: u.availableUnits != null && u.availableUnits !== "" ? parseInt(String(u.availableUnits)) : undefined,
+          status: typeof u.status === "string" ? u.status : undefined,
+        }))
+        // Derive headline price from cheapest unit when headline not set.
+        if (data.price === undefined) {
+          const prices = toCreate
+            .map((u: Record<string, unknown>) => (typeof u.price === "number" ? u.price as number : NaN))
+            .filter((n: number) => Number.isFinite(n) && n > 0)
+          if (prices.length > 0) data.price = Math.min(...prices)
+        }
+        const txResult = await prisma.$transaction(async (tx: any) => {
+          const upd = Object.keys(data).length > 0
+            ? await tx.property.update({ where: { id: propertyId }, data })
+            : await tx.property.findUnique({ where: { id: propertyId } })
+          await tx.propertyUnit.deleteMany({ where: { propertyId } })
+          if (toCreate.length > 0) {
+            await tx.propertyUnit.createMany({ data: toCreate.map((u: Record<string, unknown>) => ({ ...u, propertyId })) })
+          }
+          return upd
+        })
+        updated = txResult as unknown as { [key: string]: unknown }
+      } else {
+        updated = await prisma.property.update({ where: { id: propertyId }, data })
+      }
     }
 
     // delete-on-replace: unlink old file+thumb only if no other row references it, best-effort never fail
     if (data.coverImage !== undefined && oldCover && data.coverImage !== oldCover) {
       try { await unlinkIfOrphan(oldCover, propertyId) } catch {}
     }
+    // Removed building/unit images: orphan-check best-effort.
+    if (data.images !== undefined || unitsPatch !== null) {
+      try {
+        const newBuildingImages: string[] = Array.isArray(data.images)
+          ? (data.images as string[])
+          : ((existing.images as unknown as string[]) || [])
+        const newUnitImages: string[] = unitsPatch !== null
+          ? unitsPatch.flatMap((u) => (Array.isArray(u.images) ? (u.images as string[]) : [])).filter((x): x is string => typeof x === "string")
+          : existingUnitImages
+        const keep = new Set([...newBuildingImages, ...newUnitImages, String(data.coverImage ?? (existing as any).coverImage ?? "")])
+        const oldBuildingImages: string[] = Array.isArray(existing.images as unknown) ? (existing.images as unknown as string[]) : []
+        const removed = [...oldBuildingImages, ...existingUnitImages].filter((u) => u && !keep.has(u))
+        if (removed.length > 0) await unlinkImagesIfOrphan(removed, propertyId)
+      } catch {}
+    }
 
-    if (Object.keys(data).length > 0) {
+    if (Object.keys(data).length > 0 || unitsPatch !== null) {
       try { await invalidateCache("properties:*") } catch {}
     }
 
@@ -455,8 +634,8 @@ router.post("/:id/restore", authenticate, async (req: Request, res: Response) =>
       where: { id: propertyId },
       include: { agent: { select: { id: true, aplAgentId: true } } },
     })
-    if (!existing || !existing.deletedAt) {
-      res.status(404).json({ error: "Deleted property not found" })
+    if (!existing || existing.deletedAt) {
+      res.status(404).json({ error: "Property not found" })
       return
     }
     const isOwner = existing.agentId === userId
@@ -585,7 +764,7 @@ router.post("/:id/purge", authenticate, rateLimitMiddleware({ max: 5, windowMs: 
 // { seoTitle, seoDescription, acceptSeo: true } applies it.
 router.post("/suggest-seo", authenticate, async (req: Request, res: Response) => {
   try {
-    const { title, propertyType, listingPurpose, city, area, price, pricePeriod, description } = req.body as Record<string, unknown>
+    const { title, propertyType, listingPurpose, city, area, price, pricePeriod, description, hasMultipleUnits, unitMixDescription } = req.body as Record<string, unknown>
     const priceNum = price === null || price === undefined || price === "" ? null : Number(price)
     if (price !== null && price !== undefined && price !== "" && Number.isNaN(priceNum)) {
       res.status(400).json({ error: "price must be a number" })
@@ -600,6 +779,8 @@ router.post("/suggest-seo", authenticate, async (req: Request, res: Response) =>
       price: priceNum,
       pricePeriod: typeof pricePeriod === "string" ? pricePeriod : "TOTAL",
       description: typeof description === "string" ? description : "",
+      hasMultipleUnits: hasMultipleUnits === true,
+      unitMixDescription: typeof unitMixDescription === "string" ? unitMixDescription : "",
     }))
   } catch (error) {
     console.error("[PROPERTIES]", "Suggest SEO error:", error instanceof Error ? error.message : error)
@@ -646,6 +827,7 @@ router.get("/:slug", async (req: Request, res: Response) => {
     const property = await prisma.property.findUnique({
       where: { slug: String(req.params.slug) },      include: {
         agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true, companyName: true, userTypes: true, primaryUserType: true } },
+        units: { orderBy: { createdAt: "asc" } },
       },
     })
 

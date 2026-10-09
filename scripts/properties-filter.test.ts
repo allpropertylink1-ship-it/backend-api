@@ -43,12 +43,14 @@ check("agentId scope keeps all types", () => {
   assert.equal(where.agentId, "agent-123")
 })
 
-// 5. Text search spans all types and builds OR.
+// 5. Text search spans all types and builds OR (inside AND).
 check("search spans all types and builds OR", () => {
   const where = buildPropertyWhere({ search: "gated" })
   assert.ok(!("propertyType" in where))
-  assert.ok(Array.isArray(where.OR))
-  assert.equal((where.OR as unknown[]).length, 4)
+  const and = where.AND as Record<string, unknown>[]
+  assert.ok(Array.isArray(and))
+  const searchClause = and[0].OR as unknown[]
+  assert.equal(searchClause.length, 4)
 })
 
 // 6. includeLand is a harmless no-op (everything already included).
@@ -57,7 +59,8 @@ check("includeLand keeps all types", () => {
   assert.ok(!("propertyType" in where))
 })
 
-// 7. Other filters compose with no exclusion.
+// 7. Other filters compose with no exclusion (bedrooms/price match
+// headline OR any unit so mixed buildings are found).
 check("purpose/city/bedrooms/price compose with no exclusion", () => {
   const where = buildPropertyWhere({
     purpose: "FOR_SALE",
@@ -69,8 +72,14 @@ check("purpose/city/bedrooms/price compose with no exclusion", () => {
   assert.ok(!("propertyType" in where))
   assert.equal(where.listingPurpose, "FOR_SALE")
   assert.deepEqual(where.city, { equals: "Nairobi", mode: "insensitive" })
-  assert.deepEqual(where.bedrooms, { gte: 3 })
-  assert.deepEqual(where.price, { gte: 1000000, lte: 5000000 })
+  const and = where.AND as Record<string, unknown>[]
+  assert.ok(Array.isArray(and) && and.length === 2)
+  const bedsOr = (and[0] as Record<string, unknown[]>).OR as Record<string, unknown>[]
+  assert.ok(bedsOr.some((c) => "bedrooms" in c))
+  assert.ok(bedsOr.some((c) => "units" in c))
+  const priceOr = (and[1] as Record<string, unknown[]>).OR as Record<string, unknown>[]
+  assert.ok(priceOr.some((c) => "price" in c))
+  assert.ok(priceOr.some((c) => "units" in c))
 })
 
 // 8. Explicit type + other filters: type passes straight through.
@@ -78,6 +87,26 @@ check("explicit type passes through with other filters", () => {
   const where = buildPropertyWhere({ type: "LAND", city: "Nakuru" })
   assert.equal(where.propertyType, "LAND")
   assert.deepEqual(where.city, { equals: "Nakuru", mode: "insensitive" })
+})
+
+// 9. Unit-scoped queries constrain units without hiding headline matches.
+check("unitType scopes to matching configurations", () => {
+  const where = buildPropertyWhere({ unitType: "1_BEDROOM" })
+  const and = where.AND as Record<string, unknown>[]
+  assert.ok(and.some((c) => "units" in c))
+})
+
+check("unitType + bedrooms constrain the same unit", () => {
+  const where = buildPropertyWhere({ unitType: "STUDIO", bedrooms: "1" })
+  const and = where.AND as Record<string, unknown>[]
+  const unitClause = and.find((c) => "units" in c) as Record<string, { some: Record<string, unknown> }>
+  assert.deepEqual(unitClause.units.some.configuration, "STUDIO")
+  assert.deepEqual(unitClause.units.some.bedrooms, { gte: 1 })
+})
+
+check("hasMultipleUnits flag passes through", () => {
+  assert.equal(buildPropertyWhere({ hasMultipleUnits: "1" }).hasMultipleUnits, true)
+  assert.equal(buildPropertyWhere({ hasMultipleUnits: "0" }).hasMultipleUnits, false)
 })
 
 console.log(`\nAll property-filter scenarios passed (${passed})`)

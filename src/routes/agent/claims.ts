@@ -8,7 +8,7 @@ const router = Router()
 
 router.post("/", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
   const agentId = req.user!.aplAgentId!
-  const { propertyId, amount, currency, agentNotes } = req.body
+  const { propertyId, unitId, amount, currency, agentNotes } = req.body
 
   if (amount === undefined || amount <= 0) {
     res.status(400).json({ error: "Amount must be greater than 0" }); return
@@ -21,19 +21,28 @@ router.post("/", authenticate, resolveAplAgentId, async (req: Request, res: Resp
   if (propertyId) {
     const property = await prisma.property.findUnique({ where: { id: propertyId } })
     if (!property || property.deletedAt) { res.status(404).json({ error: "Property not found" }); return }
-    if (property.isClaimed) { res.status(400).json({ error: "This listing has already been claimed" }); return }
     if (property.moderationStatus !== "APPROVED") { res.status(400).json({ error: "Only approved listings can be claimed" }); return }
     // The listing must belong to one of this rep's referred users.
     const owner = property.agentId
       ? await prisma.user.findFirst({ where: { id: property.agentId, aplAgentId: agentId, deletedAt: null }, select: { id: true } })
       : null
     if (!owner) { res.status(403).json({ error: "You can only claim listings from users you referred" }); return }
+    if (unitId) {
+      // Unit-level claim: the unit must belong to this building and be unclaimed.
+      // Parent isClaimed stays for whole-building sales only — unit claims
+      // never flip it, so other configurations remain claimable.
+      const unit = await (prisma as any).propertyUnit.findFirst({ where: { id: unitId, propertyId } })
+      if (!unit) { res.status(404).json({ error: "Unit not found on this listing" }); return }
+    } else if (property.isClaimed) {
+      res.status(400).json({ error: "This listing has already been claimed" }); return
+    }
   }
 
   const claim = await prisma.paymentClaim.create({
     data: {
       aplAgentId: agentId,
       propertyId: propertyId || null,
+      unitId: unitId || null,
       amount,
       currency: currency || "KES",
       agentNotes: agentNotes || null,
@@ -91,6 +100,7 @@ router.get("/", authenticate, resolveAplAgentId, async (req: Request, res: Respo
       take: limit,
       include: {
         property: { select: { id: true, title: true, slug: true, city: true, price: true } },
+        unit: { select: { id: true, configuration: true, label: true, price: true } },
       },
     }),
     prisma.paymentClaim.count({ where: where as any }),
@@ -106,6 +116,7 @@ router.get("/:id", authenticate, resolveAplAgentId, async (req: Request, res: Re
     where: { id: String(req.params.id), aplAgentId: agentId },
     include: {
       property: { select: { id: true, title: true, slug: true, city: true, price: true } },
+      unit: { select: { id: true, configuration: true, label: true, price: true } },
     },
   })
 
@@ -134,7 +145,7 @@ router.patch("/:id/accept-modified", authenticate, resolveAplAgentId, async (req
     data: { status: "PAID", paidAt: new Date(), amount: claim.adminModifiedAmount },
   })
 
-  if (claim.propertyId) {
+  if (claim.propertyId && !claim.unitId) {
     await prisma.property.update({ where: { id: claim.propertyId }, data: { isClaimed: true, claimedAt: new Date() } })
   }
 

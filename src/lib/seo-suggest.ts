@@ -63,6 +63,8 @@ export interface SuggestInput {
   price?: number | null
   pricePeriod?: string
   description?: string
+  hasMultipleUnits?: boolean
+  unitMixDescription?: string
 }
 
 export interface SuggestOutput {
@@ -77,9 +79,14 @@ export function suggestSeo(input: SuggestInput): SuggestOutput {
   const area = stripHtml(String(input.area || "")).trim()
   const priceText = formatPriceKe(input.price ?? null, input.pricePeriod)
   const place = area && city ? `in ${area}, ${city}` : city ? `in ${city}` : ""
-  const seoTitle = [typeLabel, verb, place, priceText ? `— ${priceText}` : ""].filter(Boolean).join(" ")
+  const mixBit = input.hasMultipleUnits ? " with multiple unit options" : ""
+  const seoTitle = [typeLabel, verb, place, priceText ? `— ${priceText}` : ""].filter(Boolean).join(" ") + mixBit
   const rawDesc = stripHtml(String(input.description || "")).replace(/[\r\n]+/g, " ").trim()
-  const seoDescription = clampDesc(rawDesc || `${seoTitle}. Contact the lister for details, price, and availability.`)
+  const mixDesc = stripHtml(String(input.unitMixDescription || "")).trim()
+  const fallbackBase = rawDesc || `${seoTitle}. Contact the lister for details, price, and availability.`
+  const seoDescription = clampDesc(
+    input.hasMultipleUnits && mixDesc ? `${fallbackBase} Units: ${mixDesc}` : fallbackBase,
+  )
   return { seoTitle, seoDescription }
 }
 

@@ -32,6 +32,27 @@ export const SUB_TYPES: Record<string, { value: string; label: string }[]> = {
   ],
 }
 
+export const propertyUnitSchema = z.object({
+  id: z.string().optional(),
+  configuration: z.string().min(1, "Configuration is required"),
+  label: z.string().optional(),
+  floor: z.number().int().min(0).optional().nullable(),
+  bedrooms: z.number().int().min(0).optional().nullable(),
+  bathrooms: z.number().int().min(0).optional().nullable(),
+  area: z.number().int().min(0).optional().nullable(),
+  areaUnit: z.enum(["SQFT", "SQM"]).optional(),
+  price: z.number().positive("Unit price must be positive").optional().nullable(),
+  pricePeriod: z.enum(["TOTAL", "PER_MONTH", "PER_NIGHT", "PER_WEEK", "PER_SQM"]).optional(),
+  listingPurpose: z.enum(["FOR_SALE", "FOR_RENT_LONG_TERM", "FOR_RENT_SHORT_TERM"]).optional(),
+  features: z.array(z.string()).optional(),
+  images: z.array(z.string()).max(10).optional(),
+  totalUnits: z.number().int().min(1).optional(),
+  availableUnits: z.number().int().min(0).optional(),
+  status: z.enum(["AVAILABLE", "SOLD", "RENTED"]).optional(),
+})
+
+export type PropertyUnitInput = z.infer<typeof propertyUnitSchema>
+
 export const propertyCreateSchema = z.object({
   title: z.string().min(3, "Title must be at least 3 characters"),
   description: z.string().min(10, "Description must be at least 10 characters"),
@@ -55,12 +76,32 @@ export const propertyCreateSchema = z.object({
   longitude: z.number().optional(),
   hasMultipleUnits: z.boolean().optional(),
   unitMixDescription: z.string().optional(),
+  units: z.array(propertyUnitSchema).max(20).optional(),
 }).superRefine((v, ctx) => {
   if (v.subType) {
     const allowed = (SUB_TYPES[v.propertyType] || []).map((s) => s.value)
     if (!allowed.includes(v.subType)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["subType"], message: `Invalid subType for ${v.propertyType}` })
     }
+  }
+  if (v.units !== undefined) {
+    const allowedConfigs = (SUB_TYPES[v.propertyType] || []).map((s) => s.value)
+    v.units.forEach((u, i) => {
+      if (u.configuration && allowedConfigs.length > 0 && !allowedConfigs.includes(u.configuration)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["units", i, "configuration"], message: `Invalid configuration for ${v.propertyType}` })
+      }
+      if (u.availableUnits !== undefined && u.totalUnits !== undefined && u.availableUnits > u.totalUnits) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["units", i, "availableUnits"], message: "Available units cannot exceed total units" })
+      }
+      if (u.images !== undefined && (!Array.isArray(u.images) || !u.images.every((x) => typeof x === "string"))) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["units", i, "images"], message: "Unit images must be an array of strings" })
+      }
+    })
+    if (v.hasMultipleUnits === true && v.units.length === 0) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["units"], message: "Add at least one unit configuration when multiple units is enabled" })
+    }
+  } else if (v.hasMultipleUnits === true) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["units"], message: "Add at least one unit configuration when multiple units is enabled" })
   }
   if (v.images !== undefined) {
     if (!Array.isArray(v.images) || !v.images.every((x) => typeof x === "string")) {

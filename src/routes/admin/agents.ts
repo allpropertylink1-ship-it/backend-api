@@ -162,7 +162,7 @@ router.get("/:id", requireAdmin, requirePermission("agents", "read"), async (req
       include: {
         _count: { select: { users: true } },
         users: {
-          select: { id: true, firstName: true, lastName: true, email: true, phone: true, category: true, accountStatus: true, kycStatus: true, createdAt: true, _count: { select: { properties: true } } },
+          select: { id: true, firstName: true, lastName: true, email: true, phone: true, category: true, accountStatus: true, kycStatus: true, createdAt: true, _count: { select: { properties: true } }, properties: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, title: true, slug: true, price: true, currency: true, propertyType: true, moderationStatus: true, city: true, createdAt: true, coverImage: true, images: true, hasMultipleUnits: true, units: { select: { id: true } } } } },
           orderBy: { createdAt: "desc" },
         },
       },
