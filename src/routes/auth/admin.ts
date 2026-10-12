@@ -85,10 +85,12 @@ router.post("/admin-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
     // Stateful admin sessions (3-session cap, like users) so logout and
     // password-reset revocation actually work. rotateRefreshToken validates
     // the stored row — signature alone is no longer enough.
+    // Admin sessions are keyed by adminId: RefreshToken.userId has an FK to
+    // users.id, so storing admin.id there violates the FK and 500s login.
     const absoluteExpiry = new Date(Date.now() + (rm ? 30 : 7) * 24 * 60 * 60 * 1000)
     if (rm) {
       const existing = await prisma.refreshToken.findMany({
-        where: { userId: admin.id, revoked: false, expiresAt: { gt: new Date() } },
+        where: { adminId: admin.id, revoked: false, expiresAt: { gt: new Date() } },
         orderBy: { createdAt: "asc" },
       })
       if (existing.length >= 3) {
@@ -98,7 +100,7 @@ router.post("/admin-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
     await prisma.refreshToken.create({
       data: {
         token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
-        userId: admin.id,
+        adminId: admin.id,
         authMethod: "admin",
         expiresAt: absoluteExpiry,
         rememberMe: rm,
@@ -194,7 +196,7 @@ router.post("/admin-reset-password", rateLimitMiddleware({ max: 3, windowMs: 300
 
     // Revoke all refresh tokens for this admin (security event)
     await prisma.refreshToken.updateMany({
-      where: { userId: admin.id },
+      where: { adminId: admin.id },
       data: { revoked: true },
     })
 

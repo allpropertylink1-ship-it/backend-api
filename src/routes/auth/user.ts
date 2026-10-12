@@ -900,8 +900,12 @@ router.post("/logout", async (req: Request, res: Response) => {
   }
   try {
     if (userIds.size > 0) {
+      // The set may hold user IDs and/or admin IDs (admin JWTs carry both
+      // userId and adminId). Admin sessions are keyed by adminId, so revoke
+      // both columns or admin logout silently leaves sessions alive.
+      const ids = [...userIds]
       await prisma.refreshToken.updateMany({
-        where: { userId: { in: [...userIds] }, revoked: false },
+        where: { OR: [{ userId: { in: ids } }, { adminId: { in: ids } }], revoked: false },
         data: { revoked: true },
       })
     }

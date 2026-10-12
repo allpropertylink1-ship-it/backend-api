@@ -194,6 +194,8 @@ model Admin {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
+  refreshTokens     RefreshToken[]
+
   @@map("admins")
 }
 
@@ -562,7 +564,8 @@ model Notification {
 model RefreshToken {
   id              String   @id @default(uuid())
   token           String   @unique
-  userId          String
+  userId          String?
+  adminId         String?
   authMethod      String   @default("user")
   expiresAt       DateTime
   createdAt       DateTime @default(now())
@@ -574,11 +577,14 @@ model RefreshToken {
   sessionFamilyId String?
 
   user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  admin Admin? @relation(fields: [adminId], references: [id], onDelete: Cascade)
 
   @@index([token])
   @@index([userId])
+  @@index([adminId])
   @@index([userId, rememberMe])
   @@index([userId, authMethod])
+  @@index([adminId, authMethod])
   @@index([sessionFamilyId])
   @@map("refresh_tokens")
 }

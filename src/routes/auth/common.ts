@@ -112,9 +112,11 @@ export async function rotateRefreshToken(refreshTokenValue: string): Promise<Rot
   const hashed = crypto.createHash("sha256").update(refreshTokenValue).digest("hex")
 
   // Admin sessions are stateful (stored in refresh_tokens with
-  // userId = admin.id, authMethod = "admin") so logout / password-reset
+  // adminId = admin.id, authMethod = "admin") so logout / password-reset
   // revocation actually kills them. Previously this branch issued new
   // tokens on signature alone — stolen admin JWTs survived every revoke.
+  // NOTE: never store admin.id in userId — that column has an FK to
+  // users.id and the insert fails with a foreign-key violation (500s login).
   if (payload.authMethod === "admin" && payload.adminId) {
     try {
       return await prisma.$transaction(async (tx) => {
@@ -122,10 +124,13 @@ export async function rotateRefreshToken(refreshTokenValue: string): Promise<Rot
         if (!stored || stored.expiresAt < new Date()) {
           return null
         }
+        if (stored.adminId !== payload.adminId) {
+          return null
+        }
         // Reuse of a revoked admin token = possible theft: kill the whole family.
         if (stored.revoked) {
           await tx.refreshToken.updateMany({
-            where: { userId: payload.adminId!, revoked: false },
+            where: { adminId: payload.adminId!, revoked: false },
             data: { revoked: true },
           })
           return null
@@ -144,7 +149,7 @@ export async function rotateRefreshToken(refreshTokenValue: string): Promise<Rot
         await tx.refreshToken.create({
           data: {
             token: crypto.createHash("sha256").update(refreshToken).digest("hex"),
-            userId: admin.id,
+            adminId: admin.id,
             authMethod: "admin",
             expiresAt: newExpiry,
             rememberMe,
