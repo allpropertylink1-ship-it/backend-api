@@ -14,6 +14,7 @@
     "pilot:review": "tsx scripts/pilot-review.ts",
     "dev": "tsx watch src/index.ts",
     "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && prisma generate && tsc",
+    "lint": "tsc --noEmit",
     "start": "bash start.sh",
     "postinstall": "prisma generate",
     "import:snapshot": "tsx scripts/import-v2-snapshot.ts",

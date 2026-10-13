@@ -27,7 +27,6 @@ export async function csrfProtection(req: Request, res: Response, next: NextFunc
   if (req.path.startsWith("/api/auth")) return next()
   if (req.path === "/api/contact") return next()
   if (req.path.startsWith("/api/upload/public")) return next()
-  if (req.path.startsWith("/api/apl-agents")) return next()
   if (req.path.startsWith("/api/admin/cleanup")) return next()
   if (req.path.startsWith("/api/admin/data-migrate")) return next()
   if (req.path.startsWith("/api/admin/migrate-images")) return next()

@@ -6,10 +6,17 @@ import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { sendEmail } from "../../services/email"
 import { config } from "../../config"
+import { normalizeKenyanPhone, phoneLookupVariants } from "../../lib/phone"
 
 const FRONTEND_URL = config.frontendUrl
 
 const router = Router()
+
+// Region vocabulary shared with PATCH /api/apl-agents/profile — keep in sync.
+const KENYA_REGIONS = [
+  "Nairobi", "Central", "Coast", "Eastern",
+  "North-Eastern", "Nyanza", "Rift Valley", "Western",
+] as const
 
 function generateAgentCode(fullName: string, count: number): string {
   const first3 = fullName.split(" ")[0].substring(0, 3).toUpperCase()
@@ -66,7 +73,12 @@ router.post("/", requireAdmin, requirePermission("agents", "write"), async (req:
     if (existingUser && existingUser.aplAgentId) {
       res.status(409).json({ error: "This email is already linked to an APL Representative" }); return
     }
-    const existingPhoneUser = await prisma.user.findFirst({ where: { phone } })
+    // Phone formats vary (+254... vs 07...); compare all stored shapes so a
+    // rep's existing account is found instead of duplicated.
+    const normPhone = normalizeKenyanPhone(phone)
+    const existingPhoneUser = await prisma.user.findFirst({
+      where: normPhone ? { phone: { in: phoneLookupVariants(normPhone) } } : { phone },
+    })
     if (existingPhoneUser && existingPhoneUser.id !== existingUser?.id) {
       if (existingPhoneUser.aplAgentId || existingPhoneUser.deletedAt) {
         res.status(409).json({ error: "This phone number is already in use by another account" }); return
@@ -93,6 +105,13 @@ router.post("/", requireAdmin, requirePermission("agents", "write"), async (req:
 
       await tx.passwordResetToken.create({
         data: { email, token: hashedToken, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) },
+      })
+
+      // Invite hygiene: any older live invite for this email dies here, so
+      // only the newest activation link works (covers re-created accounts).
+      await tx.passwordResetToken.updateMany({
+        where: { email, usedAt: null, expiresAt: { gt: new Date() }, NOT: { token: hashedToken } },
+        data: { usedAt: new Date() },
       })
 
       if (existingUser) {
@@ -178,14 +197,30 @@ router.get("/:id", requireAdmin, requirePermission("agents", "read"), async (req
 
 router.patch("/:id", requireAdmin, requirePermission("agents", "write"), async (req: Request, res: Response) => {
   try {
-    const { fullName, email, phone } = req.body
-    if (!fullName && !email && !phone) {
+    const { fullName, email, phone, regions, specificArea } = req.body
+    if (!fullName && !email && !phone && regions === undefined && specificArea === undefined) {
       res.status(400).json({ error: "At least one field must be provided" }); return
     }
     const data: Record<string, unknown> = {}
     if (fullName) data.fullName = fullName
     if (email) data.email = email
     if (phone) data.phone = phone
+    // Coverage fields (admin detail "Cities Covered" editor). Same region
+    // vocabulary as PATCH /api/apl-agents/profile.
+    if (regions !== undefined) {
+      if (!Array.isArray(regions)) {
+        res.status(400).json({ error: "regions must be an array" }); return
+      }
+      const invalid = (regions as string[]).filter((r) => !KENYA_REGIONS.includes(r as any))
+      if (invalid.length > 0) {
+        res.status(400).json({ error: `Invalid regions: ${invalid.join(", ")}` }); return
+      }
+      data.regions = [...new Set(regions as string[])]
+    }
+    if (specificArea !== undefined) {
+      const trimmed = typeof specificArea === "string" ? specificArea.trim() : ""
+      data.specificArea = trimmed || null
+    }
     const agent = await prisma.aplAgent.update({
       where: { id: String(req.params.id) },
       data,
@@ -202,6 +237,15 @@ router.delete("/:id", requireAdmin, requirePermission("agents", "write"), async 
   try {
     const agent = await prisma.aplAgent.findUnique({ where: { id: String(req.params.id) } })
     if (!agent) { res.status(404).json({ error: "APL Representative not found" }); return }
+    // Deleting a rep cascades to their claims/disputes — refuse while financial
+    // history exists. Suspend instead; finance keeps its records.
+    const [claimCount, disputeCount] = await Promise.all([
+      prisma.paymentClaim.count({ where: { aplAgentId: agent.id } }),
+      prisma.dispute.count({ where: { aplAgentId: agent.id } }),
+    ])
+    if (claimCount > 0 || disputeCount > 0) {
+      res.status(409).json({ error: `Cannot delete: this representative has ${claimCount} claim(s) and ${disputeCount} dispute(s). Suspend instead to preserve history.` }); return
+    }
     await prisma.aplAgent.delete({ where: { id: String(req.params.id) } })
     await prisma.auditLog.create({ data: { action: "DELETE", entityType: "APL_AGENT", entityId: String(req.params.id), newData: { deletedBy: req.adminId, deletedByEmail: req.adminEmail, name: agent.fullName } } })
     res.json({ success: true })
@@ -220,6 +264,7 @@ router.post("/:id/suspend", requireAdmin, requirePermission("agents", "write"), 
       data: { status: "SUSPENDED", suspendedAt: new Date(), suspendedReason: req.body.suspendedReason || null },
       include: { _count: { select: { users: true } } },
     })
+    await prisma.auditLog.create({ data: { action: "SUSPEND", entityType: "APL_AGENT", entityId: agent.id, newData: { suspendedBy: req.adminId, suspendedByEmail: req.adminEmail, suspendedReason: req.body.suspendedReason || null } } })
     res.json({ agent: updated })
   } catch (error) {
     console.error("[ADMIN/APL-AGENTS]", "Suspend error:", error instanceof Error ? error.message : error)
@@ -236,6 +281,7 @@ router.post("/:id/reactivate", requireAdmin, requirePermission("agents", "write"
       data: { status: "ACTIVE", suspendedAt: null, suspendedReason: null },
       include: { _count: { select: { users: true } } },
     })
+    await prisma.auditLog.create({ data: { action: "REACTIVATE", entityType: "APL_AGENT", entityId: agent.id, newData: { reactivatedBy: req.adminId, reactivatedByEmail: req.adminEmail } } })
     res.json({ agent: updated })
   } catch (error) {
     console.error("[ADMIN/APL-AGENTS]", "Reactivate error:", error instanceof Error ? error.message : error)
@@ -406,6 +452,12 @@ router.post("/:id/resend-invite", requireAdmin, requirePermission("agents", "wri
     const activationToken = crypto.randomBytes(32).toString("hex")
     const hashedToken = crypto.createHash("sha256").update(activationToken).digest("hex")
 
+    // Invite hygiene: kill older live invites so only the newest link works.
+    await prisma.passwordResetToken.updateMany({
+      where: { email: agent.email, usedAt: null, expiresAt: { gt: new Date() } },
+      data: { usedAt: new Date() },
+    })
+
     await prisma.passwordResetToken.create({
       data: { email: agent.email, token: hashedToken, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) },
     })
@@ -453,15 +505,23 @@ router.post("/bulk", requireAdmin, requirePermission("agents", "write"), async (
     if (!ids?.length || !action) { res.status(400).json({ error: "ids and action are required" }); return }
 
     switch (action) {
-      case "delete":
+      case "delete": {
+        const linkedClaims = await prisma.paymentClaim.count({ where: { aplAgentId: { in: ids } } })
+        const linkedDisputes = await prisma.dispute.count({ where: { aplAgentId: { in: ids } } })
+        if (linkedClaims > 0 || linkedDisputes > 0) {
+          res.status(409).json({ error: `Cannot delete: selected representatives hold ${linkedClaims} claim(s) and ${linkedDisputes} dispute(s). Suspend instead to preserve history.` }); return
+        }
         await prisma.aplAgent.deleteMany({ where: { id: { in: ids } } })
         await prisma.auditLog.create({ data: { action: "BULK_DELETE", entityType: "APL_AGENT", entityId: ids.join(","), newData: { deletedBy: req.adminId, deletedByEmail: req.adminEmail, count: ids.length } } })
         break
+      }
       case "suspend":
         await prisma.aplAgent.updateMany({ where: { id: { in: ids } }, data: { status: "SUSPENDED", suspendedAt: new Date() } })
+        await prisma.auditLog.create({ data: { action: "BULK_SUSPEND", entityType: "APL_AGENT", entityId: ids.join(","), newData: { suspendedBy: req.adminId, suspendedByEmail: req.adminEmail, count: ids.length } } })
         break
       case "reactivate":
         await prisma.aplAgent.updateMany({ where: { id: { in: ids } }, data: { status: "ACTIVE", suspendedAt: null, suspendedReason: null } })
+        await prisma.auditLog.create({ data: { action: "BULK_REACTIVATE", entityType: "APL_AGENT", entityId: ids.join(","), newData: { reactivatedBy: req.adminId, reactivatedByEmail: req.adminEmail, count: ids.length } } })
         break
       default:
         res.status(400).json({ error: `Unknown action: ${action}` }); return

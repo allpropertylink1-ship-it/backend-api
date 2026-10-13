@@ -6,7 +6,7 @@ import { signAccessToken, signRefreshToken, verifyAccessToken, verifyRefreshToke
 import { authenticate } from "../../middleware/auth"
 import { rateLimitMiddleware } from "../../middleware/rate-limit"
 import { sendEmail } from "../../services/email"
-import { sendSms } from "../../services/sms"
+import { sendSms, smsErrorResponse } from "../../services/sms"
 import { config } from "../../config"
 import { generateCsrfToken } from "../../middleware/csrf"
 import { auditLogStore } from "../../lib/audit"
@@ -131,9 +131,11 @@ router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "s
         <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
       `))
     } else if (type === "PHONE_VERIFICATION") {
-      const smsDelivered = await sendSms(identifier, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
-      if (!smsDelivered) {
-        res.status(500).json({ error: "Failed to send SMS. Please try again later." })
+      const sms = await sendSms(identifier, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
+      if (!sms.ok) {
+        console.error("[AUTH] Send-OTP MobileSasa failure:", sms.code, sms.message)
+        const err = smsErrorResponse(sms)
+        res.status(err.status).json({ error: err.error })
         return
       }
     }
@@ -209,8 +211,10 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
       const referredCode = metadata.referredByAgentCode as string | undefined
       let referredAgentId: string | null = null
       if (referredCode) {
-        const referredAgent = await prisma.aplAgent.findUnique({ where: { agentCode: referredCode } })
-        if (referredAgent) referredAgentId = referredAgent.id
+        const normCode = String(referredCode).trim().toUpperCase()
+        const referredAgent = await prisma.aplAgent.findUnique({ where: { agentCode: normCode } })
+        // Never attribute new users to departed/inactive reps.
+        if (referredAgent && referredAgent.status === "ACTIVE") referredAgentId = referredAgent.id
       }
       const data: Record<string, unknown> = {
         ...(metadata.email ? { email: metadata.email as string } : {}),
@@ -482,7 +486,9 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
 
     let referredByAgentCode: string | undefined
     if (referralCode) {
-      const agent = await prisma.aplAgent.findUnique({ where: { agentCode: referralCode } })
+      // Rep codes are case-insensitive; pasted codes often carry whitespace.
+      const normReferral = String(referralCode).trim().toUpperCase()
+      const agent = await prisma.aplAgent.findUnique({ where: { agentCode: normReferral } })
       if (agent) {
         referredByAgentCode = agent.agentCode
       }
@@ -537,9 +543,11 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
         return
       }
     } else {
-      const smsDelivered = await sendSms(phoneNorm!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
-      if (!smsDelivered) {
-        res.status(500).json({ error: "Failed to send SMS verification code. Please try again or use email instead." })
+      const sms = await sendSms(phoneNorm!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
+      if (!sms.ok) {
+        console.error("[AUTH] Register MobileSasa failure:", sms.code, sms.message)
+        const err = smsErrorResponse(sms)
+        res.status(err.status).json({ error: err.error })
         return
       }
     }
@@ -660,9 +668,11 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
         <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
       `))
     } else {
-      const smsDelivered = await sendSms(newPhoneNorm!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
-      if (!smsDelivered) {
-        res.status(500).json({ error: "Failed to send SMS verification code. Please try again." })
+      const sms = await sendSms(newPhoneNorm!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
+      if (!sms.ok) {
+        console.error("[AUTH] Update-registration MobileSasa failure:", sms.code, sms.message)
+        const err = smsErrorResponse(sms)
+        res.status(err.status).json({ error: err.error })
         return
       }
     }
@@ -858,9 +868,11 @@ router.post("/phone-login", rateLimitMiddleware({ max: 3, windowMs: 60000, name:
       data: { identifier: phone, token: hashedCode, type: "PHONE_VERIFICATION", expiresAt },
     })
 
-    const smsDelivered = await sendSms(phone, `Your All Property Link login code is: ${code}. It expires in 10 minutes.`)
-    if (!smsDelivered) {
-      res.status(500).json({ error: "Failed to send SMS. Please try again or use email/password login." })
+    const sms = await sendSms(phone, `Your All Property Link login code is: ${code}. It expires in 10 minutes.`)
+    if (!sms.ok) {
+      console.error("[AUTH] Phone-login MobileSasa failure:", sms.code, sms.message)
+      const err = smsErrorResponse(sms)
+      res.status(err.status).json({ error: err.error })
       return
     }
 

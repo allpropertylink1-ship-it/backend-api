@@ -894,6 +894,11 @@ router.post("/change-password", authenticate, resolveAplAgentId, async (req: Req
     return
   }
 
+  if (!/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+    res.status(400).json({ error: "New password must contain uppercase, lowercase, and a number" })
+    return
+  }
+
   const agent = await prisma.aplAgent.findUnique({ where: { id: agentId } })
   if (!agent || !agent.passwordHash) {
     res.status(400).json({ error: "Password change not available" })
@@ -912,6 +917,13 @@ router.post("/change-password", authenticate, resolveAplAgentId, async (req: Req
     data: { passwordHash, passwordChangedAt: new Date(), mustChangePassword: false },
   })
 
+  // Keep the linked User row in sync (admin reset already does this) so the
+  // previous hash can never still open the user-login door.
+  const linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agentId } })
+  if (linkedUser) {
+    await prisma.user.update({ where: { id: linkedUser.id }, data: { passwordHash } })
+  }
+
   res.json({ success: true })
 })
 
@@ -929,6 +941,11 @@ router.post("/first-password-change", authenticate, resolveAplAgentId, async (re
     return
   }
 
+  if (!/[A-Z]/.test(newPassword) || !/[a-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+    res.status(400).json({ error: "Password must contain uppercase, lowercase, and a number" })
+    return
+  }
+
   const agent = await prisma.aplAgent.findUnique({ where: { id: agentId } })
   if (!agent) {
     res.status(404).json({ error: "Agent not found" })
@@ -940,6 +957,13 @@ router.post("/first-password-change", authenticate, resolveAplAgentId, async (re
     where: { id: agentId },
     data: { passwordHash, passwordChangedAt: new Date(), mustChangePassword: false },
   })
+
+  // Keep the linked User row in sync (admin reset already does this) so the
+  // previous hash can never still open the user-login door.
+  const linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agentId } })
+  if (linkedUser) {
+    await prisma.user.update({ where: { id: linkedUser.id }, data: { passwordHash } })
+  }
 
   res.json({ success: true })
 })

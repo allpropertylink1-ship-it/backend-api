@@ -6,6 +6,7 @@ import { signAccessToken, signRefreshToken } from "../../lib/jwt"
 import { rateLimitMiddleware } from "../../middleware/rate-limit"
 import { sendEmail } from "../../services/email"
 import { config } from "../../config"
+import { normalizeKenyanPhone, phoneLookupVariants } from "../../lib/phone"
 import { setTokenCookies, clearTokenCookies, baseEmailHtml, FRONTEND_URL } from "./common"
 
 const router = Router()
@@ -14,7 +15,12 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
   try {
     const { agentCode: rawCode, password, rememberMe } = req.body
     const rm = rememberMe ?? true
-    const agentCode = typeof rawCode === "string" ? rawCode.trim() : rawCode
+    const trimmedCode = typeof rawCode === "string" ? rawCode.trim() : rawCode
+    // Rep codes are case-insensitive (lookup + directory already normalize).
+    // Emails keep their form for the email branch below.
+    const agentCode = typeof trimmedCode === "string" && !trimmedCode.includes("@")
+      ? trimmedCode.toUpperCase()
+      : trimmedCode
     // Precise credential errors: missing identifier vs unknown ID/email vs
     // wrong password each get their own message + code + field.
     if (!agentCode) {
@@ -70,7 +76,13 @@ router.post("/agent-login", rateLimitMiddleware({ max: 5, windowMs: 60000, name:
       // (e.g. Lucy) must link the existing row, never spawn a duplicate.
       let existingUser = await prisma.user.findFirst({ where: { email: agent.email, deletedAt: null } })
       if (!existingUser && agent.phone) {
-        existingUser = await prisma.user.findFirst({ where: { phone: agent.phone, deletedAt: null } })
+        // Phone formats vary (+254... vs 07...); compare all stored shapes.
+        const normPhone = normalizeKenyanPhone(agent.phone)
+        existingUser = await prisma.user.findFirst({
+          where: normPhone
+            ? { phone: { in: phoneLookupVariants(normPhone) }, deletedAt: null }
+            : { phone: agent.phone, deletedAt: null },
+        })
       }
       if (existingUser) {
         linkedUser = await prisma.user.update({
@@ -167,7 +179,9 @@ router.post("/agent-forgot-password", rateLimitMiddleware({ max: 3, windowMs: 30
       return
     }
 
-    const where = agentCode ? { agentCode } : { email }
+    // Rep codes are case-insensitive; pasted codes often carry whitespace.
+    const normCode = typeof agentCode === "string" ? agentCode.trim().toUpperCase() : agentCode
+    const where = agentCode ? { agentCode: normCode } : { email }
     const agent = await prisma.aplAgent.findUnique({ where: where as any })
     if (!agent) {
       res.json({ success: true })

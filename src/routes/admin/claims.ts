@@ -16,6 +16,9 @@ router.get("/", requireAdmin, requirePermission("claims", "read"), async (req: R
 
     const where: Record<string, unknown> = {}
     if (status) where.status = status
+    // Rep-detail tab: scope to one representative (?agentId=).
+    const agentId = (req.query.agentId as string) || ""
+    if (agentId) where.aplAgentId = agentId
     if (search) {
       where.aplAgent = { fullName: { contains: search, mode: "insensitive" } }
     }
