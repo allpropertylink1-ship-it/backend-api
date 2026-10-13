@@ -6,11 +6,42 @@ import { prisma } from "../lib/prisma"
 import { Prisma } from "@prisma/client"
 import { authenticate } from "../middleware/auth"
 import { rateLimitMiddleware } from "../middleware/rate-limit"
+import { rateLimit as rateLimitFn } from "../lib/rate-limiter"
+import { auditLogStore } from "../lib/audit"
+import { config } from "../config"
 import { invalidateCache } from "../lib/cache-invalidate"
 import { getUploadsDir } from "../lib/uploads"
 import { canonicalCode, categorySlugForSpecialty } from "../lib/service-taxonomy"
 
 const router = Router()
+
+/** Mask Kenyan phone-like sequences in free text (public responses only). */
+export function scrubPhonesInText(text: string): string {
+  return text.replace(/(\+254[\s-]?\d[\d\s-]{7,}\d|0[17]\d{2}[\s-]?\d{3}[\s-]?\d{3})/g, "[hidden — sign in to view]")
+}
+
+/** Crawler / previewbot user-agents whose hits must not inflate viewCount. */
+export function isBotUserAgent(ua: string | undefined): boolean {
+  if (!ua) return false
+  return /bot|crawl|spider|slurp|mediapartners|baidu|yandex|sogou|exabot|facebot|facebookexternal|embedly|quora|linkedinbot|twitterbot|telegrambot|whatsapp|preview|pingdom|uptimerobot/i.test(ua)
+}
+
+/**
+ * Shelf clause for the services list. FUNDI / SERVICE_PROVIDER match listings
+ * whose primary OR any extra shelf has that category type (BOTH counts for
+ * both rails). Returns null for anything else (no filtering). Pure — unit
+ * tested in scripts/services-gate.test.ts.
+ */
+export function buildShelfClause(shelf: string): Record<string, unknown> | null {
+  if (shelf !== "FUNDI" && shelf !== "SERVICE_PROVIDER") return null
+  const shelfMatch = { type: { in: [shelf, "BOTH"] } }
+  return {
+    OR: [
+      { category: shelfMatch },
+      { extraCategories: { some: { category: shelfMatch } } },
+    ],
+  }
+}
 
 /**
  * Normalize the shelves for a listing write. Accepts the legacy single
@@ -320,10 +351,14 @@ router.get("/", async (req: Request, res: Response) => {
       })
     }
     if (city) where.city = { equals: city, mode: "insensitive" }
-    const userType = searchParams.get("type") || ""
-    if (userType === "FUNDI" || userType === "SERVICE_PROVIDER") {
-      where.user = { userTypes: { has: userType } }
-    }
+    // Shelf filter (survives the FUNDI→SERVICE_PROVIDER user merge):
+    // ?shelf=FUNDI|SERVICE_PROVIDER matches the primary OR any extra shelf
+    // whose category type is the shelf or BOTH. Legacy ?type= is treated as
+    // the same alias so old homepage / directory URLs keep working after
+    // POST /api/admin/users/backfill-provider-types removes FUNDI markers.
+    const shelf = searchParams.get("shelf") || searchParams.get("type") || ""
+    const shelfClause = buildShelfClause(shelf)
+    if (shelfClause) andClauses.push(shelfClause)
     if (category) {
       // Matches the primary shelf OR any extra shelf of the listing.
       const catMatch = {
@@ -375,6 +410,7 @@ router.get("/", async (req: Request, res: Response) => {
               lastName: true,
               companyName: true,
               businessLogo: true,
+              kycStatus: true,
             },
           },
           category: {
@@ -383,6 +419,7 @@ router.get("/", async (req: Request, res: Response) => {
               name: true,
               slug: true,
               icon: true,
+              type: true,
             },
           },
           extraCategories: {
@@ -393,6 +430,7 @@ router.get("/", async (req: Request, res: Response) => {
                   name: true,
                   slug: true,
                   icon: true,
+                  type: true,
                 },
               },
             },
@@ -416,6 +454,10 @@ router.get("/", async (req: Request, res: Response) => {
 
 router.get("/:id", async (req: Request, res: Response) => {
   try {
+    // Defense in depth: detail is PII-adjacent (scrubbed prose + gated contact
+    // flag). Never allow shared/proxy caching.
+    res.setHeader("Cache-Control", "private, no-store")
+    res.setHeader("Vary", "Cookie")
     const service = await prisma.serviceListing.findUnique({
       where: { id: String(req.params.id) },
       include: {
@@ -429,6 +471,7 @@ router.get("/:id", async (req: Request, res: Response) => {
             email: true,
             businessLogo: true,
             specialties: true,
+            kycStatus: true,
           },
         },
         category: {
@@ -459,12 +502,15 @@ router.get("/:id", async (req: Request, res: Response) => {
       return
     }
 
-    // Fire-and-forget: response doesn't include viewCount, so don't block
-    // the read on a write + WAL flush. Rating agg is still awaited.
-    prisma.serviceListing.update({
-      where: { id: service.id },
-      data: { viewCount: { increment: 1 } },
-    }).catch(() => {})
+    const kycVerified = (service.user as unknown as { kycStatus?: string }).kycStatus === "VERIFIED"
+
+    // Human reads only: crawlers / link previews must not inflate popularity.
+    if (!isBotUserAgent(req.headers["user-agent"])) {
+      prisma.serviceListing.update({
+        where: { id: service.id },
+        data: { viewCount: { increment: 1 } },
+      }).catch(() => {})
+    }
 
     const ratingAgg = await prisma.review.aggregate({
       where: {
@@ -475,11 +521,27 @@ router.get("/:id", async (req: Request, res: Response) => {
       _count: { rating: true },
     })
 
+    const shaped = withCategories(service as unknown as { category: unknown; extraCategories: { category: unknown }[] }) as unknown as {
+      user: { phone?: unknown; email?: unknown; kycStatus?: unknown }
+      description?: unknown
+    } & Record<string, unknown>
+    // PII never leaves this endpoint: contact comes only from the authed
+    // GET /:id/contact (audited + capped). Scrub numbers baked into prose.
+    // kycStatus is internal — the public boolean is isKycVerified.
+    shaped.user.phone = null
+    shaped.user.email = null
+    delete shaped.user.kycStatus
+    if (typeof shaped.description === "string" && shaped.description) {
+      shaped.description = scrubPhonesInText(shaped.description)
+    }
+
     res.json({
       service: {
-        ...withCategories(service as unknown as { category: unknown; extraCategories: { category: unknown }[] }),
+        ...shaped,
         avgRating: ratingAgg._avg.rating ? Number(ratingAgg._avg.rating.toFixed(1)) : null,
         reviewCount: ratingAgg._count.rating,
+        isKycVerified: kycVerified,
+        contactGated: true,
       },
     })
   } catch (error) {
@@ -487,6 +549,66 @@ router.get("/:id", async (req: Request, res: Response) => {
     res.status(500).json({ error: "Internal server error" })
   }
 })
+
+router.get(
+  "/:id/contact",
+  authenticate,
+  rateLimitMiddleware({ max: 60, windowMs: 60000, name: "contact-reveal" }),
+  async (req: Request, res: Response) => {
+    try {
+      // PII response: never store in shared caches or the browser HTTP cache.
+      res.setHeader("Cache-Control", "private, no-store")
+      res.setHeader("Vary", "Cookie")
+      const service = await prisma.serviceListing.findUnique({
+        where: { id: String(req.params.id) },
+        select: {
+          id: true,
+          title: true,
+          deletedAt: true,
+          moderationStatus: true,
+          status: true,
+          user: { select: { id: true, phone: true, email: true } },
+        },
+      })
+      if (!service || service.deletedAt || service.moderationStatus !== "APPROVED" || service.status !== "ACTIVE") {
+        res.status(404).json({ error: "Service listing not found" })
+        return
+      }
+      // Terms gate: caller must have accepted the current Terms version
+      // (config.termsVersion, default "2026-09-17"). Mirrors POST /consent
+      // idempotency check (acceptedTermsAt + matching termsVersion + ageConfirmed).
+      const caller = await prisma.user.findUnique({
+        where: { id: req.user!.userId },
+        select: { acceptedTermsAt: true, termsVersion: true, ageConfirmed: true },
+      })
+      if (!caller?.acceptedTermsAt || caller.termsVersion !== config.termsVersion || !caller.ageConfirmed) {
+        res.status(403).json({ error: "Please accept the latest Terms of Service to view contact details.", code: "TERMS_UPDATE" })
+        return
+      }
+      const { allowed } = await rateLimitFn(`user:${req.user!.userId}`, {
+        max: 50,
+        windowMs: 24 * 60 * 60 * 1000,
+        key: "contact-reveal",
+      })
+      if (!allowed) {
+        res.status(429).json({ error: "Daily contact view limit reached. Try again tomorrow.", code: "REVEAL_LIMIT" })
+        return
+      }
+      auditLogStore.create({
+        action: "SERVICE_CONTACT_REVEAL",
+        entityType: "ServiceListing",
+        entityId: service.id,
+        userId: req.user!.userId,
+        ipAddress: req.ip,
+        newData: { providerId: service.user.id, via: "contact-endpoint" },
+      }).catch(() => {})
+      res.json({ phone: service.user.phone ?? null, email: service.user.email ?? null })
+    } catch (error) {
+      console.error("[SERVICES]", "Contact reveal error:", error instanceof Error ? error.message : error)
+      res.status(500).json({ error: "Internal server error" })
+    }
+  }
+)
 
 router.post("/create", authenticate, requireServiceProvider, async (req: Request, res: Response) => {
   try {
