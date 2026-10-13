@@ -110,10 +110,13 @@ router.get("/", requireAdmin, requirePermission("kyc", "read"), async (req: Requ
     const status = (req.query.status as string) || "all"
     const search = ((req.query.search as string) || "").trim()
     const rep = ((req.query.rep as string) || "").trim()
+    const userType = ((req.query.userType as string) || "").trim().toUpperCase()
+    const VALID_USER_TYPES = ["PROPERTY_OWNER", "AGENT", "FUNDI", "SERVICE_PROVIDER", "CUSTOMER"]
     const page = Math.max(1, parseInt(req.query.page as string) || 1)
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 50))
     const and: Record<string, unknown>[] = []
     if (status && status !== "all") and.push({ status: status.toUpperCase() })
+    if (userType && VALID_USER_TYPES.includes(userType)) and.push({ user: { userTypes: { has: userType } } })
     if (search) {
       and.push({
         OR: [
@@ -139,7 +142,7 @@ router.get("/", requireAdmin, requirePermission("kyc", "read"), async (req: Requ
     const [documents, total] = await Promise.all([
       prisma.kycDocument.findMany({
         where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
-        select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, businessPermit: true, bioData: true, rejectionReason: true, adminNotes: true, verifiedAt: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, aplAgentId: true, referredByAgentCode: true, aplAgent: { select: { id: true, fullName: true, agentCode: true, email: true, phone: true } } } } },
+        select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, businessPermit: true, bioData: true, rejectionReason: true, adminNotes: true, verifiedAt: true, createdAt: true, user: { select: { id: true, firstName: true, lastName: true, email: true, emailVerified: true, phoneVerified: true, avatar: true, role: true, userTypes: true, primaryUserType: true, phone: true, companyName: true, category: true, accountStatus: true, createdAt: true, aplAgentId: true, referredByAgentCode: true, aplAgent: { select: { id: true, fullName: true, agentCode: true, email: true, phone: true } } } } },
       }),
       prisma.kycDocument.count({ where: where as any }),
     ])
@@ -156,7 +159,7 @@ router.get("/user/:userId", requireAdmin, requirePermission("kyc", "read"), asyn
     const documents = await prisma.kycDocument.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
-      include: { user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, kycStatus: true, aplAgentId: true, referredByAgentCode: true, aplAgent: { select: { id: true, fullName: true, agentCode: true, email: true, phone: true } } } } },
+      include: { user: { select: { id: true, firstName: true, lastName: true, email: true, emailVerified: true, phoneVerified: true, avatar: true, kycStatus: true, role: true, userTypes: true, primaryUserType: true, phone: true, companyName: true, category: true, accountStatus: true, createdAt: true, aplAgentId: true, referredByAgentCode: true, aplAgent: { select: { id: true, fullName: true, agentCode: true, email: true, phone: true } } } } },
     })
     res.json({ documents, total: documents.length })
   } catch (error) {
@@ -170,7 +173,7 @@ router.get("/:id", requireAdmin, requirePermission("kyc", "read"), async (req: R
     const id = String(req.params.id)
     const document = await prisma.kycDocument.findUnique({
       where: { id },
-      include: { user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, kycStatus: true, aplAgentId: true, referredByAgentCode: true, aplAgent: { select: { id: true, fullName: true, agentCode: true, email: true, phone: true } } } } },
+      include: { user: { select: { id: true, firstName: true, lastName: true, email: true, emailVerified: true, phoneVerified: true, avatar: true, kycStatus: true, role: true, userTypes: true, primaryUserType: true, phone: true, companyName: true, category: true, accountStatus: true, createdAt: true, aplAgentId: true, referredByAgentCode: true, aplAgent: { select: { id: true, fullName: true, agentCode: true, email: true, phone: true } } } } },
     })
     if (!document) {
       res.status(404).json({ error: "KYC document not found" })
