@@ -13,13 +13,41 @@ const DASHBOARD_TTL_MS = 60 * 1000
 
 const oldestSelect = { createdAt: true } as const
 
+// Africa/Nairobi is UTC+3 year-round (no DST). Bucketing by UTC date
+// misattributes 00:00–02:59 EAT signups to the previous day, so all
+// registration buckets use Nairobi wall-calendar days instead.
+const NAIROBI_OFFSET_MS = 3 * 60 * 60 * 1000
+
+function toNairobiDateString(d: Date): string {
+  return new Date(d.getTime() + NAIROBI_OFFSET_MS).toISOString().slice(0, 10)
+}
+
+const KNOWN_USER_TYPES = [
+  "PROPERTY_OWNER",
+  "AGENT",
+  "FUNDI",
+  "SERVICE_PROVIDER",
+  "CUSTOMER",
+] as const
+
+type KnownUserType = (typeof KNOWN_USER_TYPES)[number]
+
+function categorizeUserType(primary: string | null | undefined, all: string[]): KnownUserType | "OTHER" {
+  const pick = primary ?? all[0] ?? "OTHER"
+  return (KNOWN_USER_TYPES as readonly string[]).includes(pick) ? (pick as KnownUserType) : "OTHER"
+}
+
 router.get("/", requireAdmin, requirePermission("dashboard", "read"), async (_req: Request, res: Response) => {
   try {
     if (dashboardCache && Date.now() - dashboardCache.at < DASHBOARD_TTL_MS) {
       return res.json(dashboardCache.data)
     }
     const now = new Date()
-    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
+    // Start of today in Nairobi (as a UTC instant), so the 30 buckets are
+    // full Nairobi calendar days, not a sliding 30x24h UTC window.
+    const nairobiTodayStr = toNairobiDateString(now)
+    const startOfTodayNairobiUtc = Date.parse(`${nairobiTodayStr}T00:00:00Z`) - NAIROBI_OFFSET_MS
+    const thirtyDaysAgo = new Date(startOfTodayNairobiUtc - 29 * 24 * 60 * 60 * 1000)
 
     const [totalUsers, pendingApprovals, activeProperties, pendingReviews, kycPending, totalAgents, totalServices, totalReviews, unreadMessages, recentRegistrations, userRegistrations, topCities, recentProperties, recentServices, pendingClaimsCount, oldestPendingClaim, openDisputesCount, oldestOpenDispute, unresolvedContactsCount, oldestUnresolvedContact, oldestUnreadMessage, oldestPendingApproval, oldestKycPending, oldestPendingReview] = await Promise.all([
       prisma.user.count({ where: { deletedAt: null } }),
@@ -32,7 +60,7 @@ router.get("/", requireAdmin, requirePermission("dashboard", "read"), async (_re
       prisma.review.count(),
       prisma.contactMessage.count({ where: { read: false } }),
       prisma.user.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, firstName: true, lastName: true, email: true, role: true, accountStatus: true, createdAt: true, avatar: true } }),
-      prisma.user.findMany({ where: { deletedAt: null, createdAt: { gte: thirtyDaysAgo } }, select: { createdAt: true } }),
+      prisma.user.findMany({ where: { deletedAt: null, createdAt: { gte: thirtyDaysAgo } }, select: { createdAt: true, primaryUserType: true, userTypes: true } }),
       prisma.property.groupBy({ by: ["city"], _count: { city: true }, where: { deletedAt: null }, orderBy: { _count: { city: "desc" } }, take: 10 }),
       prisma.property.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, title: true, city: true, moderationStatus: true, createdAt: true } }),
       prisma.serviceListing.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, title: true, city: true, moderationStatus: true, createdAt: true } }),
@@ -48,12 +76,22 @@ router.get("/", requireAdmin, requirePermission("dashboard", "read"), async (_re
       prisma.property.findFirst({ where: { moderationStatus: "PENDING_REVIEW", deletedAt: null }, orderBy: { createdAt: "asc" }, select: oldestSelect }),
     ])
 
-    const registrationsByDay: { date: string; count: number }[] = []
-    const cursor = new Date(thirtyDaysAgo)
-    while (cursor <= now) {
-      const dateStr = cursor.toISOString().slice(0, 10)
-      registrationsByDay.push({ date: dateStr, count: userRegistrations.filter((r) => r.createdAt.toISOString().slice(0, 10) === dateStr).length })
-      cursor.setDate(cursor.getDate() + 1)
+    // 30 Nairobi calendar days ending today. Each entry keeps the total
+    // plus a per-type breakdown so the admin chart can stack-color by
+    // PROPERTY_OWNER / AGENT / FUNDI / SERVICE_PROVIDER / CUSTOMER / OTHER.
+    // A user counts exactly once, by primaryUserType ?? userTypes[0].
+    const registrationsByDay: { date: string; count: number; byType: Record<string, number> }[] = []
+    for (let i = 29; i >= 0; i -= 1) {
+      const dayInstant = new Date(startOfTodayNairobiUtc - i * 24 * 60 * 60 * 1000)
+      // dayInstant is a UTC instant; adding the offset back gives the Nairobi wall date.
+      const dateStr = new Date(dayInstant.getTime() + NAIROBI_OFFSET_MS).toISOString().slice(0, 10)
+      const dayRows = userRegistrations.filter((r) => toNairobiDateString(r.createdAt) === dateStr)
+      const byType: Record<string, number> = {}
+      for (const row of dayRows) {
+        const key = categorizeUserType(row.primaryUserType, row.userTypes ?? [])
+        byType[key] = (byType[key] ?? 0) + 1
+      }
+      registrationsByDay.push({ date: dateStr, count: dayRows.length, byType })
     }
 
     const payload = {
