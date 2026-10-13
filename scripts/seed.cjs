@@ -1166,14 +1166,23 @@ var PERMISSION_SECTIONS = {
   users: { label: "Users", readOnly: false },
   properties: { label: "Properties", readOnly: false },
   services: { label: "Services", readOnly: false },
+  // Categories UI reuses the `services` key server-side (routes/admin/categories.ts).
+  // Dedicated key reserved for a future split; do not enforce until routes migrate.
+  categories: { label: "Service Categories", readOnly: false },
   agents: { label: "APL Representatives", readOnly: false },
   claims: { label: "Claims", readOnly: false },
+  // Payouts UI reads GET /api/admin/claims?status=PAID, enforced via `claims`
+  // (no dedicated payouts route). Key reserved for a future split.
+  payouts: { label: "Payouts", readOnly: false },
   disputes: { label: "Disputes", readOnly: false },
   kyc: { label: "KYC Verification", readOnly: false },
   approvals: { label: "Approvals", readOnly: false },
   reports: { label: "Reports", readOnly: true },
   audit: { label: "Audit Log", readOnly: true },
   settings: { label: "Settings", readOnly: false },
+  // Admin Accounts is server-gated to SUPER_ADMIN (routes/admin/admins.ts).
+  // Key controls sidebar visibility only, never authorization.
+  adminAccounts: { label: "Admin Accounts", readOnly: false },
   messages: { label: "Contact Messages", readOnly: false },
   reviews: { label: "Reviews", readOnly: false },
   issues: { label: "Issues Queue", readOnly: false }
@@ -1238,12 +1247,12 @@ async function main() {
   }
   await prisma.admin.upsert({
     where: { email: "admin@allpropertylink.com" },
-    update: { fullName: "Admin User", role: "ADMIN", permissions: fullPerms, passwordHash: ADMIN_HASH },
+    update: { fullName: "Admin User", role: "ADMIN", permissions: fullPerms },
     create: { email: "admin@allpropertylink.com", passwordHash: ADMIN_HASH, fullName: "Admin User", role: "ADMIN", permissions: fullPerms }
   });
   await prisma.admin.upsert({
     where: { email: "allpropertylink1@gmail.com" },
-    update: { fullName: "All Property Link Super Admin", role: "SUPER_ADMIN", permissions: fullPerms, passwordHash: ADMIN_HASH },
+    update: { fullName: "All Property Link Super Admin", role: "SUPER_ADMIN", permissions: fullPerms },
     create: { email: "allpropertylink1@gmail.com", passwordHash: ADMIN_HASH, fullName: "All Property Link Super Admin", role: "SUPER_ADMIN", permissions: fullPerms }
   });
   const admins = await prisma.admin.findMany({ select: { id: true } });

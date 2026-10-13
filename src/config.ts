@@ -53,21 +53,13 @@ export const config = {
   brevo: {
     apiKey: process.env.BREVO_API_KEY || "",
   },
-  africastalking: {
-    apiKey: process.env.AT_API_KEY || "",
-    username: process.env.AT_USERNAME || "",
-    from: process.env.AT_SENDER_ID || "",
-  },
   sms: {
-    // Active SMS provider: "mobilesasa" | "zettatel" (default) | "africastalking" (fallback).
-    provider: process.env.SMS_PROVIDER || "zettatel",
+    // MobileSasa is the ONLY SMS provider (OTP codes).
     mobilesasa: {
       apiToken: process.env.MOBILESASA_TOKEN || "",
       senderId: process.env.MOBILESASA_SENDER_ID || "",
-    },
-    zettatel: {
-      apiKey: process.env.ZETTATEL_API_KEY || "",
-      senderId: process.env.ZETTATEL_SENDER_ID || "",
+      // Portal → Settings → Webhooks. Verifies DLR/inbound posts.
+      webhookSecret: process.env.MOBILESASA_WEBHOOK_SECRET || "",
     },
   },
   frontendUrl: process.env.FRONTEND_URL || "https://allpropertylink.co.ke",

@@ -54,6 +54,8 @@ import adminMaintenanceBypassRoutes from "./routes/admin/maintenance-bypass"
 import adminBackfillCoverRoutes from "./routes/admin/backfill-cover"
 import adminFixHistoricCoversRoutes from "./routes/admin/fix-historic-covers"
 import adminIssuesRoutes from "./routes/admin/issues"
+import adminSmsRoutes from "./routes/admin/sms"
+import webhooksRoutes from "./routes/webhooks"
 
 const app = express()
 app.set("trust proxy", 1)
@@ -67,7 +69,14 @@ app.use(cors({
 }))
 app.use(cookieParser())
 
-app.use(express.json({ limit: "15mb" }))
+app.use(express.json({
+  limit: "15mb",
+  // Stash raw bytes for MobileSasa webhook HMAC verification (re-encoding
+  // would change the bytes and break the signature check).
+  verify: (req, _res, buf) => {
+    (req as express.Request & { rawBody?: Buffer }).rawBody = buf
+  },
+}))
 app.use(express.urlencoded({ limit: "15mb", extended: true }))
 
 app.use(cacheHeaders)
@@ -136,6 +145,8 @@ app.use("/api/admin/maintenance-bypass", adminMaintenanceBypassRoutes)
 app.use("/api/admin/backfill-cover", adminBackfillCoverRoutes)
 app.use("/api/admin/fix-historic-covers", adminFixHistoricCoversRoutes)
 app.use("/api/admin/issues", adminIssuesRoutes)
+app.use("/api/admin/sms", adminSmsRoutes)
+app.use("/api/webhooks", webhooksRoutes)
 
 app.use(errorHandler)
 
