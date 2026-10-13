@@ -768,3 +768,44 @@ model ContactMessage {
   @@index([createdAt])
   @@map("contact_messages")
 }
+
+// Batch B (delivery truth): persisted send receipts. SMS 0200 = accepted,
+// NOT delivered — deliveryStatus/deliveredAt are reconciled via the DLR
+// webhook (routes/webhooks.ts) matched on messageId/reference.
+model SmsLog {
+  id              String    @id @default(uuid())
+  phone           String
+  message         String
+  senderId        String    @default("MOBILESASA")
+  purpose         String?
+  userId          String?
+  ok              Boolean
+  code            String
+  providerMessage String?
+  messageId       String?   @unique
+  deliveryStatus  String?
+  deliveredAt     DateTime?
+  cost            String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([phone])
+  @@index([messageId])
+  @@index([createdAt])
+  @@index([ok])
+  @@map("sms_logs")
+}
+
+model EmailLog {
+  id        String   @id @default(uuid())
+  to        String
+  subject   String
+  ok        Boolean
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@index([to])
+  @@index([createdAt])
+  @@index([ok])
+  @@map("email_logs")
+}

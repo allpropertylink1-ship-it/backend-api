@@ -1,11 +1,22 @@
 import { config } from "../config"
+import { prisma } from "../lib/prisma"
 
 const BREVO_API = "https://api.brevo.com/v3/smtp/email"
+
+/** Best-effort delivery-truth persistence. Never throws. */
+async function persistEmailLog(entry: { to: string; subject: string; ok: boolean; error?: string }): Promise<void> {
+  try {
+    await prisma.emailLog.create({ data: entry })
+  } catch (error) {
+    console.error("[EMAIL]", "Failed to persist email log:", error instanceof Error ? error.message : error)
+  }
+}
 
 export async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
   try {
     if (!config.brevo.apiKey) {
       console.warn("BREVO_API_KEY not configured — skipping email")
+      await persistEmailLog({ to, subject, ok: false, error: "BREVO_API_KEY not configured" })
       return false
     }
 
@@ -30,12 +41,15 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
     if (!res.ok) {
       const body = await res.text()
       console.error("[EMAIL]", "Brevo error:", res.status, body)
+      await persistEmailLog({ to, subject, ok: false, error: `Brevo ${res.status}: ${body.slice(0, 500)}` })
       return false
     }
 
+    await persistEmailLog({ to, subject, ok: true })
     return true
   } catch (error) {
     console.error("[EMAIL]", "Failed to send email:", error instanceof Error ? error.message : error)
+    await persistEmailLog({ to, subject, ok: false, error: error instanceof Error ? error.message : String(error) })
     return false
   }
 }

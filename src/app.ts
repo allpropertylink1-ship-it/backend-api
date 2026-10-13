@@ -55,6 +55,9 @@ import adminBackfillCoverRoutes from "./routes/admin/backfill-cover"
 import adminFixHistoricCoversRoutes from "./routes/admin/fix-historic-covers"
 import adminIssuesRoutes from "./routes/admin/issues"
 import adminSmsRoutes from "./routes/admin/sms"
+import adminSecurityRoutes from "./routes/admin/security"
+import adminLifecycleRoutes from "./routes/admin/lifecycle"
+import adminDeliveryRoutes from "./routes/admin/delivery"
 import webhooksRoutes from "./routes/webhooks"
 
 const app = express()
@@ -146,6 +149,9 @@ app.use("/api/admin/backfill-cover", adminBackfillCoverRoutes)
 app.use("/api/admin/fix-historic-covers", adminFixHistoricCoversRoutes)
 app.use("/api/admin/issues", adminIssuesRoutes)
 app.use("/api/admin/sms", adminSmsRoutes)
+app.use("/api/admin/security", adminSecurityRoutes)
+app.use("/api/admin/lifecycle", adminLifecycleRoutes)
+app.use("/api/admin/delivery", adminDeliveryRoutes)
 app.use("/api/webhooks", webhooksRoutes)
 
 app.use(errorHandler)

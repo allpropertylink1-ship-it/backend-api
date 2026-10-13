@@ -1,6 +1,7 @@
 import crypto from "crypto"
 import { config } from "../config"
 import { normalizeKenyanPhone } from "../lib/phone"
+import { prisma } from "../lib/prisma"
 
 const MOBILESASA_URL = "https://api.mobilesasa.com/v1/send/message"
 const MOBILESASA_BALANCE_URL = "https://api.mobilesasa.com/v1/get-balance/"
@@ -23,15 +24,31 @@ export interface SmsResult {
 }
 
 /**
+ * Best-effort delivery-truth persistence. Never throws, never blocks the
+ * send result — a DB failure must not mask a successful provider send.
+ */
+async function persistSmsLog(entry: {
+  phone: string; message: string; senderId: string; purpose?: string; userId?: string;
+  ok: boolean; code: string; providerMessage: string; messageId?: string;
+}): Promise<void> {
+  try {
+    await prisma.smsLog.create({ data: entry })
+  } catch (error) {
+    console.error("[SMS]", "Failed to persist sms log:", error instanceof Error ? error.message : error)
+  }
+}
+
+/**
  * Single SMS entry point for the whole backend. Returns a rich result so
  * callers can map provider failures to the right HTTP status (e.g. 0402 no
  * balance → 503, not a misleading "try again").
  */
-export async function sendSms(to: string, message: string): Promise<SmsResult> {
+export async function sendSms(to: string, message: string, opts?: { purpose?: string; userId?: string }): Promise<SmsResult> {
   try {
     const { apiToken, senderId } = config.sms.mobilesasa
     if (!apiToken) {
       console.error("[SMS] MOBILESASA_TOKEN not configured — skipping SMS")
+      await persistSmsLog({ phone: to, message, senderId: "MOBILESASA", purpose: opts?.purpose, userId: opts?.userId, ok: false, code: "NO_TOKEN", providerMessage: "MOBILESASA_TOKEN not configured" })
       return { ok: false, code: "NO_TOKEN", message: "MOBILESASA_TOKEN not configured" }
     }
 
@@ -63,6 +80,7 @@ export async function sendSms(to: string, message: string): Promise<SmsResult> {
       data = JSON.parse(text)
     } catch {
       console.error("[SMS]", "MobileSasa non-JSON response:", res.status, text)
+      await persistSmsLog({ phone, message, senderId: senderID, purpose: opts?.purpose, userId: opts?.userId, ok: false, code: "BAD_RESPONSE", providerMessage: `Non-JSON response (HTTP ${res.status})` })
       return { ok: false, code: "BAD_RESPONSE", message: `Non-JSON response (HTTP ${res.status})` }
     }
 
@@ -74,16 +92,19 @@ export async function sendSms(to: string, message: string): Promise<SmsResult> {
     if (data?.status === true && code === "0200") {
       const messageId = typeof data?.messageId === "string" ? data.messageId : undefined
       console.log("[SMS]", "Sent via MobileSasa, messageId:", messageId, "to:", phone)
+      await persistSmsLog({ phone, message, senderId: senderID, purpose: opts?.purpose, userId: opts?.userId, ok: true, code, providerMessage: providerMsg, messageId })
       return { ok: true, code, message: providerMsg, messageId }
     }
 
     console.error("[SMS]", "MobileSasa rejected send:", code, providerMsg)
+    await persistSmsLog({ phone, message, senderId: senderID, purpose: opts?.purpose, userId: opts?.userId, ok: false, code: code || "REJECTED", providerMessage: providerMsg })
     return { ok: false, code: code || "REJECTED", message: providerMsg }
   } catch (error) {
     // Per docs: a timeout does NOT mean the message failed — it may already
     // be queued. Callers must NOT blind-retry sends on NETWORK failures.
     const message = error instanceof Error ? error.message : String(error)
     console.error("[SMS]", "Failed to send SMS:", message)
+    await persistSmsLog({ phone: to, message, senderId: "MOBILESASA", purpose: opts?.purpose, userId: opts?.userId, ok: false, code: "NETWORK", providerMessage: message })
     return { ok: false, code: "NETWORK", message }
   }
 }

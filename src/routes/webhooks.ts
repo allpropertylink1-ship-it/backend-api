@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express"
 import { config } from "../config"
+import { prisma } from "../lib/prisma"
 import { verifyDlrSignature } from "../services/sms"
 
 const router = Router()
@@ -36,10 +37,29 @@ router.post("/mobilesasa-dlr", async (req: Request, res: Response) => {
     }
 
     const body = (req.body ?? {}) as DlrPayload
+    const status = body.status ?? body.deliveryStatus ?? "?"
+    const reference = body.reference ?? body.trackingId ?? undefined
     console.log(
       "[WEBHOOK/DLR]",
-      `ref=${body.reference ?? "?"} status=${body.status ?? body.deliveryStatus ?? "?"} msisdn=${body.msisdn ?? "?"} cost=${body.cost ?? "?"} sender=${body.sender ?? "?"} via=${check.reason}`,
+      `ref=${reference ?? "?"} status=${status} msisdn=${body.msisdn ?? "?"} cost=${body.cost ?? "?"} sender=${body.sender ?? "?"} via=${check.reason}`,
     )
+    // Delivery truth: reconcile the report against the send receipt.
+    // At-least-once delivery — update is idempotent on messageId + status.
+    if (reference) {
+      try {
+        const delivered = /deliver/i.test(status)
+        await prisma.smsLog.updateMany({
+          where: { messageId: reference },
+          data: {
+            deliveryStatus: status,
+            ...(delivered ? { deliveredAt: new Date() } : {}),
+            ...(body.cost ? { cost: body.cost } : {}),
+          },
+        })
+      } catch (error) {
+        console.error("[WEBHOOK/DLR]", "Failed to persist report:", error instanceof Error ? error.message : error)
+      }
+    }
     res.json({ received: true })
   } catch (error) {
     console.error("[WEBHOOK/DLR]", "Handler error:", error instanceof Error ? error.message : error)
