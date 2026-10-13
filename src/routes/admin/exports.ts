@@ -254,7 +254,7 @@ router.get("/kyc", requireAdmin, requirePermission("kyc", "read"), async (req: R
       orderBy: { createdAt: "desc" },
       take: getExportLimit(req),
       include: {
-        user: { select: { firstName: true, lastName: true, email: true, phone: true } },
+        user: { select: { firstName: true, lastName: true, email: true, phone: true, referredByAgentCode: true, aplAgent: { select: { fullName: true, agentCode: true, email: true } } } },
       },
     })
 
@@ -262,6 +262,9 @@ router.get("/kyc", requireAdmin, requirePermission("kyc", "read"), async (req: R
       "User": `${k.user.firstName} ${k.user.lastName}`,
       "Email": k.user.email,
       "Phone": k.user.phone || "",
+      "APL Rep Name": k.user.aplAgent?.fullName ?? "",
+      "APL Rep Code": k.user.referredByAgentCode || k.user.aplAgent?.agentCode || "",
+      "APL Rep Email": k.user.aplAgent?.email ?? "",
       "Document Type": k.documentType,
       "Document Number": k.documentNumber,
       "Status": k.status,
@@ -277,6 +280,9 @@ router.get("/kyc", requireAdmin, requirePermission("kyc", "read"), async (req: R
       { header: "User", key: "User", width: 25 },
       { header: "Email", key: "Email", width: 30 },
       { header: "Phone", key: "Phone", width: 18 },
+      { header: "APL Rep Name", key: "APL Rep Name", width: 25 },
+      { header: "APL Rep Code", key: "APL Rep Code", width: 20 },
+      { header: "APL Rep Email", key: "APL Rep Email", width: 30 },
       { header: "Document Type", key: "Document Type", width: 20 },
       { header: "Document Number", key: "Document Number", width: 22 },
       { header: "Status", key: "Status", width: 14 },

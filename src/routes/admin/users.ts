@@ -68,7 +68,7 @@ router.get("/pending", requireAdmin, requirePermission("users", "read"), async (
         where: { accountStatus: "PENDING_APPROVAL", deletedAt: null },
         orderBy: { createdAt: "desc" },
         skip, take: limit,
-        select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, userTypes: true, accountStatus: true, kycStatus: true, aplAgentId: true, companyName: true, contactPerson: true, category: true, specialties: true, location: true, estateSubLocation: true, website: true, businessLogo: true, businessProfilePhoto: true, avatar: true, createdAt: true, kycDocuments: { orderBy: { createdAt: "desc" }, select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, rejectionReason: true, createdAt: true } } },
+        select: { id: true, firstName: true, lastName: true, email: true, phone: true, role: true, userTypes: true, accountStatus: true, kycStatus: true, aplAgentId: true, referredByAgentCode: true, companyName: true, contactPerson: true, category: true, specialties: true, location: true, estateSubLocation: true, website: true, businessLogo: true, businessProfilePhoto: true, avatar: true, createdAt: true, aplAgent: { select: { id: true, fullName: true, agentCode: true } }, kycDocuments: { orderBy: { createdAt: "desc" }, select: { id: true, documentType: true, documentNumber: true, status: true, frontImage: true, backImage: true, rejectionReason: true, createdAt: true } } },
       }),
       prisma.user.count({ where: { accountStatus: "PENDING_APPROVAL", deletedAt: null } }),
     ])

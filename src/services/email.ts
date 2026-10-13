@@ -61,6 +61,9 @@ export async function sendKycSubmittedAdminEmail(params: {
   documentType: string
   isResubmit: boolean
   reviewUrl: string
+  repName?: string | null
+  repCode?: string | null
+  repEmail?: string | null
 }): Promise<boolean> {
   const recipients = params.adminEmails.map((e) => e.trim()).filter(Boolean)
   if (recipients.length === 0) return false
@@ -70,6 +73,16 @@ export async function sendKycSubmittedAdminEmail(params: {
   const subject = params.isResubmit
     ? "KYC Resubmitted — Review Required"
     : "New KYC Verification Request — Review Required"
+  const repName = (params.repName || "").trim()
+  const repCode = (params.repCode || "").trim()
+  const repEmail = (params.repEmail || "").trim()
+  const hasRep = repName !== "" || repCode !== ""
+  const repLine = hasRep
+    ? `${esc(repName || "APL Representative")}${repCode ? ` (${esc(repCode)})` : ""}`
+    : "None — direct signup (no referring rep)"
+  const repRow = hasRep
+    ? `<tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Referred by (APL Rep)</td><td style="padding:8px;border:2px solid #1e40af;font-size:14px;font-weight:bold;background:#eff6ff">${repLine}${repEmail ? `<br/><span style="font-size:12px;font-weight:normal;color:#555">${esc(repEmail)}</span>` : ""}</td></tr>`
+    : `<tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Referred by (APL Rep)</td><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#6b7280">None — direct signup</td></tr>`
   const html = `
     <div style="font-family: system-ui; max-width: 600px; margin: 0 auto;">
       <h2>KYC ${action} — action required</h2>
@@ -78,6 +91,7 @@ export async function sendKycSubmittedAdminEmail(params: {
         <tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Name</td><td style="padding:8px;border:1px solid #ddd;font-size:13px">${esc(params.submitterName)}</td></tr>
         <tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Email</td><td style="padding:8px;border:1px solid #ddd;font-size:13px">${esc(params.submitterEmail)}</td></tr>
         <tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Document type</td><td style="padding:8px;border:1px solid #ddd;font-size:13px">${esc(params.documentType)}</td></tr>
+        ${repRow}
       </table>
       <p>
         <a href="${esc(params.reviewUrl)}"

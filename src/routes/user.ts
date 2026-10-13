@@ -8,6 +8,7 @@ import { authenticate } from "../middleware/auth"
 import { rejectRep } from "../middleware/persona"
 import { userIssues, listingIssues } from "../lib/issues"
 import { sendEmail, sendKycSubmittedAdminEmail } from "../services/email"
+import { createNotification } from "../services/notification"
 import { withCategories, syncSingleListingToSpecialties } from "./services"
 import {
   validateSpecialties,
@@ -53,7 +54,7 @@ function notifyAdminsOfKycSubmission(opts: { userId: string; documentType: strin
       const [submitter, admins] = await Promise.all([
         prisma.user.findUnique({
           where: { id: opts.userId },
-          select: { firstName: true, lastName: true, email: true },
+          select: { firstName: true, lastName: true, email: true, referredByAgentCode: true, aplAgent: { select: { id: true, fullName: true, agentCode: true, email: true } } },
         }),
         prisma.admin.findMany({ select: { email: true } }),
       ])
@@ -67,7 +68,57 @@ function notifyAdminsOfKycSubmission(opts: { userId: string; documentType: strin
         documentType: opts.documentType,
         isResubmit: opts.isResubmit,
         reviewUrl: `${config.adminUrl}/kyc`,
+        repName: submitter.aplAgent?.fullName ?? null,
+        repCode: submitter.referredByAgentCode || submitter.aplAgent?.agentCode || null,
+        repEmail: submitter.aplAgent?.email ?? null,
       })
+      // Notify the referring rep as well (best-effort; never fails the submission).
+      try {
+        let repId: string | null = submitter.aplAgent?.id ?? null
+        let repName: string | null = submitter.aplAgent?.fullName ?? null
+        let repCode: string | null = submitter.referredByAgentCode || submitter.aplAgent?.agentCode || null
+        let repEmail: string | null = submitter.aplAgent?.email ?? null
+        if (!repId && submitter.referredByAgentCode) {
+          const byCode = await prisma.aplAgent.findUnique({
+            where: { agentCode: submitter.referredByAgentCode },
+            select: { id: true, fullName: true, agentCode: true, email: true },
+          })
+          if (byCode) {
+            repId = byCode.id
+            repName = byCode.fullName
+            repCode = byCode.agentCode
+            repEmail = byCode.email
+          }
+        }
+        if (!repId && !repEmail) return
+        const esc = (s: string) =>
+          s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+        const submitterEmail = submitter.email ?? "(no email)"
+        if (repEmail) {
+          await sendEmail(
+            repEmail,
+            "Your referral submitted KYC — verification pending",
+            `<div style="font-family:sans-serif;max-width:480px;margin:0 auto">` +
+              `<h2>Your referral submitted KYC</h2>` +
+              `<p>Hi ${esc(repName || "APL Representative")},</p>` +
+              `<p>Your referral <strong>${esc(name)}</strong> (${esc(submitterEmail)}) submitted KYC documents for verification.</p>` +
+              `<p style="font-size:13px;color:#666">No action needed — this is informational. You will be notified once reviewed.</p>` +
+              `</div>`,
+          )
+        }
+        if (repId) {
+          const linked = await prisma.user.findFirst({ where: { aplAgentId: repId }, select: { id: true } })
+          if (!linked) return
+          await createNotification({
+            userId: linked.id,
+            type: "SYSTEM",
+            title: "Referral submitted KYC",
+            message: `Your referral ${name} (${submitterEmail}) submitted KYC documents. Verification is pending.`,
+          })
+        }
+      } catch (repErr) {
+        console.error("[KYC]", "Rep notify failed (submission persisted):", repErr instanceof Error ? repErr.message : repErr)
+      }
     } catch (err) {
       console.error("[KYC]", "Admin notify failed (submission persisted):", err instanceof Error ? err.message : err)
     }
