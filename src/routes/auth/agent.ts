@@ -7,7 +7,7 @@ import { rateLimitMiddleware } from "../../middleware/rate-limit"
 import { sendEmail } from "../../services/email"
 import { config } from "../../config"
 import { normalizeKenyanPhone, phoneLookupVariants } from "../../lib/phone"
-import { setTokenCookies, clearTokenCookies, baseEmailHtml, FRONTEND_URL, SUPPORT_EMAIL, unsolicitedSecretNoticeHtml, emailEyebrow, emailTitle, emailLead, emailButton } from "./common"
+import { setTokenCookies, clearTokenCookies, baseEmailHtml, FRONTEND_URL, SUPPORT_EMAIL, unsolicitedSecretNoticeHtml, emailEyebrow, emailTitle, emailLead, emailButton, emailAlertPanel } from "./common"
 
 const router = Router()
 
@@ -385,10 +385,7 @@ router.post("/agent-verify-email-change", rateLimitMiddleware({ max: 3, windowMs
         ${emailEyebrow("SECURITY NOTICE")}
         ${emailTitle("Email changed successfully")}
         ${emailLead(`The email on your APL Representative account has been changed from <strong>${oldEmail}</strong> to <strong>${newEmail}</strong>.`)}
-        <div style="margin:20px 0 0;padding:14px 16px 14px 14px;background:#F6F4EF;border-left:3px solid #1C4A40;border-radius:0 8px 8px 0">
-          <p style="margin:0 0 6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,Helvetica,sans-serif;font-size:11px;font-weight:700;letter-spacing:2px;color:#1C4A40">DIDN'T AUTHORIZE THIS CHANGE?</p>
-          <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,Helvetica,sans-serif;font-size:13px;line-height:1.6;color:#2D2A25">Contact us immediately. Email <a href="mailto:${SUPPORT_EMAIL}" style="color:#286255;font-weight:600">${SUPPORT_EMAIL}</a> or use our <a href="${FRONTEND_URL}/contact" style="color:#286255;font-weight:600">contact form</a>.</p>
-        </div>
+        ${emailAlertPanel("DIDN'T AUTHORIZE THIS CHANGE?", `Contact us immediately. Email <a href="mailto:${SUPPORT_EMAIL}" style="color:#286255;font-weight:600">${SUPPORT_EMAIL}</a> or use our <a href="${FRONTEND_URL}/contact" style="color:#286255;font-weight:600">contact form</a>.`)}
       `),
     )
 

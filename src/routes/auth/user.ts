@@ -15,7 +15,7 @@ import {
   generateOtp, FRONTEND_URL, setTokenCookies, clearTokenCookies,
   baseEmailHtml, verifyMagicLink, rotateRefreshToken,
   resolveCookieDomain, unsolicitedSecretNoticeHtml, unsolicitedCodeSmsSuffix,
-  emailEyebrow, emailTitle, emailLead, emailCaption, emailCodePanel, emailButton,
+  emailEyebrow, emailTitle, emailLead, emailCodePanel, emailButton,
 } from "./common"
 import { normalizeKenyanPhone, phoneLookupVariants } from "../../lib/phone"
 import { validateSignupEmail, normalizeEmail } from "../../lib/email-guard"
@@ -126,8 +126,7 @@ router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "s
         ${emailEyebrow("EMAIL VERIFICATION")}
         ${emailTitle("Verify your email")}
         ${emailLead("Use the code below to confirm this email address on All Property Link.")}
-        ${emailCodePanel(code)}
-        ${emailCaption(`This code expires in ${OTP_EXPIRY_MINUTES} minutes.`)}
+        ${emailCodePanel(code, `This code expires in ${OTP_EXPIRY_MINUTES} minutes.`)}
         ${unsolicitedSecretNoticeHtml({ secret: "code", resetUrl: `${FRONTEND_URL}/auth/forgot-password` })}
       `))
     } else if (type === "PHONE_VERIFICATION") {
@@ -528,8 +527,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
         ${emailEyebrow("EMAIL VERIFICATION")}
         ${emailTitle("Verify your email")}
         ${emailLead("Use the code below to complete your registration on All Property Link.")}
-        ${emailCodePanel(code)}
-        ${emailCaption(`This code expires in ${OTP_EXPIRY_MINUTES} minutes.`)}
+        ${emailCodePanel(code, `This code expires in ${OTP_EXPIRY_MINUTES} minutes.`)}
         ${unsolicitedSecretNoticeHtml({ secret: "code", resetUrl: `${FRONTEND_URL}/auth/forgot-password` })}
       `))
       if (!emailOk) {
@@ -658,8 +656,7 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
         ${emailEyebrow("EMAIL VERIFICATION")}
         ${emailTitle("Verify your email")}
         ${emailLead("Use the code below to verify your new contact details on All Property Link.")}
-        ${emailCodePanel(code)}
-        ${emailCaption(`This code expires in ${OTP_EXPIRY_MINUTES} minutes.`)}
+        ${emailCodePanel(code, `This code expires in ${OTP_EXPIRY_MINUTES} minutes.`)}
         ${unsolicitedSecretNoticeHtml({ secret: "code", resetUrl: `${FRONTEND_URL}/auth/forgot-password` })}
       `))
     } else {

@@ -13,42 +13,52 @@ export const OTP_EXPIRY_MINUTES = OTP_EXPIRY_MS / 60000
 export const SUPPORT_EMAIL = "support@allpropertylink.co.ke"
 
 /**
- * Corporate email theme — single source of truth for all transactional mail.
- * Table-based with fully inline styles so it renders identically in Gmail,
- * Outlook, and Apple Mail. Light mode only, system type stack, tabular
- * numerals for codes. No gradients, no webfonts (clients strip them).
+ * Editorial email theme - single source of truth for all transactional mail.
+ *
+ * Direction: refined, calm, premium marketplace. Centered crest masthead,
+ * hairline gold rules, generous whitespace, ticket-style code panel.
+ *
+ * Hard email-client constraints (Gmail / Outlook / Apple Mail):
+ * table-based layout, fully inline styles, system type stacks only
+ * (Georgia ships with every major OS), no webfonts, no background
+ * images, no gradients. border-radius is progressive enhancement
+ * (Outlook renders square corners - still looks intentional).
  */
 const EMAIL_THEME = {
-  pageBg: "#EDEAE2",
+  pageBg: "#E7E0CF",
   cardBg: "#FFFFFF",
-  cardBorder: "#DCD6C8",
+  cardBorder: "#D8CEB6",
   brand: "#1C4A40",
+  brandDeep: "#12322B",
   brandMid: "#286255",
-  brandPale: "#E4EDE9",
   gold: "#D49A44",
-  goldDark: "#7A5410",
-  ink: "#1F1C18",
-  body: "#2D2A25",
-  muted: "#5F5A52",
-  panelBg: "#F6F4EF",
-  panelBorder: "#E2DDD3",
+  goldDeep: "#8A5F14",
+  goldPale: "#F6ECD6",
+  ink: "#221E17",
+  body: "#35312A",
+  muted: "#6E675B",
+  faint: "#A29A89",
+  panelBg: "#F8F4EB",
+  panelBorder: "#E4D9BF",
 } as const
 
 const EMAIL_FONT = `-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,Helvetica,sans-serif`
+const EMAIL_SERIF = `Georgia,'Times New Roman',serif`
+const EMAIL_MONO = `Consolas,Menlo,'Courier New',monospace`
 
-/** Small-caps section label above the title — the corporate memo eyebrow. */
+/** Small-caps section label above the title. */
 export function emailEyebrow(text: string): string {
-  return `<p style="margin:0 0 10px;font-family:${EMAIL_FONT};font-size:11px;font-weight:700;letter-spacing:2px;color:${EMAIL_THEME.goldDark}">${text}</p>`
+  return `<p style="margin:0 0 10px;font-family:${EMAIL_FONT};font-size:11px;font-weight:700;letter-spacing:2.5px;color:${EMAIL_THEME.goldDeep}">${text}</p>`
 }
 
 /** Email content title. Use once per email (the shell carries the brand). */
 export function emailTitle(text: string): string {
-  return `<h2 style="margin:0 0 12px;font-family:${EMAIL_FONT};font-size:22px;font-weight:700;line-height:1.3;color:${EMAIL_THEME.brand}">${text}</h2>`
+  return `<h2 style="margin:0 0 12px;font-family:${EMAIL_FONT};font-size:24px;font-weight:700;line-height:1.3;letter-spacing:-0.2px;color:${EMAIL_THEME.ink}">${text}</h2>`
 }
 
 /** Lead paragraph under the title. */
 export function emailLead(text: string): string {
-  return `<p style="margin:0 0 20px;font-family:${EMAIL_FONT};font-size:14px;line-height:1.6;color:${EMAIL_THEME.body}">${text}</p>`
+  return `<p style="margin:0 0 22px;font-family:${EMAIL_FONT};font-size:14.5px;line-height:1.65;color:${EMAIL_THEME.body}">${text}</p>`
 }
 
 /** Small muted caption, e.g. code expiry. */
@@ -56,25 +66,51 @@ export function emailCaption(text: string): string {
   return `<p style="margin:12px 0 0;font-family:${EMAIL_FONT};font-size:13px;color:${EMAIL_THEME.muted}">${text}</p>`
 }
 
-/** Bordered OTP code panel — large tabular digits in brand teal. */
-export function emailCodePanel(code: string): string {
-  return `<div style="background:${EMAIL_THEME.panelBg};border:1px solid ${EMAIL_THEME.panelBorder};border-top:3px solid ${EMAIL_THEME.brand};border-radius:0 0 8px 8px;padding:24px 20px;text-align:center;margin:0 0 4px">`
-    + `<span style="font-family:Consolas,Menlo,monospace;font-size:36px;font-weight:700;letter-spacing:10px;text-indent:10px;color:${EMAIL_THEME.brand}">${code}</span>`
-    + `</div>`
+/**
+ * Ticket-style OTP panel (table-based for Outlook): small-caps label,
+ * oversized tabular digits, dashed hairline divider, expiry line.
+ * Digits are sized/tracked to fit a 320px phone without overflow.
+ */
+export function emailCodePanel(code: string, expiryLabel: string): string {
+  const t = EMAIL_THEME
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 4px">`
+    + `<tr><td align="center" style="background:${t.panelBg};border:1px solid ${t.panelBorder};border-top:3px solid ${t.brand};border-radius:0 0 10px 10px;padding:22px 20px 20px">`
+    + `<p style="margin:0 0 12px;font-family:${EMAIL_FONT};font-size:11px;font-weight:700;letter-spacing:2.5px;color:${t.muted}">VERIFICATION CODE</p>`
+    + `<p style="margin:0;font-family:${EMAIL_MONO};font-size:32px;font-weight:700;letter-spacing:8px;text-indent:8px;color:${t.brand}">${code}</p>`
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 12px"><tr><td style="border-top:1px dashed ${t.cardBorder};font-size:0;line-height:1px">&nbsp;</td></tr></table>`
+    + `<p style="margin:0;font-family:${EMAIL_FONT};font-size:12.5px;color:${t.muted}">${expiryLabel}</p>`
+    + `</td></tr></table>`
 }
 
-/** Primary CTA button (table-based — the only bulletproof pattern in email). */
+/**
+ * Primary CTA (bulletproof table button): deep teal with a gold base
+ * accent for depth. Left-aligned under the lead, Stripe-style.
+ */
 export function emailButton(url: string, label: string): string {
-  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 8px">`
-    + `<tr><td style="background:${EMAIL_THEME.brand};border-radius:6px;padding:13px 28px">`
-    + `<a href="${url}" style="font-family:${EMAIL_FONT};color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;display:inline-block">${label}</a>`
+  const t = EMAIL_THEME
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 10px">`
+    + `<tr><td align="center" style="background:${t.brand};border-bottom:3px solid ${t.goldDeep};border-radius:8px;padding:14px 32px">`
+    + `<a href="${url}" style="font-family:${EMAIL_FONT};color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;letter-spacing:0.4px;display:inline-block">${label}</a>`
+    + `</td></tr></table>`
+}
+
+/**
+ * Gold-accent notice panel (table-based for Outlook) for non-secret
+ * callouts, e.g. "email changed - didn't authorize this?".
+ */
+export function emailAlertPanel(heading: string, bodyHtml: string): string {
+  const t = EMAIL_THEME
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0">`
+    + `<tr><td style="background:${t.panelBg};border:1px solid ${t.panelBorder};border-left:3px solid ${t.gold};border-radius:0 8px 8px 0;padding:16px 18px">`
+    + `<p style="margin:0 0 6px;font-family:${EMAIL_FONT};font-size:11px;font-weight:700;letter-spacing:2px;color:${t.goldDeep}">${heading}</p>`
+    + `<p style="margin:0;font-family:${EMAIL_FONT};font-size:13px;line-height:1.65;color:${t.body}">${bodyHtml}</p>`
     + `</td></tr></table>`
 }
 
 /**
  * Security footer for any email that delivers a secret (OTP code, magic
- * link, password-reset link). Corporate and minimal: reassure, state the one
- * rule, and point to support — no storytelling.
+ * link, password-reset link). Minimal: reassure, state the one rule,
+ * and point to support - no storytelling.
  */
 export function unsolicitedSecretNoticeHtml(opts: {
   /** What the secret is: an OTP "code" or a clickable "link". */
@@ -82,17 +118,19 @@ export function unsolicitedSecretNoticeHtml(opts: {
   /** Where the recipient can reset their password (omit when none fits). */
   resetUrl?: string
 }): string {
+  const t = EMAIL_THEME
   const rule = opts.secret === "code"
     ? "Please do not share this code with anyone."
     : "Please do not click or forward it."
   const resetLine = opts.resetUrl
-    ? ` You can also <a href="${opts.resetUrl}" style="color:${EMAIL_THEME.brandMid};font-weight:600">reset your password</a> at any time.`
+    ? ` You can also <a href="${opts.resetUrl}" style="color:${t.brandMid};font-weight:600">reset your password</a> at any time.`
     : ""
-  return `<div style="margin:20px 0 0;padding:14px 16px 14px 14px;background:${EMAIL_THEME.panelBg};border-left:3px solid ${EMAIL_THEME.brand};border-radius:0 8px 8px 0">`
-    + `<p style="margin:0 0 6px;font-family:${EMAIL_FONT};font-size:11px;font-weight:700;letter-spacing:2px;color:${EMAIL_THEME.brand}">DIDN'T REQUEST THIS ${opts.secret === "code" ? "CODE" : "LINK"}?</p>`
-    + `<p style="margin:0 0 6px;font-family:${EMAIL_FONT};font-size:13px;line-height:1.6;color:${EMAIL_THEME.body}">No action is needed. Your account remains secure. ${rule}</p>`
-    + `<p style="margin:0;font-family:${EMAIL_FONT};font-size:13px;line-height:1.6;color:${EMAIL_THEME.body}">Need help? Email <a href="mailto:${SUPPORT_EMAIL}" style="color:${EMAIL_THEME.brandMid};font-weight:600">${SUPPORT_EMAIL}</a> or use our <a href="${FRONTEND_URL}/contact" style="color:${EMAIL_THEME.brandMid};font-weight:600">contact form</a>.${resetLine}</p>`
-    + `</div>`
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 0">`
+    + `<tr><td style="background:${t.panelBg};border:1px solid ${t.panelBorder};border-left:3px solid ${t.brand};border-radius:0 8px 8px 0;padding:16px 18px">`
+    + `<p style="margin:0 0 6px;font-family:${EMAIL_FONT};font-size:11px;font-weight:700;letter-spacing:2px;color:${t.brand}">DIDN'T REQUEST THIS ${opts.secret === "code" ? "CODE" : "LINK"}?</p>`
+    + `<p style="margin:0 0 6px;font-family:${EMAIL_FONT};font-size:13px;line-height:1.65;color:${t.body}">No action is needed. Your account remains secure. ${rule}</p>`
+    + `<p style="margin:0;font-family:${EMAIL_FONT};font-size:13px;line-height:1.65;color:${t.body}">Need help? Email <a href="mailto:${SUPPORT_EMAIL}" style="color:${t.brandMid};font-weight:600">${SUPPORT_EMAIL}</a> or use our <a href="${FRONTEND_URL}/contact" style="color:${t.brandMid};font-weight:600">contact form</a>.${resetLine}</p>`
+    + `</td></tr></table>`
 }
 
 /**
@@ -350,26 +388,39 @@ export async function rotateRefreshToken(refreshTokenValue: string): Promise<Rot
   }
 }
 
-export function baseEmailHtml(content: string) {
+export function baseEmailHtml(content: string, preheader = "") {
   const t = EMAIL_THEME
   const year = new Date().getFullYear()
+  const preheaderRow = preheader
+    ? `<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden">${preheader}&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;</div>`
+    : ""
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"/><title>All Property Link</title></head>
 <body style="margin:0;padding:0;background-color:${t.pageBg};font-family:${EMAIL_FONT}">
+${preheaderRow}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:${t.gold};font-size:0;line-height:4px;height:4px;padding:0">&nbsp;</td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-<tr><td align="center" style="padding:32px 16px">
+<tr><td align="center" style="padding:36px 16px 44px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px">
-<tr><td style="background:${t.brand};border-radius:10px 10px 0 0;padding:26px 36px">
-<p style="margin:0;font-family:${EMAIL_FONT};font-size:19px;font-weight:700;letter-spacing:3px;color:#ffffff">ALL PROPERTY LINK</p>
-<p style="margin:6px 0 0;font-family:${EMAIL_FONT};font-size:11px;letter-spacing:1.5px;color:#C9D4CE">KENYA'S PROPERTY MARKETPLACE</p>
+<tr><td align="center" style="background:${t.cardBg};border:1px solid ${t.cardBorder};border-bottom:none;border-radius:10px 10px 0 0;padding:36px 40px 0">
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td align="center" style="background:${t.brand};border-bottom:3px solid ${t.gold};border-radius:12px;width:52px;height:52px;font-family:${EMAIL_SERIF};font-size:28px;font-weight:700;color:#ffffff">A</td></tr></table>
+<p style="margin:16px 0 0;font-family:${EMAIL_FONT};font-size:16px;font-weight:700;letter-spacing:3.5px;color:${t.brand}">ALL PROPERTY LINK</p>
+<p style="margin:6px 0 0;font-family:${EMAIL_FONT};font-size:10.5px;font-weight:600;letter-spacing:2px;color:${t.faint}">PROPERTIES &middot; LAND &middot; STAYS &middot; FUNDIS</p>
 </td></tr>
-<tr><td height="4" style="background:${t.gold};font-size:0;line-height:4px;height:4px;padding:0">&nbsp;</td></tr>
-<tr><td style="background:${t.cardBg};border:1px solid ${t.cardBorder};border-top:none;border-radius:0 0 10px 10px;padding:36px 40px">
+<tr><td style="background:${t.cardBg};border-left:1px solid ${t.cardBorder};border-right:1px solid ${t.cardBorder};padding:22px 40px 0">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td style="border-top:1px solid ${t.panelBorder};font-size:0;line-height:1px">&nbsp;</td>
+<td width="28" align="center" style="font-size:9px;color:${t.gold}">&diams;</td>
+<td style="border-top:1px solid ${t.panelBorder};font-size:0;line-height:1px">&nbsp;</td>
+</tr></table>
+</td></tr>
+<tr><td style="background:${t.cardBg};border:1px solid ${t.cardBorder};border-top:none;border-radius:0 0 10px 10px;padding:26px 40px 40px">
 ${content}
 </td></tr>
-<tr><td align="center" style="padding:24px 16px 0">
-<p style="margin:0;font-family:${EMAIL_FONT};font-size:12px;font-weight:700;letter-spacing:1px;color:${t.muted}">ALL PROPERTY LINK</p>
-<p style="margin:8px 0 0;font-family:${EMAIL_FONT};font-size:12px;line-height:1.6;color:${t.muted}">This is an automated message. Please do not reply.<br/>Need help? Email <a href="mailto:${SUPPORT_EMAIL}" style="color:${t.brandMid};font-weight:600">${SUPPORT_EMAIL}</a> or visit our <a href="${FRONTEND_URL}/contact" style="color:${t.brandMid};font-weight:600">contact page</a>.</p>
-<p style="margin:8px 0 0;font-family:${EMAIL_FONT};font-size:12px;color:${t.muted}">&copy; ${year} All Property Link. All rights reserved.</p>
+<tr><td align="center" style="padding:26px 24px 0">
+<p style="margin:0;font-family:${EMAIL_FONT};font-size:11px;font-weight:700;letter-spacing:2px;color:${t.muted}">ALL PROPERTY LINK</p>
+<p style="margin:10px 0 0;font-family:${EMAIL_FONT};font-size:12.5px;color:${t.muted}"><a href="${FRONTEND_URL}/contact" style="color:${t.brandMid};font-weight:600;text-decoration:none">Contact us</a><span style="color:${t.faint}"> &nbsp;&middot;&nbsp; </span><a href="${FRONTEND_URL}/auth" style="color:${t.brandMid};font-weight:600;text-decoration:none">Sign in</a><span style="color:${t.faint}"> &nbsp;&middot;&nbsp; </span><a href="mailto:${SUPPORT_EMAIL}" style="color:${t.brandMid};font-weight:600;text-decoration:none">${SUPPORT_EMAIL}</a></p>
+<p style="margin:10px 0 0;font-family:${EMAIL_FONT};font-size:12px;line-height:1.6;color:${t.faint}">This is an automated message. Please do not reply.</p>
+<p style="margin:6px 0 0;font-family:${EMAIL_FONT};font-size:12px;color:${t.faint}">&copy; ${year} All Property Link. All rights reserved.</p>
 </td></tr>
 </table>
 </td></tr></table>
