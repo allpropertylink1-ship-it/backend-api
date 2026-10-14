@@ -8,7 +8,7 @@ import { rateLimitMiddleware } from "../../middleware/rate-limit"
 import { sendEmail } from "../../services/email"
 import { config } from "../../config"
 import { generateCsrfToken } from "../../middleware/csrf"
-import { setTokenCookies, baseEmailHtml, unsolicitedSecretNoticeHtml } from "./common"
+import { setTokenCookies, baseEmailHtml, unsolicitedSecretNoticeHtml, emailEyebrow, emailTitle, emailLead, emailButton } from "./common"
 
 const router = Router()
 
@@ -144,13 +144,10 @@ router.post("/admin-forgot-password", rateLimitMiddleware({ max: 3, windowMs: 30
     })
 
     await sendEmail(email, "Reset your admin password - All Property Link", baseEmailHtml(`
-      <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Admin Password Reset</h2>
-      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to set a new password for your admin account. This link expires in 1 hour.</p>
-      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
-        <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
-          <a href="${config.adminUrl}/login/reset-password?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Reset Password</a>
-        </td></tr>
-      </table>
+      ${emailEyebrow("PASSWORD RESET")}
+      ${emailTitle("Admin password reset")}
+      ${emailLead("Click the button below to set a new password for your admin account. This link expires in 1 hour.")}
+      ${emailButton(`${config.adminUrl}/login/reset-password?token=${token}`, "Reset Password")}
       ${unsolicitedSecretNoticeHtml({ secret: "link" })}
     `))
 

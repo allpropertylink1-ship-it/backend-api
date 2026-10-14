@@ -15,6 +15,7 @@ import {
   generateOtp, FRONTEND_URL, setTokenCookies, clearTokenCookies,
   baseEmailHtml, verifyMagicLink, rotateRefreshToken,
   resolveCookieDomain, unsolicitedSecretNoticeHtml, unsolicitedCodeSmsSuffix,
+  emailEyebrow, emailTitle, emailLead, emailCaption, emailCodePanel, emailButton,
 } from "./common"
 import { normalizeKenyanPhone, phoneLookupVariants } from "../../lib/phone"
 import { validateSignupEmail, normalizeEmail } from "../../lib/email-guard"
@@ -122,12 +123,11 @@ router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "s
 
     if (type === "EMAIL_VERIFICATION") {
       await sendEmail(identifier, "Verify your email - All Property Link", baseEmailHtml(`
-        <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Verify your email</h2>
-        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Your verification code for All Property Link.</p>
-        <div style="background:#F6F4EF;border-radius:8px;padding:20px;text-align:center;margin:0 0 20px">
-          <span style="font-family:monospace;font-size:32px;font-weight:700;color:#286255;letter-spacing:8px">${code}</span>
-        </div>
-        <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in ${OTP_EXPIRY_MINUTES} minutes.</p>
+        ${emailEyebrow("EMAIL VERIFICATION")}
+        ${emailTitle("Verify your email")}
+        ${emailLead("Use the code below to confirm this email address on All Property Link.")}
+        ${emailCodePanel(code)}
+        ${emailCaption(`This code expires in ${OTP_EXPIRY_MINUTES} minutes.`)}
         ${unsolicitedSecretNoticeHtml({ secret: "code", resetUrl: `${FRONTEND_URL}/auth/forgot-password` })}
       `))
     } else if (type === "PHONE_VERIFICATION") {
@@ -348,13 +348,10 @@ router.post("/magic-link", rateLimitMiddleware({ max: 3, windowMs: 60000, name: 
     })
 
     await sendEmail(linkEmail, "Sign in to All Property Link", baseEmailHtml(`
-      <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Sign in to All Property Link</h2>
-      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to sign in instantly. This link expires in 15 minutes.</p>
-      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
-        <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
-          <a href="${FRONTEND_URL}/auth/verify-magic-link?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Sign in to All Property Link</a>
-        </td></tr>
-      </table>
+      ${emailEyebrow("SIGN-IN")}
+      ${emailTitle("Sign in to All Property Link")}
+      ${emailLead("Click the button below to sign in instantly. This link expires in 15 minutes.")}
+      ${emailButton(`${FRONTEND_URL}/auth/verify-magic-link?token=${token}`, "Sign in to All Property Link")}
       ${unsolicitedSecretNoticeHtml({ secret: "link", resetUrl: `${FRONTEND_URL}/auth/forgot-password` })}
     `))
 
@@ -528,12 +525,11 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
 
     if (isEmail) {
       const emailOk = await sendEmail(signupEmail!, "Verify your email - All Property Link", baseEmailHtml(`
-        <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Verify your email</h2>
-        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Use the code below to verify your email address on All Property Link.</p>
-        <div style="background:#F6F4EF;border-radius:8px;padding:20px;text-align:center;margin:0 0 20px">
-          <span style="font-family:monospace;font-size:32px;font-weight:700;color:#286255;letter-spacing:8px">${code}</span>
-        </div>
-        <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in ${OTP_EXPIRY_MINUTES} minutes.</p>
+        ${emailEyebrow("EMAIL VERIFICATION")}
+        ${emailTitle("Verify your email")}
+        ${emailLead("Use the code below to complete your registration on All Property Link.")}
+        ${emailCodePanel(code)}
+        ${emailCaption(`This code expires in ${OTP_EXPIRY_MINUTES} minutes.`)}
         ${unsolicitedSecretNoticeHtml({ secret: "code", resetUrl: `${FRONTEND_URL}/auth/forgot-password` })}
       `))
       if (!emailOk) {
@@ -659,12 +655,11 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
 
     if (isEmail) {
       await sendEmail(newEmail!, "Verify your email - All Property Link", baseEmailHtml(`
-        <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Verify your email</h2>
-        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Use the code below to verify your email address on All Property Link.</p>
-        <div style="background:#F6F4EF;border-radius:8px;padding:20px;text-align:center;margin:0 0 20px">
-          <span style="font-family:monospace;font-size:32px;font-weight:700;color:#286255;letter-spacing:8px">${code}</span>
-        </div>
-        <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in ${OTP_EXPIRY_MINUTES} minutes.</p>
+        ${emailEyebrow("EMAIL VERIFICATION")}
+        ${emailTitle("Verify your email")}
+        ${emailLead("Use the code below to verify your new contact details on All Property Link.")}
+        ${emailCodePanel(code)}
+        ${emailCaption(`This code expires in ${OTP_EXPIRY_MINUTES} minutes.`)}
         ${unsolicitedSecretNoticeHtml({ secret: "code", resetUrl: `${FRONTEND_URL}/auth/forgot-password` })}
       `))
     } else {
@@ -1163,13 +1158,10 @@ router.post("/forgot-password", rateLimitMiddleware({ max: 3, windowMs: 300000, 
     })
 
     await sendEmail(email, "Reset your password - All Property Link", baseEmailHtml(`
-      <h2 style="margin:0 0 12px;font-family:Sora,Inter,sans-serif;font-size:18px;font-weight:600;color:#286255">Reset Your Password</h2>
-      <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to set a new password. This link expires in 1 hour.</p>
-      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
-        <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
-          <a href="${FRONTEND_URL}/auth/reset-password?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Reset Password</a>
-        </td></tr>
-      </table>
+      ${emailEyebrow("PASSWORD RESET")}
+      ${emailTitle("Reset your password")}
+      ${emailLead("Click the button below to set a new password. This link expires in 1 hour.")}
+      ${emailButton(`${FRONTEND_URL}/auth/reset-password?token=${token}`, "Reset Password")}
       ${unsolicitedSecretNoticeHtml({ secret: "link" })}
     `))
 

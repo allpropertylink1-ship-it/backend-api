@@ -7,7 +7,7 @@ import { rateLimitMiddleware } from "../../middleware/rate-limit"
 import { sendEmail } from "../../services/email"
 import { config } from "../../config"
 import { normalizeKenyanPhone, phoneLookupVariants } from "../../lib/phone"
-import { setTokenCookies, clearTokenCookies, baseEmailHtml, FRONTEND_URL, unsolicitedSecretNoticeHtml } from "./common"
+import { setTokenCookies, clearTokenCookies, baseEmailHtml, FRONTEND_URL, SUPPORT_EMAIL, unsolicitedSecretNoticeHtml, emailEyebrow, emailTitle, emailLead, emailButton } from "./common"
 
 const router = Router()
 
@@ -195,18 +195,13 @@ router.post("/agent-forgot-password", rateLimitMiddleware({ max: 3, windowMs: 30
       data: { email: agent.email, token: hashedToken, expiresAt },
     })
 
-    const emailDelivered = await sendEmail(agent.email, "Reset your APL Representative password - All Property Link", `
-      <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
-        <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Reset Your APL Representative Password</h2>
-        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to set a new password. This link expires in 1 hour.</p>
-        <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
-          <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
-          <a href="${FRONTEND_URL}/auth/agent-reset-password?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Reset Password</a>
-        </td></tr>
-      </table>
+    const emailDelivered = await sendEmail(agent.email, "Reset your APL Representative password - All Property Link", baseEmailHtml(`
+      ${emailEyebrow("PASSWORD RESET")}
+      ${emailTitle("Reset your APL Representative password")}
+      ${emailLead("Click the button below to set a new password. This link expires in 1 hour.")}
+      ${emailButton(`${FRONTEND_URL}/auth/agent-reset-password?token=${token}`, "Reset Password")}
       ${unsolicitedSecretNoticeHtml({ secret: "link" })}
-      </div>
-    `)
+    `))
 
     if (!emailDelivered && !config.isProduction) {
       res.json({ success: true, debug: { resetLink: `${FRONTEND_URL}/auth/agent-reset-password?token=${token}` } })
@@ -386,14 +381,15 @@ router.post("/agent-verify-email-change", rateLimitMiddleware({ max: 3, windowMs
     await sendEmail(
       oldEmail,
       "Your APL Representative email has been changed - All Property Link",
-      `
-        <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
-          <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Email Changed Successfully</h2>
-          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">The email on your APL Representative account has been changed from <strong>${oldEmail}</strong> to <strong>${newEmail}</strong>.</p>
-          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">If you did not authorize this change, please contact support immediately.</p>
-          <p style="margin:0;font-size:13px;color:#75716B">All Property Link</p>
+      baseEmailHtml(`
+        ${emailEyebrow("SECURITY NOTICE")}
+        ${emailTitle("Email changed successfully")}
+        ${emailLead(`The email on your APL Representative account has been changed from <strong>${oldEmail}</strong> to <strong>${newEmail}</strong>.`)}
+        <div style="margin:20px 0 0;padding:14px 16px 14px 14px;background:#F6F4EF;border-left:3px solid #1C4A40;border-radius:0 8px 8px 0">
+          <p style="margin:0 0 6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,Helvetica,sans-serif;font-size:11px;font-weight:700;letter-spacing:2px;color:#1C4A40">DIDN'T AUTHORIZE THIS CHANGE?</p>
+          <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,Helvetica,sans-serif;font-size:13px;line-height:1.6;color:#2D2A25">Contact us immediately. Email <a href="mailto:${SUPPORT_EMAIL}" style="color:#286255;font-weight:600">${SUPPORT_EMAIL}</a> or use our <a href="${FRONTEND_URL}/contact" style="color:#286255;font-weight:600">contact form</a>.</p>
         </div>
-      `,
+      `),
     )
 
     res.json({ success: true, message: "Email verified and password set successfully." })
