@@ -5,7 +5,7 @@ import { signAccessToken, signRefreshToken, verifyRefreshToken } from "../../lib
 import { config } from "../../config"
 
 export const OTP_LENGTH = 6
-export const OTP_EXPIRY_MS = 10 * 60 * 1000
+export const OTP_EXPIRY_MS = 30 * 60 * 1000
 export const OTP_COOLDOWN_MS = 60 * 1000
 
 export function generateOtp(): string {
