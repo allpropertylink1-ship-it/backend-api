@@ -7,7 +7,7 @@ import { rateLimitMiddleware } from "../../middleware/rate-limit"
 import { sendEmail } from "../../services/email"
 import { config } from "../../config"
 import { normalizeKenyanPhone, phoneLookupVariants } from "../../lib/phone"
-import { setTokenCookies, clearTokenCookies, baseEmailHtml, FRONTEND_URL } from "./common"
+import { setTokenCookies, clearTokenCookies, baseEmailHtml, FRONTEND_URL, unsolicitedSecretNoticeHtml } from "./common"
 
 const router = Router()
 
@@ -201,10 +201,10 @@ router.post("/agent-forgot-password", rateLimitMiddleware({ max: 3, windowMs: 30
         <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to set a new password. This link expires in 1 hour.</p>
         <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px">
           <tr><td style="background:#D49A44;border-radius:6px;padding:12px 24px">
-            <a href="${FRONTEND_URL}/auth/agent-reset-password?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Reset Password</a>
-          </td></tr>
-        </table>
-        <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
+          <a href="${FRONTEND_URL}/auth/agent-reset-password?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Reset Password</a>
+        </td></tr>
+      </table>
+      ${unsolicitedSecretNoticeHtml({ secret: "link", expiry: "1 hour" })}
       </div>
     `)
 

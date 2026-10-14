@@ -11,10 +11,10 @@ import { config } from "../../config"
 import { generateCsrfToken } from "../../middleware/csrf"
 import { auditLogStore } from "../../lib/audit"
 import {
-  OTP_LENGTH, OTP_EXPIRY_MS, OTP_COOLDOWN_MS,
+  OTP_LENGTH, OTP_EXPIRY_MS, OTP_COOLDOWN_MS, OTP_EXPIRY_MINUTES,
   generateOtp, FRONTEND_URL, setTokenCookies, clearTokenCookies,
   baseEmailHtml, verifyMagicLink, rotateRefreshToken,
-  resolveCookieDomain,
+  resolveCookieDomain, unsolicitedSecretNoticeHtml, unsolicitedCodeSmsSuffix,
 } from "./common"
 import { normalizeKenyanPhone, phoneLookupVariants } from "../../lib/phone"
 import { validateSignupEmail, normalizeEmail } from "../../lib/email-guard"
@@ -127,11 +127,11 @@ router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "s
         <div style="background:#F6F4EF;border-radius:8px;padding:20px;text-align:center;margin:0 0 20px">
           <span style="font-family:monospace;font-size:32px;font-weight:700;color:#286255;letter-spacing:8px">${code}</span>
         </div>
-        <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in 10 minutes.</p>
-        <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
+        <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in ${OTP_EXPIRY_MINUTES} minutes.</p>
+        ${unsolicitedSecretNoticeHtml({ secret: "code", expiry: `${OTP_EXPIRY_MINUTES} minutes`, resetUrl: `${FRONTEND_URL}/auth/forgot-password` })}
       `))
     } else if (type === "PHONE_VERIFICATION") {
-      const sms = await sendSms(identifier, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
+      const sms = await sendSms(identifier, `Your All Property Link verification code is: ${code}. It expires in ${OTP_EXPIRY_MINUTES} minutes. ${unsolicitedCodeSmsSuffix()}`)
       if (!sms.ok) {
         console.error("[AUTH] Send-OTP MobileSasa failure:", sms.code, sms.message)
         const err = smsErrorResponse(sms)
@@ -355,7 +355,7 @@ router.post("/magic-link", rateLimitMiddleware({ max: 3, windowMs: 60000, name: 
           <a href="${FRONTEND_URL}/auth/verify-magic-link?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Sign in to All Property Link</a>
         </td></tr>
       </table>
-      <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
+      ${unsolicitedSecretNoticeHtml({ secret: "link", expiry: "15 minutes", resetUrl: `${FRONTEND_URL}/auth/forgot-password` })}
     `))
 
     res.json({ success: true })
@@ -533,8 +533,8 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
         <div style="background:#F6F4EF;border-radius:8px;padding:20px;text-align:center;margin:0 0 20px">
           <span style="font-family:monospace;font-size:32px;font-weight:700;color:#286255;letter-spacing:8px">${code}</span>
         </div>
-        <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in 10 minutes.</p>
-        <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
+        <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in ${OTP_EXPIRY_MINUTES} minutes.</p>
+        ${unsolicitedSecretNoticeHtml({ secret: "code", expiry: `${OTP_EXPIRY_MINUTES} minutes`, resetUrl: `${FRONTEND_URL}/auth/forgot-password` })}
       `))
       if (!emailOk) {
         // OTP is still stored; surface deliverability so client doesn't hang on "Failed to fetch"
@@ -543,7 +543,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
         return
       }
     } else {
-      const sms = await sendSms(phoneNorm!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
+      const sms = await sendSms(phoneNorm!, `Your All Property Link verification code is: ${code}. It expires in ${OTP_EXPIRY_MINUTES} minutes. ${unsolicitedCodeSmsSuffix()}`)
       if (!sms.ok) {
         console.error("[AUTH] Register MobileSasa failure:", sms.code, sms.message)
         const err = smsErrorResponse(sms)
@@ -664,11 +664,11 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
         <div style="background:#F6F4EF;border-radius:8px;padding:20px;text-align:center;margin:0 0 20px">
           <span style="font-family:monospace;font-size:32px;font-weight:700;color:#286255;letter-spacing:8px">${code}</span>
         </div>
-        <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in 10 minutes.</p>
-        <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
+        <p style="margin:0 0 8px;font-size:13px;color:#75716B">This code expires in ${OTP_EXPIRY_MINUTES} minutes.</p>
+        ${unsolicitedSecretNoticeHtml({ secret: "code", expiry: `${OTP_EXPIRY_MINUTES} minutes`, resetUrl: `${FRONTEND_URL}/auth/forgot-password` })}
       `))
     } else {
-      const sms = await sendSms(newPhoneNorm!, `Your All Property Link verification code is: ${code}. It expires in 10 minutes.`)
+      const sms = await sendSms(newPhoneNorm!, `Your All Property Link verification code is: ${code}. It expires in ${OTP_EXPIRY_MINUTES} minutes. ${unsolicitedCodeSmsSuffix()}`)
       if (!sms.ok) {
         console.error("[AUTH] Update-registration MobileSasa failure:", sms.code, sms.message)
         const err = smsErrorResponse(sms)
@@ -868,7 +868,7 @@ router.post("/phone-login", rateLimitMiddleware({ max: 3, windowMs: 60000, name:
       data: { identifier: phone, token: hashedCode, type: "PHONE_VERIFICATION", expiresAt },
     })
 
-    const sms = await sendSms(phone, `Your All Property Link login code is: ${code}. It expires in 10 minutes.`)
+    const sms = await sendSms(phone, `Your All Property Link login code is: ${code}. It expires in ${OTP_EXPIRY_MINUTES} minutes. ${unsolicitedCodeSmsSuffix()}`)
     if (!sms.ok) {
       console.error("[AUTH] Phone-login MobileSasa failure:", sms.code, sms.message)
       const err = smsErrorResponse(sms)
@@ -1170,7 +1170,7 @@ router.post("/forgot-password", rateLimitMiddleware({ max: 3, windowMs: 300000, 
           <a href="${FRONTEND_URL}/auth/reset-password?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Reset Password</a>
         </td></tr>
       </table>
-      <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
+      ${unsolicitedSecretNoticeHtml({ secret: "link", expiry: "1 hour" })}
     `))
 
     res.json({ success: true })

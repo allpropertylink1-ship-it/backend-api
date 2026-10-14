@@ -8,7 +8,7 @@ import { rateLimitMiddleware } from "../../middleware/rate-limit"
 import { sendEmail } from "../../services/email"
 import { config } from "../../config"
 import { generateCsrfToken } from "../../middleware/csrf"
-import { setTokenCookies, baseEmailHtml } from "./common"
+import { setTokenCookies, baseEmailHtml, unsolicitedSecretNoticeHtml } from "./common"
 
 const router = Router()
 
@@ -151,7 +151,7 @@ router.post("/admin-forgot-password", rateLimitMiddleware({ max: 3, windowMs: 30
           <a href="${config.adminUrl}/login/reset-password?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Reset Password</a>
         </td></tr>
       </table>
-      <p style="margin:0;font-size:13px;color:#75716B">If you didn't request this, please ignore this email.</p>
+      ${unsolicitedSecretNoticeHtml({ secret: "link", expiry: "1 hour" })}
     `))
 
     res.json({ success: true })

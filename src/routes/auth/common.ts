@@ -7,6 +7,45 @@ import { config } from "../../config"
 export const OTP_LENGTH = 6
 export const OTP_EXPIRY_MS = 30 * 60 * 1000
 export const OTP_COOLDOWN_MS = 60 * 1000
+// Derived label so email/SMS copy can never drift from the real expiry again.
+export const OTP_EXPIRY_MINUTES = OTP_EXPIRY_MS / 60000
+
+export const SUPPORT_EMAIL = "support@allpropertylink.co.ke"
+
+/**
+ * Security footer for any email that delivers a secret (OTP code, magic
+ * link, password-reset link). An unsolicited secret means someone typed the
+ * recipient's address into our forms — frame it as a security event with a
+ * follow-up path, never as litter to "ignore".
+ */
+export function unsolicitedSecretNoticeHtml(opts: {
+  /** What the secret is: an OTP "code" or a clickable "link". */
+  secret: "code" | "link"
+  /** Human expiry, e.g. "30 minutes". */
+  expiry: string
+  /** Where the recipient can reset their password (omit when none fits). */
+  resetUrl?: string
+}): string {
+  const dont = opts.secret === "code"
+    ? "Do not enter it anywhere and never share it with anyone — not even someone claiming to be from All Property Link."
+    : "Do not click it and do not forward this email to anyone."
+  const resetLine = opts.resetUrl
+    ? ` Protect yourself now: <a href="${opts.resetUrl}" style="color:#286255;font-weight:600">reset your password</a>.`
+    : ""
+  return `<div style="margin:20px 0 0;padding:12px 16px;background:#FDF6E9;border:1px solid #E8D9B8;border-radius:8px">`
+    + `<p style="margin:0 0 8px;font-size:13px;font-weight:700;color:#8A5A17">Didn't request this ${opts.secret}?</p>`
+    + `<p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#2D2A25">Someone typed your email address into All Property Link. Nothing on your account has changed: without this ${opts.secret} they cannot get in, and it stops working ${opts.expiry} after it was sent. ${dont}</p>`
+    + `<p style="margin:0;font-size:13px;line-height:1.6;color:#2D2A25">If messages like this keep arriving, treat it as a security alert.${resetLine} Then write to <a href="mailto:${SUPPORT_EMAIL}" style="color:#286255;font-weight:600">${SUPPORT_EMAIL}</a> or use our <a href="${FRONTEND_URL}/contact" style="color:#286255;font-weight:600">contact form</a> and mention the time you received this message so we can investigate.</p>`
+    + `</div>`
+}
+
+/**
+ * Short "didn't ask for this" suffix for SMS codes. Kept to one line so the
+ * message stays a single segment — the full follow-up path lives in email.
+ */
+export function unsolicitedCodeSmsSuffix(): string {
+  return "Didn't request it? Don't share this code."
+}
 
 export function generateOtp(): string {
   return String(crypto.randomInt(0, 999999)).padStart(6, "0")
@@ -270,7 +309,7 @@ export function baseEmailHtml(content: string) {
 ${content}
 </td></tr>
 <tr><td style="padding:0 32px 32px;text-align:center;color:#75716B;font-size:12px">
-<p style="margin:0">All Property Link &mdash; Kenya&rsquo;s Marketplace</p>
+<p style="margin:0">All Property Link</p>
 <p style="margin:8px 0 0">You received this email because you have an account with us.</p>
 </td></tr></table>
 </td></tr></table>
