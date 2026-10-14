@@ -14,28 +14,25 @@ export const SUPPORT_EMAIL = "support@allpropertylink.co.ke"
 
 /**
  * Security footer for any email that delivers a secret (OTP code, magic
- * link, password-reset link). An unsolicited secret means someone typed the
- * recipient's address into our forms — frame it as a security event with a
- * follow-up path, never as litter to "ignore".
+ * link, password-reset link). Corporate and minimal: reassure, state the one
+ * rule, and point to support — no storytelling.
  */
 export function unsolicitedSecretNoticeHtml(opts: {
   /** What the secret is: an OTP "code" or a clickable "link". */
   secret: "code" | "link"
-  /** Human expiry, e.g. "30 minutes". */
-  expiry: string
   /** Where the recipient can reset their password (omit when none fits). */
   resetUrl?: string
 }): string {
-  const dont = opts.secret === "code"
-    ? "Do not enter it anywhere and never share it with anyone — not even someone claiming to be from All Property Link."
-    : "Do not click it and do not forward this email to anyone."
+  const rule = opts.secret === "code"
+    ? "Please do not share this code with anyone."
+    : "Please do not click or forward it."
   const resetLine = opts.resetUrl
-    ? ` Protect yourself now: <a href="${opts.resetUrl}" style="color:#286255;font-weight:600">reset your password</a>.`
+    ? ` You can also <a href="${opts.resetUrl}" style="color:#286255;font-weight:600">reset your password</a> at any time.`
     : ""
-  return `<div style="margin:20px 0 0;padding:12px 16px;background:#FDF6E9;border:1px solid #E8D9B8;border-radius:8px">`
-    + `<p style="margin:0 0 8px;font-size:13px;font-weight:700;color:#8A5A17">Didn't request this ${opts.secret}?</p>`
-    + `<p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#2D2A25">Someone typed your email address into All Property Link. Nothing on your account has changed: without this ${opts.secret} they cannot get in, and it stops working ${opts.expiry} after it was sent. ${dont}</p>`
-    + `<p style="margin:0;font-size:13px;line-height:1.6;color:#2D2A25">If messages like this keep arriving, treat it as a security alert.${resetLine} Then write to <a href="mailto:${SUPPORT_EMAIL}" style="color:#286255;font-weight:600">${SUPPORT_EMAIL}</a> or use our <a href="${FRONTEND_URL}/contact" style="color:#286255;font-weight:600">contact form</a> and mention the time you received this message so we can investigate.</p>`
+  return `<div style="margin:20px 0 0;padding:12px 16px;background:#F6F4EF;border:1px solid #E2DDD3;border-radius:8px">`
+    + `<p style="margin:0 0 6px;font-size:13px;font-weight:700;color:#1C4A40">Didn't request this ${opts.secret}?</p>`
+    + `<p style="margin:0 0 6px;font-size:13px;line-height:1.6;color:#2D2A25">No action is needed. Your account remains secure. ${rule}</p>`
+    + `<p style="margin:0;font-size:13px;line-height:1.6;color:#2D2A25">Need help? Email <a href="mailto:${SUPPORT_EMAIL}" style="color:#286255;font-weight:600">${SUPPORT_EMAIL}</a> or use our <a href="${FRONTEND_URL}/contact" style="color:#286255;font-weight:600">contact form</a>.${resetLine}</p>`
     + `</div>`
 }
 

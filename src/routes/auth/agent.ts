@@ -204,7 +204,7 @@ router.post("/agent-forgot-password", rateLimitMiddleware({ max: 3, windowMs: 30
           <a href="${FRONTEND_URL}/auth/agent-reset-password?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Reset Password</a>
         </td></tr>
       </table>
-      ${unsolicitedSecretNoticeHtml({ secret: "link", expiry: "1 hour" })}
+      ${unsolicitedSecretNoticeHtml({ secret: "link" })}
       </div>
     `)
 

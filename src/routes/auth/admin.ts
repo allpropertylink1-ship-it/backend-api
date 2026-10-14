@@ -151,7 +151,7 @@ router.post("/admin-forgot-password", rateLimitMiddleware({ max: 3, windowMs: 30
           <a href="${config.adminUrl}/login/reset-password?token=${token}" style="color:#fff;text-decoration:none;font-size:14px;font-weight:600;display:inline-block">Reset Password</a>
         </td></tr>
       </table>
-      ${unsolicitedSecretNoticeHtml({ secret: "link", expiry: "1 hour" })}
+      ${unsolicitedSecretNoticeHtml({ secret: "link" })}
     `))
 
     res.json({ success: true })
