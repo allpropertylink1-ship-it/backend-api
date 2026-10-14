@@ -141,6 +141,26 @@ export function unsolicitedCodeSmsSuffix(): string {
   return "Didn't request it? Don't share this code."
 }
 
+/**
+ * Website origin host where the OTP form lives (canonical host - apex
+ * 308s to www). MUST equal the page origin or WebOTP domain binding
+ * will not fire. Only change alongside the canonical host.
+ */
+export const SMS_OTP_HOST = "www.allpropertylink.co.ke"
+
+/**
+ * Cross-platform OTP SMS: contiguous digits for iOS Messages / Gboard
+ * heuristics + origin-bound `@host #code` last line for the WebOTP API
+ * (Chrome/Edge/Opera one-tap autofill) and Safari domain-bound codes.
+ * Deliberately no `<#>` prefix - without a native app hash it buys
+ * nothing and the 140-char WebOTP budget needs the room.
+ * Single GSM-7 segment - do not lengthen without rechecking (see tests).
+ */
+export function otpSmsMessage(code: string, kind: "verification" | "login" = "verification"): string {
+  const label = kind === "login" ? "login code" : "verification code"
+  return `All Property Link ${label}: ${code}. Expires in ${OTP_EXPIRY_MINUTES} min. ${unsolicitedCodeSmsSuffix()}` + "\n@" + SMS_OTP_HOST + " #" + code
+}
+
 export function generateOtp(): string {
   return String(crypto.randomInt(0, 999999)).padStart(6, "0")
 }

@@ -12,6 +12,34 @@ async function persistEmailLog(entry: { to: string; subject: string; ok: boolean
   }
 }
 
+/**
+ * Plain-text fallback derived from the HTML body: parsers (Gmail copy-chip,
+ * iOS Mail detection) and spam filters see contiguous digits as text.
+ * Runs before sendEmail so the text part can never drift from the HTML.
+ */
+function htmlToPlainText(html: string): string {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<\/(p|div|table|tr|h1|h2|h3|h4|li)>/gi, "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&zwnj;|&#8205;/gi, "")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&middot;|&#183;/gi, " | ")
+    .replace(/&diams;|&#9670;/gi, "diamond")
+    .replace(/&copy;|&#169;/gi, "(c)")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&[a-z]+;/gi, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s*\n\s*\n+/g, "\n\n")
+    .trim()
+}
+
 export async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
   try {
     if (!config.brevo.apiKey) {
@@ -34,6 +62,7 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
         to: [{ email: to }],
         subject,
         htmlContent: html,
+        textContent: htmlToPlainText(html),
       }),
       signal: controller.signal,
     }).finally(() => clearTimeout(t))

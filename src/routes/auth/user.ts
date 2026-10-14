@@ -14,7 +14,7 @@ import {
   OTP_LENGTH, OTP_EXPIRY_MS, OTP_COOLDOWN_MS, OTP_EXPIRY_MINUTES,
   generateOtp, FRONTEND_URL, setTokenCookies, clearTokenCookies,
   baseEmailHtml, verifyMagicLink, rotateRefreshToken,
-  resolveCookieDomain, unsolicitedSecretNoticeHtml, unsolicitedCodeSmsSuffix,
+  resolveCookieDomain, unsolicitedSecretNoticeHtml, otpSmsMessage,
   emailEyebrow, emailTitle, emailLead, emailCodePanel, emailButton,
 } from "./common"
 import { normalizeKenyanPhone, phoneLookupVariants } from "../../lib/phone"
@@ -130,7 +130,7 @@ router.post("/send-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: "s
         ${unsolicitedSecretNoticeHtml({ secret: "code", resetUrl: `${FRONTEND_URL}/auth/forgot-password` })}
       `))
     } else if (type === "PHONE_VERIFICATION") {
-      const sms = await sendSms(identifier, `Your All Property Link verification code is: ${code}. It expires in ${OTP_EXPIRY_MINUTES} minutes. ${unsolicitedCodeSmsSuffix()}`)
+      const sms = await sendSms(identifier, otpSmsMessage(code))
       if (!sms.ok) {
         console.error("[AUTH] Send-OTP MobileSasa failure:", sms.code, sms.message)
         const err = smsErrorResponse(sms)
@@ -537,7 +537,7 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
         return
       }
     } else {
-      const sms = await sendSms(phoneNorm!, `Your All Property Link verification code is: ${code}. It expires in ${OTP_EXPIRY_MINUTES} minutes. ${unsolicitedCodeSmsSuffix()}`)
+      const sms = await sendSms(phoneNorm!, otpSmsMessage(code))
       if (!sms.ok) {
         console.error("[AUTH] Register MobileSasa failure:", sms.code, sms.message)
         const err = smsErrorResponse(sms)
@@ -660,7 +660,7 @@ router.post("/update-registration", rateLimitMiddleware({ max: 5, windowMs: 6000
         ${unsolicitedSecretNoticeHtml({ secret: "code", resetUrl: `${FRONTEND_URL}/auth/forgot-password` })}
       `))
     } else {
-      const sms = await sendSms(newPhoneNorm!, `Your All Property Link verification code is: ${code}. It expires in ${OTP_EXPIRY_MINUTES} minutes. ${unsolicitedCodeSmsSuffix()}`)
+      const sms = await sendSms(newPhoneNorm!, otpSmsMessage(code))
       if (!sms.ok) {
         console.error("[AUTH] Update-registration MobileSasa failure:", sms.code, sms.message)
         const err = smsErrorResponse(sms)
@@ -860,7 +860,7 @@ router.post("/phone-login", rateLimitMiddleware({ max: 3, windowMs: 60000, name:
       data: { identifier: phone, token: hashedCode, type: "PHONE_VERIFICATION", expiresAt },
     })
 
-    const sms = await sendSms(phone, `Your All Property Link login code is: ${code}. It expires in ${OTP_EXPIRY_MINUTES} minutes. ${unsolicitedCodeSmsSuffix()}`)
+    const sms = await sendSms(phone, otpSmsMessage(code, "login"))
     if (!sms.ok) {
       console.error("[AUTH] Phone-login MobileSasa failure:", sms.code, sms.message)
       const err = smsErrorResponse(sms)
