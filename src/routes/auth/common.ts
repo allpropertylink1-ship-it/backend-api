@@ -422,8 +422,7 @@ ${preheaderRow}
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px">
 <tr><td align="center" style="background:${t.cardBg};border:1px solid ${t.cardBorder};border-bottom:none;border-radius:10px 10px 0 0;padding:36px 40px 0">
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td align="center" style="padding:0"><img src="https://www.allpropertylink.co.ke/logo-email.png" width="120" height="88" alt="All Property Link" style="display:block;border:0;outline:none;width:120px;height:88px;max-width:120px;font-family:${EMAIL_FONT};font-size:14px;font-weight:700;letter-spacing:2px;color:${t.brand}" /></td></tr></table>
-<p style="margin:16px 0 0;font-family:${EMAIL_FONT};font-size:16px;font-weight:700;letter-spacing:3.5px;color:${t.brand}">ALL PROPERTY LINK</p>
-<p style="margin:6px 0 0;font-family:${EMAIL_FONT};font-size:10.5px;font-weight:600;letter-spacing:2px;color:${t.faint}">PROPERTIES &middot; LAND &middot; STAYS &middot; FUNDIS</p>
+<p style="margin:14px 0 0;font-family:${EMAIL_FONT};font-size:10.5px;font-weight:600;letter-spacing:2px;color:${t.faint}">PROPERTIES &middot; LAND &middot; STAYS &middot; FUNDIS</p>
 </td></tr>
 <tr><td style="background:${t.cardBg};border-left:1px solid ${t.cardBorder};border-right:1px solid ${t.cardBorder};padding:22px 40px 0">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
