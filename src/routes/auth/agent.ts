@@ -7,7 +7,7 @@ import { rateLimitMiddleware } from "../../middleware/rate-limit"
 import { sendEmail } from "../../services/email"
 import { config } from "../../config"
 import { normalizeKenyanPhone, phoneLookupVariants } from "../../lib/phone"
-import { setTokenCookies, clearTokenCookies, baseEmailHtml, FRONTEND_URL, SUPPORT_EMAIL, unsolicitedSecretNoticeHtml, emailEyebrow, emailTitle, emailLead, emailButton, emailAlertPanel } from "./common"
+import { setTokenCookies, clearTokenCookies, baseEmailHtml, FRONTEND_URL, SUPPORT_EMAIL, EMAIL_THEME, unsolicitedSecretNoticeHtml, emailEyebrow, emailTitle, emailLead, emailButton, emailAlertPanel } from "./common"
 
 const router = Router()
 
@@ -385,7 +385,7 @@ router.post("/agent-verify-email-change", rateLimitMiddleware({ max: 3, windowMs
         ${emailEyebrow("SECURITY NOTICE")}
         ${emailTitle("Email changed successfully")}
         ${emailLead(`The email on your APL Representative account has been changed from <strong>${oldEmail}</strong> to <strong>${newEmail}</strong>.`)}
-        ${emailAlertPanel("DIDN'T AUTHORIZE THIS CHANGE?", `Contact us immediately. Email <a href="mailto:${SUPPORT_EMAIL}" style="color:#286255;font-weight:600">${SUPPORT_EMAIL}</a> or use our <a href="${FRONTEND_URL}/contact" style="color:#286255;font-weight:600">contact form</a>.`)}
+        ${emailAlertPanel("DIDN'T AUTHORIZE THIS CHANGE?", `Contact us immediately. Email <a href="mailto:${SUPPORT_EMAIL}" style="color:${EMAIL_THEME.brandMid};font-weight:600">${SUPPORT_EMAIL}</a> or use our <a href="${FRONTEND_URL}/contact" style="color:${EMAIL_THEME.brandMid};font-weight:600">contact form</a>.`)}
       `),
     )
 
