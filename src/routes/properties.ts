@@ -843,7 +843,27 @@ router.get("/:slug", async (req: Request, res: Response) => {
       data: { viewCount: { increment: 1 } },
     }).catch(() => {})
 
-    res.json({ property })
+    // Seller activity snapshot for the contact card: number of live listings
+    // + cumulative views across ALL of the seller's listings (not just this
+    // one). The filter mirrors the public list endpoint (deletedAt: null) so
+    // the totals match the "More from this seller" rail buyers actually see.
+    const agentId = property.agentId
+    let agentStats: { listingCount: number; totalViews: number } | null = null
+    if (property.agent && agentId) {
+      const agentWhere = { agentId, deletedAt: null }
+      const [listingCount, viewsAgg] = await Promise.all([
+        prisma.property.count({ where: agentWhere }),
+        prisma.property.aggregate({ where: agentWhere, _sum: { viewCount: true } }),
+      ])
+      agentStats = { listingCount, totalViews: viewsAgg._sum.viewCount ?? 0 }
+    }
+
+    res.json({
+      property: {
+        ...property,
+        agent: property.agent ? { ...property.agent, ...(agentStats ?? {}) } : null,
+      },
+    })
   } catch (error) {
     console.error("[PROPERTIES]", "Property detail error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
