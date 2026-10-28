@@ -203,7 +203,7 @@ router.patch("/:id/moderate", requireAdmin, requirePermission("services", "write
         ...(moderationStatus === "APPROVED" ? { status: "ACTIVE" } : {}),
       },
     })
-    await invalidateCache("services:*")
+    await invalidateCache("services", "services:*")
 
     res.json({ success: true })
   } catch (error) {

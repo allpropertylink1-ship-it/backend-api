@@ -186,7 +186,7 @@ router.patch("/:id", requireAdmin, requirePermission("properties", "write"), asy
     }
 
     await prisma.property.update({ where: { id: String(req.params.id) }, data })
-    await invalidateCache("properties:*")
+    await invalidateCache("properties", "properties:*")
 
     if (property.agentId && req.body.moderationStatus === "APPROVED") {
       await createNotification({ userId: property.agentId, title: "Property Approved", message: `Your listing "${property.title}" has been approved and published.`, type: "LISTING_APPROVED", link: "/dashboard/listings" })

@@ -13,9 +13,16 @@ import { invalidateCache } from "../lib/cache-invalidate"
 import { getUploadsDir } from "../lib/uploads"
 import { runSavedSearchMatch } from "../lib/saved-search-matcher"
 import { notifyPriceDropForFavorites, notifyRemovalForFavorites } from "../lib/saved-alerts"
+import { featureFlagStore } from "../lib/feature-flags"
 import * as crypto from "crypto"
 import * as fs from "fs"
 import * as path from "path"
+
+// Admin-editable kill-switch for paid featured placement (enforced in the GET /
+// handler below). Featured placement is a product that is not on sale yet, so
+// every featured surface stays inert until an admin explicitly enables this flag
+// in admin → Feature flags. Fail-closed: an absent flag reads as disabled.
+export const FEATURED_PLACEMENT_FLAG = "featured_placement"
 
 const router = Router()
 
@@ -144,6 +151,27 @@ router.get("/", async (req: Request, res: Response) => {
     const featuredOnly = searchParams.get("featured") === "1"
     const featuredFirst = searchParams.get("featuredFirst") === "1"
 
+    // Paid-featured placement is gated behind `featured_placement` (see the
+    // constant). Fail-closed by construction: an absent flag or a read error
+    // keeps placement inert, so toggling `isFeatured` in the admin panel cannot
+    // light a "paid" surface for free while nothing is being sold. When off,
+    // ?featured=1 returns an empty set (the homepage strip stays hidden instead
+    // of promoting arbitrary listings) and ?featuredFirst=1 is ignored (browse
+    // and search stay newest-first). Only consulted on featured requests, so the
+    // hot unfiltered list path never pays the flag read.
+    let placementLive = false
+    if (featuredOnly || featuredFirst) {
+      try {
+        placementLive = (await featureFlagStore.findByKey(FEATURED_PLACEMENT_FLAG))?.enabled === true
+      } catch {
+        placementLive = false
+      }
+    }
+    if (featuredOnly && !placementLive) {
+      res.json({ properties: [], total: 0, page, pageSize: effectiveLimit, totalPages: 0 })
+      return
+    }
+
     const where = buildPropertyWhere({
       search,
       type,
@@ -182,7 +210,7 @@ router.get("/", async (req: Request, res: Response) => {
     // than a sort expression, because "featured" must decay on `featuredUntil`
     // — which Prisma cannot express inside orderBy. `total` still counts the
     // unsplit predicate, so pagination arithmetic is unchanged.
-    if (featuredFirst && !featuredOnly && defaultOrdering) {
+    if (featuredFirst && placementLive && !featuredOnly && defaultOrdering) {
       const now = new Date()
       const featuredWhere = { AND: [where, liveFeaturedWhere(now)] } as any
       const restWhere = { AND: [where, { NOT: liveFeaturedWhere(now) }] } as any

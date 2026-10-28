@@ -78,7 +78,7 @@ router.post("/", requireAdmin, requirePermission("services", "write"), async (re
         parentId: parentId ? String(parentId) : null,
       },
     })
-    await invalidateCache("services:*")
+    await invalidateCache("services", "services:*")
     res.status(201).json({ category })
   } catch (error) {
     console.error("[ADMIN/CATEGORIES]", "Create error:", error instanceof Error ? error.message : error)
@@ -138,7 +138,7 @@ router.post("/merge", requireAdmin, requirePermission("services", "write"), asyn
         },
       })
     }
-    await invalidateCache("services:*")
+    await invalidateCache("services", "services:*")
     res.json({ success: true, moved, deleted, plan })
   } catch (error) {
     console.error("[ADMIN/CATEGORIES]", "Merge error:", error instanceof Error ? error.message : error)
@@ -184,7 +184,7 @@ router.post("/seed-taxonomy", requireAdmin, requirePermission("services", "write
             children++;
           }
         }
-        await invalidateCache("services:*");
+        await invalidateCache("services", "services:*");
         await prisma.auditLog.create({
           data: {
             action: "SEED_TAXONOMY",
@@ -246,7 +246,7 @@ router.patch("/:id", requireAdmin, requirePermission("services", "write"), async
       return
     }
     const category = await prisma.serviceCategory.update({ where: { id }, data })
-    await invalidateCache("services:*")
+    await invalidateCache("services", "services:*")
     res.json({ category })
   } catch (error) {
     console.error("[ADMIN/CATEGORIES]", "Update error:", error instanceof Error ? error.message : error)
@@ -270,7 +270,7 @@ router.delete("/:id", requireAdmin, requirePermission("services", "write"), asyn
       return
     }
     await prisma.serviceCategory.delete({ where: { id } })
-    await invalidateCache("services:*")
+    await invalidateCache("services", "services:*")
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/CATEGORIES]", "Delete error:", error instanceof Error ? error.message : error)
