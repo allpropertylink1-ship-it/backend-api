@@ -20,13 +20,14 @@ export const SUPPORT_EMAIL = "support@allpropertylink.co.ke"
  *
  * Hard email-client constraints (Gmail / Outlook / Apple Mail):
  * table-based layout, fully inline styles, system type stacks only
- * (Georgia ships with every major OS), no webfonts, no background
- * images, no gradients. border-radius is progressive enhancement
+ * (no webfont can be relied on), no background images, no gradients.
+ * border-radius is progressive enhancement
  * (Outlook renders square corners - still looks intentional).
  *
  * Palette + type are the main site's tokens (app/globals.css):
  * primary #1E3A40, accent #E27A23, surface #FFFFFF, line #E5E7EB,
- * text #111827, muted #64748B; headings Roboto Slab, body Open Sans.
+ * text #111827, muted #64748B; headings + body both Noto Sans, degrading
+ * to the platform sans stack where Noto Sans is not installed.
  */
 export const EMAIL_THEME = {
   pageBg: "#E8F0F1",
@@ -46,8 +47,10 @@ export const EMAIL_THEME = {
   panelBorder: "#D6E2E4",
 } as const
 
-const EMAIL_FONT = `'Open Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,Helvetica,sans-serif`
-const EMAIL_SERIF = `'Roboto Slab',Georgia,'Times New Roman',serif`
+const EMAIL_FONT = `'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif`
+// Deliberate exception to the single-family rule: the OTP is transcribed by
+// humans, so it needs fixed advance widths to keep 6 characters scannable and
+// to stop I/l/1 and O/0 ambiguity. This is the only non-sans stack in email.
 const EMAIL_MONO = `Consolas,Menlo,'Courier New',monospace`
 
 /** Small-caps section label above the title. */
@@ -57,7 +60,7 @@ export function emailEyebrow(text: string): string {
 
 /** Email content title. Use once per email (the shell carries the brand). */
 export function emailTitle(text: string): string {
-  return `<h2 style="margin:0 0 12px;font-family:${EMAIL_SERIF};font-size:24px;font-weight:700;line-height:1.3;letter-spacing:-0.2px;color:${EMAIL_THEME.ink}">${text}</h2>`
+  return `<h2 style="margin:0 0 12px;font-family:${EMAIL_FONT};font-size:24px;font-weight:700;line-height:1.3;letter-spacing:-0.4px;color:${EMAIL_THEME.ink}">${text}</h2>`
 }
 
 /** Lead paragraph under the title. */

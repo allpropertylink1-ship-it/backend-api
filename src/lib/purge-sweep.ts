@@ -158,13 +158,34 @@ async function sweepServices(cutoff: Date): Promise<number> {
   return purged
 }
 
-export async function runPurgeSweep(now = new Date()): Promise<{ properties: number; services: number }> {
+async function expireFeatured(now: Date): Promise<number> {
+  // Paid placement decays on `featuredUntil`, but the admin toggle only sets
+  // `isFeatured` (routes/admin/properties.ts) — nothing clears it afterwards.
+  // Reads already bound `featuredUntil: { gte: now }` so an expired row is never
+  // publicly promoted, but the stale flag still misleads the admin UI and the
+  // lifecycle "expiring soon" panel. Flip it off here, once per sweep.
+  const { count } = await prisma.property.updateMany({
+    where: { isFeatured: true, featuredUntil: { lt: now } },
+    data: { isFeatured: false, featuredUntil: null },
+  })
+  if (count > 0) {
+    console.log(`[PURGE-SWEEP] retired ${count} expired featured placement(s)`)
+    try { await invalidateCache("properties", "properties:*") } catch {}
+  }
+  return count
+}
+
+export async function runPurgeSweep(now = new Date()): Promise<{ properties: number; services: number; featuredExpired: number }> {
   const cutoff = new Date(now.getTime() - PURGE_RETENTION_MS)
-  const [properties, services] = await Promise.all([sweepProperties(cutoff), sweepServices(cutoff)])
+  const [properties, services, featuredExpired] = await Promise.all([
+    sweepProperties(cutoff),
+    sweepServices(cutoff),
+    expireFeatured(now),
+  ])
   if (properties > 0 || services > 0) {
     console.log(`[PURGE-SWEEP] auto-purged ${properties} properties, ${services} services`)
   }
-  return { properties, services }
+  return { properties, services, featuredExpired }
 }
 
 export function startPurgeScheduler(intervalMs = 6 * 60 * 60 * 1000): NodeJS.Timeout {

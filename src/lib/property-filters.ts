@@ -22,6 +22,20 @@ export interface PropertyListFilter {
   hasMultipleUnits?: string
   /** Explicit slug allowlist (guest favorites batch fetch). */
   slugs?: string[]
+  /** Restrict to listings with an UNEXPIRED paid-featured window. */
+  featured?: boolean
+  /** Clock injection for tests; defaults to now. Only consulted with `featured`. */
+  now?: Date
+}
+
+/**
+ * Paid-featured predicate. `featuredUntil` is stamped by the admin toggle
+ * (routes/admin/properties.ts) 30 days ahead, so `isFeatured` alone can stay
+ * true on an expired row between sweeps — the `gte` bound is what actually
+ * retires the placement and must never be dropped by callers.
+ */
+export function liveFeaturedWhere(now: Date): Record<string, unknown> {
+  return { isFeatured: true, featuredUntil: { gte: now } }
 }
 
 export function buildPropertyWhere(f: PropertyListFilter): Record<string, unknown> {
@@ -31,6 +45,10 @@ export function buildPropertyWhere(f: PropertyListFilter): Record<string, unknow
     isPublished: true,
   }
   const and: Record<string, unknown>[] = []
+
+  if (f.featured) {
+    Object.assign(where, liveFeaturedWhere(f.now ?? new Date()))
+  }
 
   if (f.slugs && f.slugs.length > 0) {
     where.slug = { in: f.slugs }

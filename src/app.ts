@@ -89,8 +89,14 @@ app.use(cacheHeaders)
 // CSRF protection for mutation requests
 app.use(csrfProtection)
 
-// Public GET caching
-app.use("/api/properties", cacheGetResponse({ ttl: 120, keyPrefix: "properties" }))
+// Public GET caching.
+// TTL is the FALLBACK bound on staleness, not the normal path: mutations evict
+// these keys via invalidateCache(). The response cache is an in-process Map, so
+// on a multi-worker Passenger app an eviction only reaches the worker that
+// served the write and the others age out on TTL — kept short (30s) so that
+// worst case stays inside the ~60s freshness budget the homepage shelves rely
+// on (they sit behind a further 60s ISR revalidate on the frontend).
+app.use("/api/properties", cacheGetResponse({ ttl: 30, keyPrefix: "properties" }))
 app.use("/api/services", cacheGetResponse({ ttl: 60, keyPrefix: "services" }))
 app.use("/api/reviews", cacheGetResponse({ ttl: 30, keyPrefix: "reviews" }))
 app.use("/api/health", cacheGetResponse({ ttl: 30, keyPrefix: "health" }))

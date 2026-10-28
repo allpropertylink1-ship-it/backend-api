@@ -704,6 +704,8 @@ router.post("/create", authenticate, requireServiceProvider, async (req: Request
       },
     })
 
+    try { await invalidateCache("services", "services:*") } catch {}
+
     res.status(201).json({ service: withCategories(service as unknown as { category: unknown; extraCategories: { category: unknown }[] }) })
   } catch (error) {
     console.error("[SERVICES]", "Create error:", error instanceof Error ? error.message : error)
@@ -796,6 +798,8 @@ router.patch("/:id", authenticate, requireServiceProvider, async (req: Request, 
         },
       })
     })
+
+    try { await invalidateCache("services", "services:*") } catch {}
 
     res.json({ service: withCategories(service as unknown as { category: unknown; extraCategories: { category: unknown }[] }) })
   } catch (error) {

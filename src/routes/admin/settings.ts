@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
+import { normalizeNotificationPolicy } from "../../lib/notification-policy"
 
 export const DEFAULT_SETTINGS = { platformName: "All Property Link", platformUrl: "https://allpropertylink.com", contactEmail: "info@allpropertylink.com", fromName: "All Property Link", fromEmail: "noreply@allpropertylink.com", replyTo: "info@allpropertylink.com", businessNumber: "+254 700 000 000", responseTime: "1hour", maintenanceMode: false, maintenanceTitle: "We'll be back shortly", maintenanceMessage: "Our site is currently undergoing scheduled maintenance. Thank you for your patience and understanding." }
 
@@ -19,7 +20,13 @@ router.get("/", requireAdmin, requirePermission("settings", "read"), async (_req
 
 async function saveSettings(req: Request, res: Response) {
   try {
-    const merged = { ...DEFAULT_SETTINGS, ...req.body }
+    const body = { ...req.body } as Record<string, unknown>
+    // The notification channel policy is a nested matrix — sanitize it so
+    // only known categories/channels/booleans persist (never committed junk).
+    if (body.notificationPolicy !== undefined) {
+      body.notificationPolicy = normalizeNotificationPolicy(body.notificationPolicy) as unknown
+    }
+    const merged = { ...DEFAULT_SETTINGS, ...body }
     await prisma.platformSettings.upsert({
       where: { id: "singleton" },
       update: { settings: merged },

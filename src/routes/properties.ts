@@ -7,7 +7,7 @@ import { rateLimitMiddleware } from "../middleware/rate-limit"
 import { uniqueSlug } from "../lib/slug"
 import { suggestSeo } from "../lib/seo-suggest"
 import { SUB_TYPES } from "../lib/validations"
-import { buildPropertyWhere } from "../lib/property-filters"
+import { buildPropertyWhere, liveFeaturedWhere } from "../lib/property-filters"
 import { cleanCityCounts } from "../lib/cities"
 import { invalidateCache } from "../lib/cache-invalidate"
 import { getUploadsDir } from "../lib/uploads"
@@ -37,6 +37,19 @@ const UNIT_LIST_SELECT = {
 
 // Full unit payload for detail / edit views.
 const UNIT_DETAIL_ORDER = { createdAt: "asc" } as const
+
+// Card projection for every public list path (latest shelves, featured strip,
+// browse/search). Shared by the plain and featured-first queries so both
+// stages return byte-identical shapes to the frontend.
+const PROPERTY_CARD_SELECT = {
+  id: true, slug: true, title: true, price: true, currency: true,
+  propertyType: true, listingPurpose: true, status: true, city: true, region: true,
+  bedrooms: true, bathrooms: true, area: true, images: true, coverImage: true,
+  isFeatured: true, createdAt: true,
+  hasMultipleUnits: true, unitMixDescription: true,
+  units: { select: UNIT_LIST_SELECT },
+  agent: { select: { id: true, firstName: true, lastName: true, avatar: true, phone: true, companyName: true, userTypes: true } },
+} as const
 
 const EDITABLE_SNAPSHOT = [...PROPERTY_EDITABLE, "slug"] as const
 
@@ -128,6 +141,9 @@ router.get("/", async (req: Request, res: Response) => {
     // cap so the returned set covers (up to 200) saved listings.
     const effectiveLimit = slugs.length > 0 ? Math.min(200, Math.max(limit, slugs.length)) : limit
 
+    const featuredOnly = searchParams.get("featured") === "1"
+    const featuredFirst = searchParams.get("featuredFirst") === "1"
+
     const where = buildPropertyWhere({
       search,
       type,
@@ -141,6 +157,7 @@ router.get("/", async (req: Request, res: Response) => {
       unitType: searchParams.get("unitType") || "",
       hasMultipleUnits: searchParams.get("hasMultipleUnits") || "",
       slugs,
+      featured: featuredOnly,
     })
 
     const allowedSort = ["createdAt", "price", "viewCount"]
@@ -149,21 +166,74 @@ router.get("/", async (req: Request, res: Response) => {
       ? { [sort]: order }
       : { createdAt: "desc" }
 
+    // An explicit sort is a direct instruction about ranking ("price: low to
+    // high"). Honouring featuredFirst there would look like a broken sort, so
+    // paid placement only preempts the default newest-first ordering. Derived
+    // from the resolved `orderBy` rather than param presence, because every
+    // frontend list view always sends sort=createdAt&order=desc for its default
+    // state — a `!== null` check would disable featuredFirst everywhere.
+    const defaultOrdering =
+      Object.keys(orderBy).length === 1 &&
+      (orderBy as { createdAt?: string }).createdAt === "desc"
+
+    // featuredFirst pins live featured listings to the front of the result set
+    // as a prefix, then continues with the caller's normal ordering. Implemented
+    // as two windows over disjoint predicates (featured / NOT featured) rather
+    // than a sort expression, because "featured" must decay on `featuredUntil`
+    // — which Prisma cannot express inside orderBy. `total` still counts the
+    // unsplit predicate, so pagination arithmetic is unchanged.
+    if (featuredFirst && !featuredOnly && defaultOrdering) {
+      const now = new Date()
+      const featuredWhere = { AND: [where, liveFeaturedWhere(now)] } as any
+      const restWhere = { AND: [where, { NOT: liveFeaturedWhere(now) }] } as any
+      const offset = (page - 1) * effectiveLimit
+
+      const [featuredCount, total] = await Promise.all([
+        prisma.property.count({ where: featuredWhere }),
+        prisma.property.count({ where: where as any }),
+      ])
+      const totalPages = Math.ceil(total / effectiveLimit)
+
+      if (offset >= featuredCount) {
+        // Entirely past the featured prefix: page out of the rest only.
+        const properties = await prisma.property.findMany({
+          where: restWhere,
+          orderBy: orderBy as any,
+          skip: offset - featuredCount,
+          take: effectiveLimit,
+          select: PROPERTY_CARD_SELECT,
+        })
+        res.json({ properties, total, page, pageSize: effectiveLimit, totalPages })
+        return
+      }
+
+      const featured = await prisma.property.findMany({
+        where: featuredWhere,
+        orderBy: { createdAt: "desc" },
+        skip: offset,
+        take: Math.min(effectiveLimit, featuredCount - offset),
+        select: PROPERTY_CARD_SELECT,
+      })
+      const shortfall = effectiveLimit - featured.length
+      const filler = shortfall > 0
+        ? await prisma.property.findMany({
+            where: restWhere,
+            orderBy: orderBy as any,
+            take: shortfall,
+            select: PROPERTY_CARD_SELECT,
+          })
+        : []
+      res.json({ properties: [...featured, ...filler], total, page, pageSize: effectiveLimit, totalPages })
+      return
+    }
+
     const [properties, total] = await Promise.all([
       prisma.property.findMany({
         where: where as any,
         orderBy: orderBy as any,
         skip: (page - 1) * effectiveLimit,
         take: effectiveLimit,
-        select: {
-          id: true, slug: true, title: true, price: true, currency: true,
-          propertyType: true, listingPurpose: true, status: true, city: true, region: true,
-          bedrooms: true, bathrooms: true, area: true, images: true, coverImage: true,
-          isFeatured: true, createdAt: true,
-          hasMultipleUnits: true, unitMixDescription: true,
-          units: { select: UNIT_LIST_SELECT },
-          agent: { select: { id: true, firstName: true, lastName: true, avatar: true, phone: true, companyName: true, userTypes: true } },
-        },
+        select: PROPERTY_CARD_SELECT,
       }),
       prisma.property.count({ where: where as any }),
     ])
@@ -318,7 +388,7 @@ router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AG
       },
     })
 
-    await invalidateCache("properties:*")
+    await invalidateCache("properties", "properties:*")
 
     // Saved-search match alerts — fire-and-forget, owner-created listing.
     // NEVER invoked from admin import/fixture/migration routes (spam guard).
@@ -531,7 +601,7 @@ router.patch("/:id", authenticate, rateLimitMiddleware({ max: 40, windowMs: 60 *
     }
 
     if (Object.keys(data).length > 0 || unitsPatch !== null) {
-      try { await invalidateCache("properties:*") } catch {}
+      try { await invalidateCache("properties", "properties:*") } catch {}
     }
 
     // Favorites alerts: compare the pre-edit DECIMAL snapshot against the

@@ -14,6 +14,7 @@ import { invalidateCache } from "../../lib/cache-invalidate"
 import { getUploadsDir } from "../../lib/uploads"
 import { runSavedSearchMatch } from "../../lib/saved-search-matcher"
 import { notifyPriceDropForFavorites, notifyRemovalForFavorites } from "../../lib/saved-alerts"
+import { getNotificationPolicy, resolveChannelDecision, resolveUserCategory } from "../../lib/notification-policy"
 import { createNotification } from "../../services/notification"
 import { sendListingCreatedByRepEmail } from "../../services/email"
 import { userIssues, listingIssues } from "../../lib/issues"
@@ -456,7 +457,7 @@ router.patch(
       property = await prisma.property.update({ where: { id: propertyId }, data })
     }
 
-    try { await invalidateCache("properties:*") } catch { /* best-effort */ }
+    try { await invalidateCache("properties", "properties:*") } catch { /* best-effort */ }
 
     // Favorites alerts: snapshot price BEFORE (received above) and compare
     // against the final headline after the commit — rep edits recompute
@@ -530,7 +531,7 @@ router.delete(
       data: { deletedAt: new Date() },
     })
 
-    try { await invalidateCache("properties:*") } catch { /* best-effort */ }
+    try { await invalidateCache("properties", "properties:*") } catch { /* best-effort */ }
 
     // Favorites alerts: anyone who shortlisted this listing learns it's gone.
     void notifyRemovalForFavorites({ propertyId, title: existing.title })
@@ -710,7 +711,7 @@ router.post(
     // 1. Verify referral belongs to this agent
     const referral = await prisma.user.findFirst({
       where: { id: referralId, aplAgentId: agentId, deletedAt: null },
-      select: { id: true, email: true, firstName: true, lastName: true, kycStatus: true },
+      select: { id: true, email: true, firstName: true, lastName: true, kycStatus: true, primaryUserType: true, userTypes: true },
     })
     if (!referral) {
       return res.status(404).json({ error: "Referred user not found" })
@@ -804,14 +805,19 @@ router.post(
         link: `/properties/${data.city.toLowerCase()}/${property.slug}`,
       })
 
-      // Email notification
+      // Email notification (admin channel policy master gate: email blocked for
+      // the referral's category = no listing-created email either).
       if (referral.email) {
-        await sendListingCreatedByRepEmail({
-          to: referral.email,
-          userFirstName: referral.firstName,
-          listingTitle: data.title,
-          listingUrl: `${config.frontendUrl}/properties/${data.city.toLowerCase()}/${property.slug}`,
-        })
+        const channelPolicy = await getNotificationPolicy()
+        const allowsEmail = resolveChannelDecision(channelPolicy, resolveUserCategory(referral.primaryUserType, referral.userTypes), "email")
+        if (allowsEmail) {
+          await sendListingCreatedByRepEmail({
+            to: referral.email,
+            userFirstName: referral.firstName,
+            listingTitle: data.title,
+            listingUrl: `${config.frontendUrl}/properties/${data.city.toLowerCase()}/${property.slug}`,
+          })
+        }
       }
     } catch (e) {
       console.error("[AGENT/CREATE_PROPERTY]", "Notification error:", e)
@@ -819,6 +825,10 @@ router.post(
 
     // Saved-search match alerts — fire-and-forget, rep-created listing.
     void runSavedSearchMatch(property.id, { source: "rep" })
+
+    // Evict the cached public GETs so the new listing reaches the homepage
+    // shelves on the next request instead of after the TTL ages out.
+    try { await invalidateCache("properties", "properties:*") } catch { /* best-effort */ }
 
     res.status(201).json({ property })
   }
@@ -1126,6 +1136,8 @@ router.post(
     } catch (e) {
       console.error("[AGENT/CREATE_SERVICE]", "Notification error:", e)
     }
+
+    try { await invalidateCache("services", "services:*") } catch { /* best-effort */ }
 
     res.status(201).json({ service })
   }

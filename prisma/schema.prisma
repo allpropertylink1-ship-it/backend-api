@@ -396,6 +396,9 @@ model Property {
   @@index([moderationStatus])
   @@index([expiresAt])
   @@index([listingPurpose])
+  // Paid-featured placement (GET /api/properties?featured=1 / featuredFirst=1).
+  // Both columns are filtered together on every featured read.
+  @@index([isFeatured, featuredUntil])
 
   @@map("properties")
 }

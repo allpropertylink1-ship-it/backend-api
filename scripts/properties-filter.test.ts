@@ -10,7 +10,7 @@
  */
 
 import assert from "node:assert/strict"
-import { buildPropertyWhere } from "../src/lib/property-filters"
+import { buildPropertyWhere, liveFeaturedWhere } from "../src/lib/property-filters"
 
 let passed = 0
 function check(name: string, fn: () => void) {
@@ -129,6 +129,47 @@ check("slugs composes with other filters", () => {
 check("empty slugs leaves the where untouched", () => {
   const where = buildPropertyWhere({ slugs: [] })
   assert.deepEqual(where, { deletedAt: null, moderationStatus: "APPROVED", isPublished: true })
+})
+
+check("featured absent leaves the where untouched", () => {
+  const where = buildPropertyWhere({})
+  assert.ok(!("isFeatured" in where))
+  assert.ok(!("featuredUntil" in where))
+})
+
+// 11. Paid-featured placement. The `featuredUntil: { gte }` bound is the whole
+// point — `isFeatured` alone stays true on an expired row until the sweep
+// clears it, so a predicate without the bound would keep promoting dead
+// placements. Assert the shape, not just the flag.
+check("featured pins isFeatured AND an unexpired featuredUntil bound", () => {
+  const now = new Date("2026-10-28T12:00:00.000Z")
+  const where = buildPropertyWhere({ featured: true, now })
+  assert.equal(where.isFeatured, true)
+  assert.deepEqual(where.featuredUntil, { gte: now })
+})
+
+check("featured composes with type and the moderation gate", () => {
+  const now = new Date("2026-10-28T12:00:00.000Z")
+  const where = buildPropertyWhere({ featured: true, type: "APARTMENT", now })
+  assert.equal(where.propertyType, "APARTMENT")
+  assert.equal(where.isFeatured, true)
+  assert.deepEqual(where.featuredUntil, { gte: now })
+  assert.equal(where.deletedAt, null)
+  assert.equal(where.moderationStatus, "APPROVED")
+  assert.equal(where.isPublished, true)
+})
+
+check("featured defaults to the live clock when none is injected", () => {
+  const before = Date.now()
+  const where = buildPropertyWhere({ featured: true })
+  const bound = (where.featuredUntil as { gte: Date }).gte
+  assert.ok(bound instanceof Date)
+  assert.ok(bound.getTime() >= before - 1000)
+})
+
+check("liveFeaturedWhere keeps the gte bound (never a bare equality)", () => {
+  const now = new Date("2026-10-28T12:00:00.000Z")
+  assert.deepEqual(liveFeaturedWhere(now), { isFeatured: true, featuredUntil: { gte: now } })
 })
 
 console.log(`\nAll property-filter scenarios passed (${passed})`)
