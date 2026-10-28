@@ -54,3 +54,29 @@ export function phoneLookupVariants(normalized: string): string[] {
 export function isValidKenyanPhone(input: unknown): boolean {
   return normalizeKenyanPhone(input) !== null
 }
+
+/**
+ * Generalize any stored/entered phone to E.164 for outbound ALERT channels
+ * (SMS/WhatsApp delivery), not auth. Unlike normalizeKenyanPhone this accepts
+ * any international number so diaspora buyers can receive alerts:
+ *  - Kenyan shapes (9/10/12-digit, +254, 07xx) → +254XXXXXXXXX
+ *  - Other prefixes: "+442071234567" → +442071234567 (kept as-is, validated)
+ *  - Bare digits without '+' that are not a recognizable Kenyan shape and do
+ *    not start with 0 → treated as country-coded international (+<digits>).
+ *  - 0-prefixed non-Kenyan, landline 0-prefixed, or too short → null (reject).
+ * Returns digits-only E.164 without the leading '+'.
+ */
+export function normalizeE164(input: unknown): string | null {
+  if (typeof input !== "string") return null
+  const trimmed = input.trim()
+  if (!trimmed) return null
+  const digits = trimmed.replace(/\D/g, "")
+  if (digits.length < 8 || digits.length > 15) return null
+
+  const kenyan = normalizeKenyanPhone(trimmed)
+  if (kenyan) return kenyan.slice(1)
+
+  if (trimmed.startsWith("+")) return digits
+  if (trimmed.startsWith("0")) return null
+  return digits
+}

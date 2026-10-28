@@ -11,6 +11,8 @@ import { buildPropertyWhere } from "../lib/property-filters"
 import { cleanCityCounts } from "../lib/cities"
 import { invalidateCache } from "../lib/cache-invalidate"
 import { getUploadsDir } from "../lib/uploads"
+import { runSavedSearchMatch } from "../lib/saved-search-matcher"
+import { notifyPriceDropForFavorites, notifyRemovalForFavorites } from "../lib/saved-alerts"
 import * as crypto from "crypto"
 import * as fs from "fs"
 import * as path from "path"
@@ -121,6 +123,10 @@ router.get("/", async (req: Request, res: Response) => {
     const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "12")))
     const sort = searchParams.get("sort") || "createdAt"
     const order = (searchParams.get("order") || "desc").toLowerCase()
+    const slugs = (searchParams.get("slugs") || "").split(",").map((s) => s.trim()).filter(Boolean)
+    // Guest favorites: explicit slug allowlist overrides the default 12-item
+    // cap so the returned set covers (up to 200) saved listings.
+    const effectiveLimit = slugs.length > 0 ? Math.min(200, Math.max(limit, slugs.length)) : limit
 
     const where = buildPropertyWhere({
       search,
@@ -134,6 +140,7 @@ router.get("/", async (req: Request, res: Response) => {
       includeLand: searchParams.get("includeLand") === "1",
       unitType: searchParams.get("unitType") || "",
       hasMultipleUnits: searchParams.get("hasMultipleUnits") || "",
+      slugs,
     })
 
     const allowedSort = ["createdAt", "price", "viewCount"]
@@ -146,8 +153,8 @@ router.get("/", async (req: Request, res: Response) => {
       prisma.property.findMany({
         where: where as any,
         orderBy: orderBy as any,
-        skip: (page - 1) * limit,
-        take: limit,
+        skip: (page - 1) * effectiveLimit,
+        take: effectiveLimit,
         select: {
           id: true, slug: true, title: true, price: true, currency: true,
           propertyType: true, listingPurpose: true, status: true, city: true, region: true,
@@ -165,8 +172,8 @@ router.get("/", async (req: Request, res: Response) => {
       properties,
       total,
       page,
-      pageSize: limit,
-      totalPages: Math.ceil(total / limit),
+      pageSize: effectiveLimit,
+      totalPages: Math.ceil(total / effectiveLimit),
     })
   } catch (error) {
     console.error("[PROPERTIES]", "Properties list error:", error instanceof Error ? error.message : error)
@@ -312,6 +319,10 @@ router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AG
     })
 
     await invalidateCache("properties:*")
+
+    // Saved-search match alerts — fire-and-forget, owner-created listing.
+    // NEVER invoked from admin import/fixture/migration routes (spam guard).
+    void runSavedSearchMatch(property.id, { source: "user" })
 
     res.status(201).json({ property })
   } catch (error) {
@@ -523,6 +534,20 @@ router.patch("/:id", authenticate, rateLimitMiddleware({ max: 40, windowMs: 60 *
       try { await invalidateCache("properties:*") } catch {}
     }
 
+    // Favorites alerts: compare the pre-edit DECIMAL snapshot against the
+    // FINAL headline price after the commit (unit edits recompute headline =
+    // min unit price), so a drop from a unit change is caught too.
+    if (data.price !== undefined || unitsPatch !== null) {
+      try {
+        const after = await prisma.property.findUnique({ where: { id: propertyId }, select: { price: true } })
+        await notifyPriceDropForFavorites({
+          propertyId,
+          oldPrice: existing.price,
+          newPrice: after?.price ?? existing.price,
+        })
+      } catch { /* best-effort — never fail the edit */ }
+    }
+
     if (isRep) {
       try {
         const newSnapshot = updated ? editableSnapshot(updated as unknown as Record<string, unknown>) : oldSnapshot
@@ -587,6 +612,9 @@ router.delete("/:id", authenticate, async (req: Request, res: Response) => {
     })
 
     try { await invalidateCache("properties", "properties:*") } catch {}
+
+    // Tell anyone who favorited this listing that it's been taken down.
+    void notifyRemovalForFavorites({ propertyId, title: existing.title })
 
     if (isRep) {
       try {
@@ -797,11 +825,11 @@ router.get("/cities", async (req: Request, res: Response) => {
     const { searchParams: cityParams } = new URL(req.url, `http://${req.headers.host}`)
     const cityType = cityParams.get("type") || ""
     // Phase 3 (2026-09): counts include every type (LAND included) unless
-    // ?type= narrows it — mirrors the listing default above.
-    const cityWhere: Record<string, unknown> = { deletedAt: null }
-    if (cityType) {
-      cityWhere.propertyType = cityType
-    }
+    // ?type= narrows it — mirrors the listing default above. Release B:
+    // reuse buildPropertyWhere so city counts apply the SAME moderation
+    // predicate as the public listing (deletedAt + APPROVED + isPublished),
+    // keeping counts honest against what a click actually shows.
+    const cityWhere = buildPropertyWhere({ type: cityType })
     const cities = await prisma.property.groupBy({
       by: ["city"],
       where: cityWhere as any,

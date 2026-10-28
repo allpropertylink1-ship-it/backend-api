@@ -12,6 +12,8 @@ import { uniqueSlug } from "../../lib/slug"
 import { propertyCreateSchema, SUB_TYPES, type PropertyCreateInput } from "../../lib/validations"
 import { invalidateCache } from "../../lib/cache-invalidate"
 import { getUploadsDir } from "../../lib/uploads"
+import { runSavedSearchMatch } from "../../lib/saved-search-matcher"
+import { notifyPriceDropForFavorites, notifyRemovalForFavorites } from "../../lib/saved-alerts"
 import { createNotification } from "../../services/notification"
 import { sendListingCreatedByRepEmail } from "../../services/email"
 import { userIssues, listingIssues } from "../../lib/issues"
@@ -456,6 +458,23 @@ router.patch(
 
     try { await invalidateCache("properties:*") } catch { /* best-effort */ }
 
+    // Favorites alerts: snapshot price BEFORE (received above) and compare
+    // against the final headline after the commit — rep edits recompute
+    // headline = min(unit price) when units change, so a drop from a unit
+    // change is caught here too.
+    if (data.price !== undefined || unitsPatch !== null) {
+      try {
+        const after = await prisma.property.findUnique({ where: { id: propertyId }, select: { price: true } })
+        await notifyPriceDropForFavorites({
+          propertyId,
+          oldPrice: (existing as { price?: Prisma.Decimal | null }).price ?? null,
+          newPrice: after?.price ?? null,
+        })
+      } catch (e) {
+        console.error("[AGENT/EDIT_PROPERTY]", "Price-drop notify error:", e)
+      }
+    }
+
     try {
       await prisma.auditLog.create({
         data: {
@@ -512,6 +531,9 @@ router.delete(
     })
 
     try { await invalidateCache("properties:*") } catch { /* best-effort */ }
+
+    // Favorites alerts: anyone who shortlisted this listing learns it's gone.
+    void notifyRemovalForFavorites({ propertyId, title: existing.title })
 
     try {
       await prisma.auditLog.create({
@@ -794,6 +816,9 @@ router.post(
     } catch (e) {
       console.error("[AGENT/CREATE_PROPERTY]", "Notification error:", e)
     }
+
+    // Saved-search match alerts — fire-and-forget, rep-created listing.
+    void runSavedSearchMatch(property.id, { source: "rep" })
 
     res.status(201).json({ property })
   }

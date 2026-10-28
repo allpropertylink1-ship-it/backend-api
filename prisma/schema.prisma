@@ -94,6 +94,12 @@ enum NotificationType {
   NEW_REVIEW
 }
 
+enum FavoritedType {
+  PROPERTY
+  SERVICE
+  AGENT
+}
+
 model User {
   id                String    @id @default(uuid())
   email             String?   @unique
@@ -129,6 +135,9 @@ model User {
   agentLicense     String?
   agencyName       String?
   notificationPrefs Json?
+  // Favorites: per-user opt-in for WhatsApp price-drop alerts (default off;
+  // WhatsApp is billed per business-initiated conversation).
+  notifyPriceDropWhatsApp Boolean @default(false)
   onboardingComplete Boolean @default(false)
 
   kycStatus        KycStatus    @default(NONE)
@@ -172,6 +181,8 @@ model User {
   accounts           Account[]
   sessions           Session[]
   notifications      Notification[]
+  favorites          Favorite[] @relation("UserFavorites")
+  savedSearches      SavedSearch[]
   refreshTokens      RefreshToken[]
   kycDocuments       KycDocument[]
   pdfFiles           PdfFile[]
@@ -223,6 +234,7 @@ model AplAgent {
   users User[]
   disputes Dispute[]
   paymentClaims PaymentClaim[]
+  favorites Favorite[] @relation("AgentFavorites")
 
   @@map("apl_agents")
 }
@@ -375,6 +387,7 @@ model Property {
   agentId   String?
 
   claims PaymentClaim[]
+  favorites Favorite[] @relation("PropertyFavorites")
 
   @@index([agentId])
   @@index([city, propertyType, moderationStatus])
@@ -490,6 +503,7 @@ model ServiceListing {
   // `categoryId` stays the primary shelf (backward compatible); rows here are
   // the additional ones. Guarded by the same specialty check as the primary.
   extraCategories ServiceListingCategory[]
+  favorites Favorite[] @relation("ServiceFavorites")
 
   @@index([userId])
   @@index([categoryId])
@@ -808,4 +822,83 @@ model EmailLog {
   @@index([createdAt])
   @@index([ok])
   @@map("email_logs")
+}
+
+// ---- Favorites (polymorphic shortlists) ----
+// Single table with three nullable FKs: preserves real FK integrity + cascade
+// (no polymorphic `targetId` hacks). Exactly-one-FK is enforced by the per-type
+// API subroutes (favorites/properties/:id, /services/:id, /agents/:id). Postgres
+// treats NULLs as distinct, so the three composite uniques never collide.
+model Favorite {
+  id         String        @id @default(uuid())
+  userId     String
+  targetType FavoritedType
+  propertyId String?
+  serviceId  String?
+  agentId    String?
+  createdAt  DateTime      @default(now())
+
+  user     User           @relation("UserFavorites", fields: [userId], references: [id], onDelete: Cascade)
+  property Property?      @relation("PropertyFavorites", fields: [propertyId], references: [id], onDelete: Cascade)
+  service  ServiceListing? @relation("ServiceFavorites", fields: [serviceId], references: [id], onDelete: Cascade)
+  agent    AplAgent?      @relation("AgentFavorites", fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, propertyId])
+  @@unique([userId, serviceId])
+  @@unique([userId, agentId])
+  @@index([propertyId])
+  @@index([serviceId])
+  @@index([agentId])
+  @@index([userId, targetType])
+  @@map("favorites")
+}
+
+// ---- Saved searches (the FAQ-advertised "save a search, get alerts") ----
+// `criteria` is { query?, city?, propertyType?, listingPurpose?, minPrice?,
+// maxPrice?, bedrooms? } — AND semantics mirroring buildPropertyWhere. Channel
+// toggles are per-search (per-feature; global User.notificationPrefs
+// consolidation is a deferred follow-up).
+model SavedSearch {
+  id         String   @id @default(uuid())
+  userId     String
+  name       String?
+  criteria   Json
+  active     Boolean  @default(true)
+  notifyEmail     Boolean @default(false)
+  notifySms       Boolean @default(false)
+  notifyWhatsApp  Boolean @default(false)
+  lastMatchedAt   DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([active])
+  @@map("saved_searches")
+}
+
+// ---- WhatsApp delivery truth (mirrors sms_logs) ----
+model WhatsAppLog {
+  id              String  @id @default(uuid())
+  waId            String
+  templateName    String
+  parameters      Json
+  purpose         String?
+  userId          String?
+  ok              Boolean
+  code            String
+  providerMessage String?
+  messageId       String?  @unique
+  deliveryStatus  String?
+  deliveredAt     DateTime?
+  error           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([waId])
+  @@index([messageId])
+  @@index([createdAt])
+  @@index([ok])
+  @@map("whatsapp_logs")
 }

@@ -10,10 +10,12 @@ export const KENYA_REGIONS = [
 
 const router = Router()
 
-router.get("/", async (_req: Request, res: Response) => {
+router.get("/", async (req: Request, res: Response) => {
   try {
+    // Guest favorites batch fetch: ?ids=a,b,c narrows to ACTIVE reps in the set.
+    const ids = (req.query.ids as string | undefined || "").split(",").map((s) => s.trim()).filter(Boolean)
     const agents = await prisma.aplAgent.findMany({
-      where: { status: "ACTIVE" },
+      where: { status: "ACTIVE", ...(ids.length > 0 ? { id: { in: ids } } : {}) },
       orderBy: { fullName: "asc" },
       select: {
         id: true,

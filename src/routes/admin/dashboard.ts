@@ -49,7 +49,7 @@ router.get("/", requireAdmin, requirePermission("dashboard", "read"), async (_re
     const startOfTodayNairobiUtc = Date.parse(`${nairobiTodayStr}T00:00:00Z`) - NAIROBI_OFFSET_MS
     const thirtyDaysAgo = new Date(startOfTodayNairobiUtc - 29 * 24 * 60 * 60 * 1000)
 
-    const [totalUsers, pendingApprovals, activeProperties, pendingReviews, kycPending, totalAgents, totalServices, totalReviews, unreadMessages, recentRegistrations, userRegistrations, topCities, recentProperties, recentServices, pendingClaimsCount, oldestPendingClaim, openDisputesCount, oldestOpenDispute, unresolvedContactsCount, oldestUnresolvedContact, oldestUnreadMessage, oldestPendingApproval, oldestKycPending, oldestPendingReview] = await Promise.all([
+    const [totalUsers, pendingApprovals, activeProperties, pendingReviews, kycPending, totalAgents, totalServices, totalReviews, unreadMessages, recentRegistrations, userRegistrations, topCities, recentProperties, recentServices, pendingClaimsCount, oldestPendingClaim, openDisputesCount, oldestOpenDispute, unresolvedContactsCount, oldestUnresolvedContact, oldestUnreadMessage, oldestPendingApproval, oldestKycPending, oldestPendingReview, mostSavedProperties, totalFavorites] = await Promise.all([
       prisma.user.count({ where: { deletedAt: null } }),
       prisma.user.count({ where: { accountStatus: "PENDING_APPROVAL", deletedAt: null } }),
       prisma.property.count({ where: { moderationStatus: "APPROVED", isPublished: true, deletedAt: null } }),
@@ -74,6 +74,15 @@ router.get("/", requireAdmin, requirePermission("dashboard", "read"), async (_re
       prisma.user.findFirst({ where: { accountStatus: "PENDING_APPROVAL", deletedAt: null }, orderBy: { createdAt: "asc" }, select: oldestSelect }),
       prisma.kycDocument.findFirst({ where: { status: "PENDING" }, orderBy: { createdAt: "asc" }, select: oldestSelect }),
       prisma.property.findFirst({ where: { moderationStatus: "PENDING_REVIEW", deletedAt: null }, orderBy: { createdAt: "asc" }, select: oldestSelect }),
+      // Most-saved properties: ORDER BY relation count (Prisma supports
+      // ordering by the to-many `favorites` _count).
+      prisma.property.findMany({
+        where: { deletedAt: null },
+        orderBy: { favorites: { _count: "desc" } },
+        take: 5,
+        select: { id: true, title: true, city: true, price: true, _count: { select: { favorites: true } } },
+      }),
+      prisma.favorite.count(),
     ])
 
     // 30 Nairobi calendar days ending today. Each entry keeps the total
@@ -111,6 +120,10 @@ router.get("/", requireAdmin, requirePermission("dashboard", "read"), async (_re
       },
       topCities: topCities.map((c) => ({ city: c.city, count: c._count.city })),
       registrationsByDay,
+      totalFavorites,
+      mostSavedProperties: mostSavedProperties.map((p) => ({
+        id: p.id, title: p.title, city: p.city, price: p.price, savedCount: p._count.favorites,
+      })),
     }
     dashboardCache = { at: Date.now(), data: payload }
     res.json(payload)

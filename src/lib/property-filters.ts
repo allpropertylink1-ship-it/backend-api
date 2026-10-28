@@ -20,13 +20,21 @@ export interface PropertyListFilter {
   includeLand?: boolean
   unitType?: string
   hasMultipleUnits?: string
+  /** Explicit slug allowlist (guest favorites batch fetch). */
+  slugs?: string[]
 }
 
 export function buildPropertyWhere(f: PropertyListFilter): Record<string, unknown> {
   const where: Record<string, unknown> = {
     deletedAt: null,
+    moderationStatus: "APPROVED",
+    isPublished: true,
   }
   const and: Record<string, unknown>[] = []
+
+  if (f.slugs && f.slugs.length > 0) {
+    where.slug = { in: f.slugs }
+  }
 
   if (f.search) {
     and.push({

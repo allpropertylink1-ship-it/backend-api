@@ -62,6 +62,16 @@ export const config = {
       webhookSecret: process.env.MOBILESASA_WEBHOOK_SECRET || "",
     },
   },
+  whatsapp: {
+    // Meta WhatsApp Cloud API (business-initiated template messages).
+    token: process.env.WHATSAPP_TOKEN || "",
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || "",
+    // Meta app secret — verifies webhook X-Hub-Signature-256.
+    appSecret: process.env.WHATSAPP_APP_SECRET || "",
+    // Meta webhook verify token (hub.verify_token handshake).
+    verifyToken: process.env.WHATSAPP_VERIFY_TOKEN || "",
+    apiVersion: process.env.WHATSAPP_API_VERSION || "v23.0",
+  },
   frontendUrl: process.env.FRONTEND_URL || "https://allpropertylink.co.ke",
   adminUrl: process.env.ADMIN_URL || "https://admin.allpropertylink.co.ke",
   termsVersion: process.env.TERMS_VERSION || "2026-09-17",

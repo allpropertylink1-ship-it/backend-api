@@ -334,12 +334,17 @@ router.get("/", async (req: Request, res: Response) => {
     const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "20")))
     const sort = searchParams.get("sort") || "createdAt"
     const order = (searchParams.get("order") || "desc").toLowerCase()
+    const ids = (searchParams.get("ids") || "").split(",").map((s) => s.trim()).filter(Boolean)
+    // Guest favorites: explicit id allowlist raises the default cap so every
+    // saved (favorite) service comes back in one call.
+    const effectiveLimit = ids.length > 0 ? Math.min(200, Math.max(limit, ids.length)) : limit
 
     const where: Record<string, unknown> = {
       moderationStatus: "APPROVED",
       status: "ACTIVE",
       deletedAt: null,
     }
+    if (ids.length > 0) where.id = { in: ids }
 
     const andClauses: Record<string, unknown>[] = []
     if (search) {
@@ -386,8 +391,8 @@ router.get("/", async (req: Request, res: Response) => {
       prisma.serviceListing.findMany({
         where: where as any,
         orderBy: orderBy as any,
-        skip: (page - 1) * limit,
-        take: limit,
+        skip: (page - 1) * effectiveLimit,
+        take: effectiveLimit,
         select: {
           id: true,
           title: true,
@@ -444,7 +449,7 @@ router.get("/", async (req: Request, res: Response) => {
       services: services.map((s) => withCategories(s as unknown as { category: unknown; extraCategories: { category: unknown }[] })),
       total,
       page,
-      totalPages: Math.ceil(total / limit),
+      totalPages: Math.ceil(total / effectiveLimit),
     })
   } catch (error) {
     console.error("[SERVICES]", "Services list error:", error instanceof Error ? error.message : error)

@@ -59,6 +59,8 @@ import adminSecurityRoutes from "./routes/admin/security"
 import adminLifecycleRoutes from "./routes/admin/lifecycle"
 import adminDeliveryRoutes from "./routes/admin/delivery"
 import webhooksRoutes from "./routes/webhooks"
+import favoritesRoutes from "./routes/favorites"
+import savedSearchesRoutes from "./routes/saved-searches"
 
 const app = express()
 app.set("trust proxy", 1)
@@ -103,6 +105,8 @@ app.use("/api/auth", authRoutes)
 app.use("/api/properties", propertiesRoutes)
 
 app.use("/api/notifications", notificationsRoutes)
+app.use("/api/favorites", favoritesRoutes)
+app.use("/api/saved-searches", savedSearchesRoutes)
 app.use("/uploads", uploadsRoutes)
 app.use("/api/upload", uploadRoutes)
 app.use("/api/contact", contactRoutes)

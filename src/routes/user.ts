@@ -801,6 +801,26 @@ router.get("/stats", authenticate, async (req: Request, res: Response) => {
   }
 })
 
+// GET /api/user/badges — single personal call powering Navbar badges
+// (unread notifications + favorites count) on every page load.
+router.get("/badges", authenticate, async (req: Request, res: Response) => {
+  try {
+    if (req.user!.authMethod !== "user") {
+      res.status(403).json({ error: "Badges require a member account" })
+      return
+    }
+    const userId = req.user!.userId
+    const [unreadNotifications, favoritesCount] = await Promise.all([
+      prisma.notification.count({ where: { userId, read: false } }),
+      prisma.favorite.count({ where: { userId } }),
+    ])
+    res.json({ unreadNotifications, favoritesCount })
+  } catch (error) {
+    console.error("[USER]", "Badges error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 // GET /api/user/issues — Phase 2 (2026-09): the dashboard banner feed.
 // Own account flags (blank contacts, pending reset, incomplete KYC) plus
 // own properties/services with content flags (location/photos/pin).

@@ -1,7 +1,9 @@
 /**
  * Property-listing filter tests: pure where-clause logic for
  * GET /api/properties (Phase 3: LAND exclusion retired — every type shows
- * everywhere unless ?type= narrows it).
+ * everywhere unless ?type= narrows it. Release B: public reads gate on
+ * moderation — deletedAt + moderationStatus APPROVED + isPublished — so
+ * admin rejection/expiry actually unpublishes).
  *
  * No database, no Express boot — imports only the pure builder from
  * src/lib/property-filters. Run with: npx tsx scripts/properties-filter.test.ts
@@ -17,10 +19,13 @@ function check(name: string, fn: () => void) {
   console.log(`PASS  ${name}`)
 }
 
-// 1. Bare default query includes every type (no LAND exclusion).
-check("default query includes all types", () => {
+// 1. Bare default query includes every type (no LAND exclusion) and is
+// pinned to the published moderation predicate.
+check("default query includes all types + moderation gate", () => {
   assert.deepEqual(buildPropertyWhere({}), {
     deletedAt: null,
+    moderationStatus: "APPROVED",
+    isPublished: true,
   })
 })
 
@@ -107,6 +112,23 @@ check("unitType + bedrooms constrain the same unit", () => {
 check("hasMultipleUnits flag passes through", () => {
   assert.equal(buildPropertyWhere({ hasMultipleUnits: "1" }).hasMultipleUnits, true)
   assert.equal(buildPropertyWhere({ hasMultipleUnits: "0" }).hasMultipleUnits, false)
+})
+
+// 10. Guest-favorites batch fetch: slugs allowlist pins where.slug to the set.
+check("slugs allowlist scopes to the explicit slug set", () => {
+  const where = buildPropertyWhere({ slugs: ["nairobi-house-a", "nakuru-land-b"] })
+  assert.deepEqual(where.slug, { in: ["nairobi-house-a", "nakuru-land-b"] })
+})
+
+check("slugs composes with other filters", () => {
+  const where = buildPropertyWhere({ slugs: ["x"], type: "LAND" })
+  assert.deepEqual(where.slug, { in: ["x"] })
+  assert.equal(where.propertyType, "LAND")
+})
+
+check("empty slugs leaves the where untouched", () => {
+  const where = buildPropertyWhere({ slugs: [] })
+  assert.deepEqual(where, { deletedAt: null, moderationStatus: "APPROVED", isPublished: true })
 })
 
 console.log(`\nAll property-filter scenarios passed (${passed})`)

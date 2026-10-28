@@ -164,3 +164,38 @@ export async function sendListingCreatedByRepEmail(params: {
   `
   return sendEmail(params.to, "New Listing Created on Your Behalf", html)
 }
+
+/**
+ * Saved-search match alert email (SAVED_SEARCH_MATCH). Escape everything —
+ * listing titles are user input.
+ */
+export async function sendSavedSearchMatchEmail(params: {
+  to: string
+  property: { title: string; city: string; slug: string; propertyType?: string | null }
+}): Promise<boolean> {
+  const esc = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+  const isLand = (params.property.propertyType || "").toUpperCase() === "LAND"
+  const base = isLand ? "/land" : "/properties"
+  const listingUrl = `${config.frontendUrl}${base}/${encodeURIComponent(params.property.city.toLowerCase())}/${encodeURIComponent(params.property.slug)}`
+  const html = `
+    <div style="font-family: system-ui; max-width: 600px; margin: 0 auto;">
+      <h2>New matching property</h2>
+      <p>We found a new property that matches one of your saved searches:</p>
+      <h3 style="color: #1e40af;">${esc(params.property.title)}</h3>
+      <p style="color:#6b7280;">${esc(params.property.city)}</p>
+      <p>
+        <a href="${esc(listingUrl)}"
+           style="display: inline-block; background: #1e40af; color: white; padding: 12px 24px;
+                  text-decoration: none; border-radius: 6px;">
+          View Property
+        </a>
+      </p>
+      <hr style="margin: 24px 0; border-color: #e5e7eb;" />
+      <p style="font-size: 12px; color: #6b7280;">
+        You're receiving this because it matches a search you saved. Manage or disable from your dashboard.
+      </p>
+    </div>
+  `
+  return sendEmail(params.to, `New matching property: ${params.property.title}`, html)
+}
