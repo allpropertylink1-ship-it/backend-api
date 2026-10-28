@@ -25,7 +25,9 @@ router.get("/", async (_req: Request, res: Response) => {
       where: {
         deletedAt: null,
         accountStatus: "ACTIVE",
-        properties: { some: { deletedAt: null } },
+        properties: {
+          some: { deletedAt: null, moderationStatus: "APPROVED", isPublished: true },
+        },
       },
       select: { id: true, firstName: true, lastName: true, updatedAt: true },
       orderBy: { updatedAt: "desc" },
@@ -47,7 +49,7 @@ router.get("/:id", async (req: Request, res: Response) => {
         where: { id, deletedAt: null, accountStatus: "ACTIVE" },
         select: PROFILE_SELECT,
       }),
-      prisma.property.count({ where: { agentId: id, deletedAt: null } }),
+      prisma.property.count({ where: { agentId: id, deletedAt: null, moderationStatus: "APPROVED", isPublished: true } }),
       prisma.serviceListing.count({ where: { userId: id, status: "ACTIVE", moderationStatus: "APPROVED", deletedAt: null } }),
     ])
 

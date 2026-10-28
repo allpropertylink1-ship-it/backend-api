@@ -859,7 +859,16 @@ router.get("/:slug", async (req: Request, res: Response) => {
       },
     })
 
-    if (!property || property.deletedAt) {
+    // Release B: public detail reads honour the same moderation predicate as
+    // the list and /cities endpoints. Without this, a listing an admin rejects
+    // or unpublishes stays fully reachable by direct slug — and by any URL
+    // search engines already indexed.
+    if (
+      !property ||
+      property.deletedAt ||
+      property.moderationStatus !== "APPROVED" ||
+      property.isPublished !== true
+    ) {
       res.status(404).json({ error: "Property not found" })
       return
     }
@@ -873,12 +882,13 @@ router.get("/:slug", async (req: Request, res: Response) => {
 
     // Seller activity snapshot for the contact card: number of live listings
     // + cumulative views across ALL of the seller's listings (not just this
-    // one). The filter mirrors the public list endpoint (deletedAt: null) so
-    // the totals match the "More from this seller" rail buyers actually see.
+    // one). Reuses buildPropertyWhere so it tracks the public list endpoint
+    // exactly (Release B: that now also excludes pending/rejected/unpublished
+    // rows) and the "More from this seller" rail totals stay in agreement.
     const agentId = property.agentId
     let agentStats: { listingCount: number; totalViews: number } | null = null
     if (property.agent && agentId) {
-      const agentWhere = { agentId, deletedAt: null }
+      const agentWhere = buildPropertyWhere({ agentId })
       const [listingCount, viewsAgg] = await Promise.all([
         prisma.property.count({ where: agentWhere }),
         prisma.property.aggregate({ where: agentWhere, _sum: { viewCount: true } }),
