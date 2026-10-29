@@ -52,6 +52,7 @@ import adminReviewsRoutes from "./routes/admin/reviews"
 import adminCategoriesRoutes from "./routes/admin/categories"
 import adminMaintenanceBypassRoutes from "./routes/admin/maintenance-bypass"
 import adminBackfillCoverRoutes from "./routes/admin/backfill-cover"
+import adminBackfillLifecycleRoutes from "./routes/admin/backfill-lifecycle"
 import adminFixHistoricCoversRoutes from "./routes/admin/fix-historic-covers"
 import adminIssuesRoutes from "./routes/admin/issues"
 import adminSmsRoutes from "./routes/admin/sms"
@@ -157,6 +158,7 @@ app.use("/api/admin/reviews", adminReviewsRoutes)
 app.use("/api/admin/categories", adminCategoriesRoutes)
 app.use("/api/admin/maintenance-bypass", adminMaintenanceBypassRoutes)
 app.use("/api/admin/backfill-cover", adminBackfillCoverRoutes)
+app.use("/api/admin/backfill-lifecycle", adminBackfillLifecycleRoutes)
 app.use("/api/admin/fix-historic-covers", adminFixHistoricCoversRoutes)
 app.use("/api/admin/issues", adminIssuesRoutes)
 app.use("/api/admin/sms", adminSmsRoutes)
