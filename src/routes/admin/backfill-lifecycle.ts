@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../../lib/prisma"
+import { Prisma } from "@prisma/client"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 
@@ -51,6 +52,20 @@ router.post(
         update: { settings: { ...currentSettings, lifecyclePolicy } },
       })
 
+      // 3. Seed both lifecycle feature flags (enabled = ON, apply to everyone).
+      const flagsCreated: { key: string; enabled: boolean }[] = []
+      for (const flag of [
+        { key: "listing_lifecycle_scheduler", enabled: true, description: "Gate the check-in ladder + retention sweeps" },
+        { key: "listing_lifecycle_filter", enabled: true, description: "Gate the status: AVAILABLE public predicate + archive read" },
+      ]) {
+        await prisma.featureFlag.upsert({
+          where: { key: flag.key },
+          create: { key: flag.key, enabled: flag.enabled, allowList: Prisma.JsonNull, description: flag.description },
+          update: { enabled: flag.enabled, allowList: Prisma.JsonNull, description: flag.description },
+        })
+        flagsCreated.push({ key: flag.key, enabled: flag.enabled })
+      }
+
       await prisma.auditLog.create({
         data: {
           action: "ADMIN_BACKFILL_LIFECYCLE",
@@ -60,6 +75,7 @@ router.post(
             propertiesBackfilled: nonAvailableProps.length,
             propertyIds: nonAvailableProps.map((p) => p.id),
             lifecyclePolicy,
+            featureFlagsCreated: flagsCreated,
           } as unknown as Parameters<typeof prisma.auditLog.create>[0]["data"]["newData"],
         },
       })
@@ -68,6 +84,7 @@ router.post(
         success: true,
         propertiesBackfilled: nonAvailableProps.length,
         lifecyclePolicy,
+        featureFlags: flagsCreated,
       })
     } catch (error) {
       console.error("[ADMIN/BACKFILL-LIFECYCLE]", error instanceof Error ? error.message : error)
