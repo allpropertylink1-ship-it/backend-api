@@ -2,7 +2,8 @@ import app from "./app"
 import { config } from "./config"
 import { prisma } from "./lib/prisma"
 import { getRedis, closeRedis } from "./lib/redis"
-import { startPurgeScheduler } from "./lib/purge-sweep"
+import { startPurgeScheduler, runPurgeSweep } from "./lib/purge-sweep"
+import { requireAdmin } from "./middleware/admin"
 
 async function main() {
   await prisma.$connect()
@@ -44,6 +45,18 @@ async function main() {
   } catch {
     console.warn("Redis not available — rate limiting and caching will be disabled")
   }
+
+  // On-demand purge sweep trigger for external cron / uptime monitor.
+  // Admin-gated; keeps the in-process interval as a fallback source of truth.
+  app.post("/api/internal/purge-sweep", requireAdmin, async (_req, res) => {
+    try {
+      const result = await runPurgeSweep()
+      res.json({ ok: true, ...result })
+    } catch (error) {
+      console.error("[INTERNAL/PURGE-SWEEP]", error instanceof Error ? error.message : error)
+      res.status(500).json({ error: "Purge sweep failed" })
+    }
+  })
 
   app.listen(config.port, () => {
     console.log(`API server running on port ${config.port}`)

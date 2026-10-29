@@ -3,6 +3,8 @@ import { config } from "../config"
 import { prisma } from "../lib/prisma"
 import { verifyDlrSignature } from "../services/sms"
 import { verifyWhatsAppSignature } from "../services/whatsapp"
+import { markNoLongerAvailable } from "../lib/listing-lifecycle"
+import { Prisma } from "@prisma/client"
 
 const router = Router()
 
@@ -131,6 +133,109 @@ router.post("/whatsapp", async (req, res) => {
     res.json({ received: true })
   } catch (error) {
     console.error("[WEBHOOK/WHATSAPP]", "Handler error:", error instanceof Error ? error.message : error)
+    res.json({ received: true })
+  }
+})
+
+// ---- Off-platform MLS / external sale webhook ----
+//
+// POST /api/webhooks/external-sale
+// Body: { propertyId or slug, status: "SOLD" | "RENTED", source, externalReference }
+// Auth: X-External-Sale-Secret header == EXTERNAL_SALE_WEBHOOK_SECRET
+//
+// Server-to-server POST carries no Origin, so it passes the CSRF middleware.
+// Respond 200 fast and never 5xx on bad payloads (caller may retry).
+router.post("/external-sale", async (req: Request, res: Response) => {
+  try {
+    const secret = config.externalSale.webhookSecret
+    if (!secret) {
+      console.warn("[WEBHOOK/EXTERNAL-SALE]", "Misconfigured: EXTERNAL_SALE_WEBHOOK_SECRET not set")
+      res.status(500).json({ error: "Webhook not configured" })
+      return
+    }
+
+    const provided = req.headers["x-external-sale-secret"] as string | undefined
+    if (!provided || provided !== secret) {
+      console.warn("[WEBHOOK/EXTERNAL-SALE]", "Rejected: invalid secret")
+      res.status(401).json({ error: "Invalid webhook secret" })
+      return
+    }
+
+    const { propertyId, slug, status, source, externalReference } = req.body as {
+      propertyId?: string
+      slug?: string
+      status?: string
+      source?: string
+      externalReference?: string
+    }
+
+    if (!status || !["SOLD", "RENTED"].includes(status)) {
+      res.status(400).json({ error: "status must be SOLD or RENTED" })
+      return
+    }
+    if (!propertyId && !slug) {
+      res.status(400).json({ error: "propertyId or slug is required" })
+      return
+    }
+
+    let targetId = propertyId
+    if (!targetId && slug) {
+      const row = await prisma.property.findUnique({
+        where: { slug: String(slug) },
+        select: { id: true },
+      })
+      if (!row) {
+        res.status(404).json({ error: "Property not found" })
+        return
+      }
+      targetId = row.id
+    }
+
+    if (!targetId) {
+      res.status(400).json({ error: "Unable to resolve property" })
+      return
+    }
+
+    // Mark the building no longer available (admin actor — no real user).
+    await markNoLongerAvailable({
+      propertyId: targetId,
+      level: "BUILDING",
+      status: status as "SOLD" | "RENTED",
+      actor: { userId: null, isAdmin: true },
+    })
+
+    // Audit log PROPERTY_STATUS_CHANGE with source for the off-platform sale.
+    try {
+      await prisma.auditLog.create({
+        data: {
+          action: "PROPERTY_STATUS_CHANGE",
+          entityType: "PROPERTY",
+          entityId: targetId,
+          newData: {
+            status,
+            level: "BUILDING",
+            source: source ?? null,
+            externalReference: externalReference ?? null,
+            via: "EXTERNAL_SALE_WEBHOOK",
+          } as unknown as Prisma.InputJsonValue,
+          ipAddress: req.ip || null,
+          userId: null,
+        },
+      })
+    } catch {}
+
+    res.json({ received: true, propertyId: targetId, status })
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : "Internal server error"
+    if (msg.includes("not found")) {
+      res.status(404).json({ error: msg })
+      return
+    }
+    if (msg.includes("authorized")) {
+      res.status(403).json({ error: msg })
+      return
+    }
+    console.error("[WEBHOOK/EXTERNAL-SALE]", "Handler error:", msg)
     res.json({ received: true })
   }
 })

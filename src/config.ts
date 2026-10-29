@@ -74,7 +74,12 @@ export const config = {
   },
   frontendUrl: process.env.FRONTEND_URL || "https://allpropertylink.co.ke",
   adminUrl: process.env.ADMIN_URL || "https://admin.allpropertylink.co.ke",
+  externalSale: {
+    // Shared secret for off-platform MLS/sale webhooks (POST /api/webhooks/external-sale).
+    webhookSecret: process.env.EXTERNAL_SALE_WEBHOOK_SECRET || "",
+  },
   termsVersion: process.env.TERMS_VERSION || "2026-09-17",
+  lifecycleSigningSecret: process.env.LIFECYCLE_SIGNING_SECRET || "",
   isProduction: process.env.NODE_ENV === "production",
 }
 

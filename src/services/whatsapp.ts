@@ -18,6 +18,9 @@ const GRAPH_BASE = "https://graph.facebook.com"
 const TEMPLATES = {
   apl_new_listing_match: { bodyParams: 4, urlButton: true, lang: "en" },
   apl_price_drop: { bodyParams: 3, urlButton: true, lang: "en" },
+  apl_check_listing: { bodyParams: 3, urlButton: true, lang: "en" },
+  apl_listing_sold: { bodyParams: 3, urlButton: true, lang: "en" },
+  apl_inactive_purge_warning: { bodyParams: 2, urlButton: true, lang: "en" },
 } as const
 
 export type WhatsappTemplateName = keyof typeof TEMPLATES
@@ -56,22 +59,28 @@ function templateMessageBody(name: WhatsappTemplateName, body: (string | number)
   return body.map((b) => ({ type: "text", text: String(b) }))
 }
 
-function buildComponents(name: WhatsappTemplateName, params: { body: (string | number)[]; url?: string }): unknown[] {
+function buildComponents(name: WhatsappTemplateName, params: { body: (string | number)[]; url?: string; buttons?: { text: string; url: string }[] }): unknown[] {
   const meta = TEMPLATES[name]
   const components: unknown[] = []
   const textParams = templateMessageBody(name, params.body.slice(0, meta.bodyParams))
   if (textParams.length > 0) {
     components.push({ type: "body", parameters: textParams })
   }
-  // URL-button template: https://example.com/listing?p={{1}} — pass the dynamic
-  // segment as the button text. Approved by Meta as a URL-parameterized button.
-  if (meta.urlButton && params.url) {
-    components.push({
-      type: "button",
-      sub_type: "url",
-      index: "0",
-      parameters: [{ type: "text", text: params.url }],
-    })
+  // URL-button template: supports multiple URL buttons (for check-in: Yes/No)
+  if (meta.urlButton) {
+    const urls = params.buttons && params.buttons.length > 0
+      ? params.buttons
+      : params.url
+        ? [{ text: "Open", url: params.url }]
+        : []
+    for (let i = 0; i < urls.length && i < 2; i++) {
+      components.push({
+        type: "button",
+        sub_type: "url",
+        index: String(i),
+        parameters: [{ type: "text", text: urls[i].url }],
+      })
+    }
   }
   return components
 }
@@ -84,7 +93,7 @@ function buildComponents(name: WhatsappTemplateName, params: { body: (string | n
 export async function sendWhatsApp(
   to: string,
   templateName: WhatsappTemplateName,
-  params: { body: (string | number)[]; url?: string },
+  params: { body: (string | number)[]; url?: string; buttons?: { text: string; url: string }[] },
   opts?: { purpose?: string; userId?: string },
 ): Promise<WhatsAppResult> {
   const waId = normalizeE164(to)

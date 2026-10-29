@@ -58,6 +58,7 @@ import adminSmsRoutes from "./routes/admin/sms"
 import adminSecurityRoutes from "./routes/admin/security"
 import adminLifecycleRoutes from "./routes/admin/lifecycle"
 import adminDeliveryRoutes from "./routes/admin/delivery"
+import adminMaintenanceRoutes from "./routes/admin/maintenance"
 import webhooksRoutes from "./routes/webhooks"
 import favoritesRoutes from "./routes/favorites"
 import savedSearchesRoutes from "./routes/saved-searches"
@@ -162,6 +163,7 @@ app.use("/api/admin/sms", adminSmsRoutes)
 app.use("/api/admin/security", adminSecurityRoutes)
 app.use("/api/admin/lifecycle", adminLifecycleRoutes)
 app.use("/api/admin/delivery", adminDeliveryRoutes)
+app.use("/api/admin/maintenance", adminMaintenanceRoutes)
 app.use("/api/webhooks", webhooksRoutes)
 
 app.use(errorHandler)

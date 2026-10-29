@@ -117,10 +117,21 @@ export async function runSavedSearchMatch(propertyId: string, _ctx: SavedSearchM
       select: {
         id: true, title: true, description: true, city: true, region: true,
         propertyType: true, listingPurpose: true, price: true, bedrooms: true, slug: true,
+        status: true, deletedAt: true, isPublished: true, moderationStatus: true,
         units: { select: { bedrooms: true, price: true } },
       },
     })
     if (!property) return
+
+    // An unavailable listing must never match (or re-match) a saved search.
+    if (
+      property.deletedAt ||
+      property.status !== "AVAILABLE" ||
+      !property.isPublished ||
+      property.moderationStatus !== "APPROVED"
+    ) {
+      return
+    }
 
     const searches = await prisma.savedSearch.findMany({ where: { active: true } })
     if (searches.length === 0) return
@@ -221,4 +232,20 @@ export async function runSavedSearchMatch(propertyId: string, _ctx: SavedSearchM
   } catch (error) {
     console.error("[SAVED-SEARCH]", "Matcher error:", error instanceof Error ? error.message : error)
   }
+}
+
+/**
+ * Invalidate a property from future saved-search match results.
+ *
+ * The persistent mark is the property's own availability
+ * (status/deletedAt/isPublished/moderationStatus), which callers
+ * (markNoLongerAvailable, deactivateListing, purge) already set before
+ * invoking this hook. runSavedSearchMatch guards on availability, so an
+ * invalidated property can never be (re-)matched. Kept as an explicit,
+ * nameable hook so call sites document intent and a future exclusion table
+ * can be added here without touching callers.
+ */
+export async function invalidateSavedSearchMatchesForProperty(propertyId: string): Promise<void> {
+  // Enforcement lives in runSavedSearchMatch's availability guard.
+  return
 }

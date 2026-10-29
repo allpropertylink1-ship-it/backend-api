@@ -3,7 +3,6 @@ import { prisma } from "../lib/prisma"
 
 const BREVO_API = "https://api.brevo.com/v3/smtp/email"
 
-/** Best-effort delivery-truth persistence. Never throws. */
 async function persistEmailLog(entry: { to: string; subject: string; ok: boolean; error?: string }): Promise<void> {
   try {
     await prisma.emailLog.create({ data: entry })
@@ -12,11 +11,6 @@ async function persistEmailLog(entry: { to: string; subject: string; ok: boolean
   }
 }
 
-/**
- * Plain-text fallback derived from the HTML body: parsers (Gmail copy-chip,
- * iOS Mail detection) and spam filters see contiguous digits as text.
- * Runs before sendEmail so the text part can never drift from the HTML.
- */
 function htmlToPlainText(html: string): string {
   return html
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
@@ -29,11 +23,11 @@ function htmlToPlainText(html: string): string {
     .replace(/&middot;|&#183;/gi, " | ")
     .replace(/&diams;|&#9670;/gi, "diamond")
     .replace(/&copy;|&#169;/gi, "(c)")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&/gi, "&")
+    .replace(/</gi, "<")
+    .replace(/>/gi, ">")
+    .replace(/"/g, '"')
+    .replace(/'|&apos;/gi, "'")
     .replace(/&[a-z]+;/gi, " ")
     .replace(/[ \t]+/g, " ")
     .replace(/\n\s*\n\s*\n+/g, "\n\n")
@@ -43,7 +37,7 @@ function htmlToPlainText(html: string): string {
 export async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
   try {
     if (!config.brevo.apiKey) {
-      console.warn("BREVO_API_KEY not configured — skipping email")
+      console.warn("BREVO_API_KEY not configured - skipping email")
       await persistEmailLog({ to, subject, ok: false, error: "BREVO_API_KEY not configured" })
       return false
     }
@@ -70,7 +64,7 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
     if (!res.ok) {
       const body = await res.text()
       console.error("[EMAIL]", "Brevo error:", res.status, body)
-      await persistEmailLog({ to, subject, ok: false, error: `Brevo ${res.status}: ${body.slice(0, 500)}` })
+      await persistEmailLog({ to, subject, ok: false, error: "Brevo " + res.status + ": " + body.slice(0, 500) })
       return false
     }
 
@@ -81,6 +75,10 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
     await persistEmailLog({ to, subject, ok: false, error: error instanceof Error ? error.message : String(error) })
     return false
   }
+}
+
+function esc(s: string): string {
+  return s.replace(/&/g, "&").replace(/</g, "<").replace(/>/g, ">").replace(/"/g, '"')
 }
 
 export async function sendKycSubmittedAdminEmail(params: {
@@ -96,25 +94,23 @@ export async function sendKycSubmittedAdminEmail(params: {
 }): Promise<boolean> {
   const recipients = params.adminEmails.map((e) => e.trim()).filter(Boolean)
   if (recipients.length === 0) return false
-  const esc = (s: string) =>
-    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
   const action = params.isResubmit ? "resubmitted" : "submitted"
   const subject = params.isResubmit
-    ? "KYC Resubmitted — Review Required"
-    : "New KYC Verification Request — Review Required"
+    ? "KYC Resubmitted - Review Required"
+    : "New KYC Verification Request - Review Required"
   const repName = (params.repName || "").trim()
   const repCode = (params.repCode || "").trim()
   const repEmail = (params.repEmail || "").trim()
   const hasRep = repName !== "" || repCode !== ""
   const repLine = hasRep
-    ? `${esc(repName || "APL Representative")}${repCode ? ` (${esc(repCode)})` : ""}`
-    : "None — direct signup (no referring rep)"
+    ? esc(repName || "APL Representative") + (repCode ? " (" + esc(repCode) + ")" : "")
+    : "None - direct signup (no referring rep)"
   const repRow = hasRep
-    ? `<tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Referred by (APL Rep)</td><td style="padding:8px;border:2px solid #1e40af;font-size:14px;font-weight:bold;background:#eff6ff">${repLine}${repEmail ? `<br/><span style="font-size:12px;font-weight:normal;color:#555">${esc(repEmail)}</span>` : ""}</td></tr>`
-    : `<tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Referred by (APL Rep)</td><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#6b7280">None — direct signup</td></tr>`
+    ? "<tr><td style=\"padding:8px;border:1px solid #ddd;font-size:13px;color:#666\">Referred by (APL Rep)</td><td style=\"padding:8px;border:2px solid #1e40af;font-size:14px;font-weight:bold;background:#eff6ff\">" + esc(repName || "APL Representative") + (repCode ? " (" + esc(repCode) + ")" : "") + (repEmail ? "<br/><span style=\"font-size:12px;font-weight:normal;color:#555\">" + esc(repEmail) + "</span>" : "") + "</td></tr>"
+    : "<tr><td style=\"padding:8px;border:1px solid #ddd;font-size:13px;color:#666\">Referred by (APL Rep)</td><td style=\"padding:8px;border:1px solid #ddd;font-size:13px;color:#6b7280\">None - direct signup</td></tr>"
   const html = `
     <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif; max-width: 600px; margin: 0 auto;">
-      <h2>KYC ${action} — action required</h2>
+      <h2>KYC ${action} - action required</h2>
       <p>A user has ${action} KYC documents for verification:</p>
       <table style="width:100%;border-collapse:collapse;margin:16px 0">
         <tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Name</td><td style="padding:8px;border:1px solid #ddd;font-size:13px">${esc(params.submitterName)}</td></tr>
@@ -131,8 +127,6 @@ export async function sendKycSubmittedAdminEmail(params: {
       </p>
     </div>
   `
-  // One Brevo call per admin: the low-level sendEmail() takes a single
-  // recipient, so a comma-joined string would fail validation for 2+ admins.
   const results = await Promise.allSettled(recipients.map((to) => sendEmail(to, subject, html)))
   return results.some((r) => r.status === "fulfilled" && r.value === true)
 }
@@ -146,11 +140,11 @@ export async function sendListingCreatedByRepEmail(params: {
   const html = `
     <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif; max-width: 600px; margin: 0 auto;">
       <h2>New Listing Created on Your Behalf</h2>
-      <p>Hi ${params.userFirstName},</p>
+      <p>Hi ${esc(params.userFirstName)},</p>
       <p>Your All Property Link representative has created a new property listing on your behalf:</p>
-      <h3 style="color: #1e40af;">${params.listingTitle}</h3>
+      <h3 style="color: #1e40af;">${esc(params.listingTitle)}</h3>
       <p>
-        <a href="${params.listingUrl}" 
+        <a href="${esc(params.listingUrl)}" 
            style="display: inline-block; background: #1e40af; color: white; padding: 12px 24px; 
                   text-decoration: none; border-radius: 6px;">
           View Listing
@@ -165,19 +159,13 @@ export async function sendListingCreatedByRepEmail(params: {
   return sendEmail(params.to, "New Listing Created on Your Behalf", html)
 }
 
-/**
- * Saved-search match alert email (SAVED_SEARCH_MATCH). Escape everything —
- * listing titles are user input.
- */
 export async function sendSavedSearchMatchEmail(params: {
   to: string
   property: { title: string; city: string; slug: string; propertyType?: string | null }
 }): Promise<boolean> {
-  const esc = (s: string) =>
-    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
   const isLand = (params.property.propertyType || "").toUpperCase() === "LAND"
   const base = isLand ? "/land" : "/properties"
-  const listingUrl = `${config.frontendUrl}${base}/${encodeURIComponent(params.property.city.toLowerCase())}/${encodeURIComponent(params.property.slug)}`
+  const listingUrl = config.frontendUrl + base + "/" + encodeURIComponent(params.property.city.toLowerCase()) + "/" + encodeURIComponent(params.property.slug)
   const html = `
     <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif; max-width: 600px; margin: 0 auto;">
       <h2>New matching property</h2>
@@ -197,14 +185,9 @@ export async function sendSavedSearchMatchEmail(params: {
       </p>
     </div>
   `
-  return sendEmail(params.to, `New matching property: ${params.property.title}`, html)
+  return sendEmail(params.to, "New matching property: " + params.property.title, html)
 }
 
-/**
- * Membership verdict email (KYC verified/rejected, listing/services
- * approved/rejected). Sent ONLY when the gated path (admin matrix + user
- * prefs) allows email for that event group. Escape all dynamic text.
- */
 export async function sendMemberVerdictEmail(params: {
   to: string
   headline: string
@@ -212,16 +195,14 @@ export async function sendMemberVerdictEmail(params: {
   link?: string
   ctaLabel?: string
 }): Promise<boolean> {
-  const esc = (s: string) =>
-    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
   const cta = params.link
-    ? `<p>
-        <a href="${esc(params.link)}"
-           style="display: inline-block; background: #1e40af; color: white; padding: 12px 24px;
-                  text-decoration: none; border-radius: 6px;">
-          ${esc(params.ctaLabel ?? "Open dashboard")}
-        </a>
-      </p>`
+    ? "<p>" +
+      "<a href=\"" + esc(params.link) + "\"" +
+      "style=\"display: inline-block; background: #1e40af; color: white; padding: 12px 24px;" +
+      "text-decoration: none; border-radius: 6px;\">" +
+      esc(params.ctaLabel || "Open dashboard") +
+      "</a>" +
+      "</p>"
     : ""
   const html = `
     <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif; max-width: 600px; margin: 0 auto;">
@@ -235,4 +216,112 @@ export async function sendMemberVerdictEmail(params: {
     </div>
   `
   return sendEmail(params.to, params.headline, html)
+}
+
+export async function sendListingCheckEmail(params: {
+  to: string
+  firstName: string
+  title: string
+  city: string
+  yesUrl: string
+  soldUrl: string
+  reminder: 1 | 2 | 3
+  dashboardUrl: string
+}): Promise<boolean> {
+  const subjects = {
+    1: "Is \"" + params.title + "\" still available?",
+    2: "We haven't heard about \"" + params.title + "\" - still available?",
+    3: "Final check: is \"" + params.title + "\" still on the market?",
+  }
+  const heads = {
+    1: "Quick check on your listing",
+    2: "Still live on All Property Link?",
+    3: "One last check before we look into it",
+  }
+  const notes = {
+    1: "This is just a quick check so your listing shows correctly to buyers and tenants.",
+    2: "We haven't heard back yet. If it's already sold or rented out, that's great news - just tell us and we'll update it. Otherwise, confirm it's still live so it stays visible.",
+    3: "This is our last automatic reminder. If we don't hear from you, our team will review the listing to make sure it's still up to date. You can also simply manage it from your dashboard.",
+  }
+  const headsR = heads[params.reminder]
+  const notesR = notes[params.reminder]
+  const yesUrlE = esc(params.yesUrl)
+  const soldUrlE = esc(params.soldUrl)
+  const dashE = esc(params.dashboardUrl)
+  const firstNameE = esc(params.firstName)
+  const titleE = esc(params.title)
+  const cityE = esc(params.city)
+  const html = `
+    <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif; max-width: 600px; margin: 0 auto;">
+      <h2 style="color:#1e40af;">${esc(headsR)}</h2>
+      <p>Hi ${esc(params.firstName)},</p>
+      <h3 style="color:#1e40af;">${titleE}</h3>
+      <p style="color:#6b7280;">${cityE}</p>
+      <p>${esc(notesR)}</p>
+      <p>
+        <a href="${yesUrlE}"
+           style="display: inline-block; background: #1e40af; color: white; padding: 12px 24px;
+                  text-decoration: none; border-radius: 6px;">
+          Yes, still available
+        </a>&nbsp;
+        <a href="${soldUrlE}"
+           style="display: inline-block; background: #f3f4f6; color: #111827; padding: 12px 24px;
+                  text-decoration: none; border-radius: 6px; border: 1px solid #d1d5db;">
+          It's no longer available
+        </a>
+      </p>
+      <p style="font-size: 13px; color: #6b7280;">
+        Reminder ${params.reminder} of 3.
+      </p>
+      <p style="font-size: 13px;">
+        <a href="${dashE}" style="color: #1e40af;">Manage your listings</a>
+      </p>
+      <hr style="margin: 24px 0; border-color: #e5e7eb;" />
+      <p style="font-size: 12px; color: #6b7280;">
+        You're receiving this for a listing on All Property Link. Change how we reach you from your dashboard notification preferences.
+      </p>
+    </div>
+  `
+  return sendEmail(params.to, subjects[params.reminder], html)
+}
+
+export async function sendInactivePurgeWarningEmail(params: {
+  to: string
+  firstName: string
+  title: string
+  daysLeft: 7 | 1
+  dashboardUrl: string
+}): Promise<boolean> {
+  const subject = params.daysLeft === 7
+    ? "\"" + params.title + "\" will be removed in 7 days"
+    : "Reminder: \"" + params.title + "\" is removed tomorrow"
+  const lead = params.daysLeft === 7
+    ? "has been inactive for a few weeks"
+    : "is scheduled for permanent removal tomorrow"
+  const body = params.daysLeft === 7
+    ? "Your listing \"" + params.title + "\" has been inactive for a few weeks. If it's not reactivated, it will be permanently removed in 7 days. Reactivate it to keep it on our site, or let us know if you no longer need it."
+    : "Your listing \"" + params.title + "\" is scheduled for permanent removal tomorrow because it has stayed inactive. If it should stay live, reactivate it before then. Once removed it cannot be recovered."
+  const dashE = esc(params.dashboardUrl)
+  const titleE = esc(params.title)
+  const leadE = esc(params.daysLeft === 7 ? "has been inactive for a few weeks" : "is scheduled for permanent removal tomorrow")
+  const bodyE = esc(params.daysLeft === 7
+    ? "Your listing \"" + params.title + "\" has been inactive for a few weeks. If it's not reactivated, it will be permanently removed in 7 days. Reactivate it to keep it on our site, or let us know if you no longer need it."
+    : "Your listing \"" + params.title + "\" is scheduled for permanent removal tomorrow because it has stayed inactive. If it should stay live, reactivate it before then. Once removed it cannot be recovered.")
+  const html = "<div style=\"font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif; max-width: 600px; margin: 0 auto;\">" +
+    "<h2 style=\"color:#1e40af;\">" + leadE + "</h2>" +
+    "<h3 style=\"color:#1e40af;\">" + titleE + "</h3>" +
+    "<p>" + bodyE + "</p>" +
+    "<p>" +
+    "<a href=\"" + dashE + "\"" +
+    "style=\"display: inline-block; background: #1e40af; color: white; padding: 12px 24px;" +
+    "text-decoration: none; border-radius: 6px;\">" +
+    "Reactivate listing" +
+    "</a>" +
+    "</p>" +
+    "<hr style=\"margin: 24px 0; border-color: #e5e7eb;\" />" +
+    "<p style=\"font-size: 12px; color: #6b7280;\">" +
+    "Sent because this listing was set to inactive. Manage it any time from your dashboard." +
+    "</p>" +
+    "</div>"
+  return sendEmail(params.to, subject, html)
 }

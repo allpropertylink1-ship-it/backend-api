@@ -2,7 +2,9 @@ import { prisma } from "./prisma"
 import { slugifyCity } from "./slug"
 import { Prisma } from "@prisma/client"
 import { createNotification } from "../services/notification"
+import { sendEmail } from "../services/email"
 import { sendWhatsApp } from "../services/whatsapp"
+import { sendPush } from "../services/push"
 import { isUnderAlertCap } from "./alert-channel"
 import { shouldDeliverPaid } from "./user-notification-prefs"
 
@@ -112,5 +114,100 @@ export async function notifyRemovalForFavorites(opts: {
     })
   } catch (error) {
     console.error("[SAVED-ALERTS]", "Removal notify failed:", error instanceof Error ? error.message : error)
+  }
+}
+
+/**
+ * Fire LISTING_SOLD/RENTED notifications for everyone who favorited this property.
+ * In-app always; email gated by LISTING_LIFECYCLE; WhatsApp opt-in + caps.
+ */
+export async function notifySoldForFavorites(opts: {
+  propertyId: string
+  title: string
+  status: "SOLD" | "RENTED"
+}): Promise<void> {
+  try {
+    const favorites = await prisma.favorite.findMany({ where: { propertyId: opts.propertyId }, select: { userId: true } })
+    if (favorites.length === 0) return
+    const userIds = Array.from(new Set(favorites.map((f) => f.userId)))
+
+    const property = await prisma.property.findUnique({
+      where: { id: opts.propertyId },
+      select: { title: true, city: true, slug: true, propertyType: true },
+    })
+    if (!property) return
+
+    const userIdsArr = userIds
+    const title = property.title
+    const link = `${(property.propertyType || "").toUpperCase() === "LAND" ? "/land" : "/properties"}/${slugifyCity(property.city)}/${property.slug}`
+    const verb = opts.status === "SOLD" ? "sold" : "rented out"
+    const type = opts.status === "SOLD" ? "LISTING_SOLD" : "LISTING_RENTED"
+    const message = `"${title}" has been ${verb}.`
+
+    // In-app notification (always)
+    await prisma.notification.createMany({
+      data: userIdsArr.map((userId) => ({
+        userId,
+        type: type as "LISTING_SOLD" | "LISTING_RENTED",
+        title: "A saved listing is no longer available",
+        message,
+        link,
+      })),
+    })
+
+    // Push to savers (best-effort; stub until FCM/APNS is configured).
+    for (const userId of userIdsArr) {
+      try {
+        await sendPush(userId, `A saved listing is ${verb}`, message, {
+          propertyId: opts.propertyId,
+          status: opts.status,
+          type,
+          link,
+        })
+      } catch { /* best-effort per user */ }
+    }
+
+    // Email (gated by LISTING_LIFECYCLE)
+    const users = await prisma.user.findMany({
+      where: { id: { in: userIdsArr }, deletedAt: null },
+      select: { id: true, email: true, primaryUserType: true, userTypes: true },
+    })
+    for (const u of users) {
+      if (!u.email) continue
+      if (!(await shouldDeliverPaid({ userId: u.id, user: u, group: "LISTING_LIFECYCLE", channel: "email" }))) continue
+      try {
+        const { sendMemberVerdictEmail } = await import("../services/email")
+        await sendMemberVerdictEmail({
+          to: u.email,
+          headline: `A saved listing was ${opts.status.toLowerCase()}`,
+          body: `"${title}" has been ${opts.status.toLowerCase()} and is no longer available on All Property Link.`,
+          link,
+          ctaLabel: "View archive",
+        })
+      } catch { /* best-effort per user */ }
+    }
+
+    // WhatsApp (opt-in + caps) - template apl_listing_sold
+    const soldUsers = await prisma.user.findMany({
+      where: { id: { in: userIdsArr }, phoneVerified: true },
+      select: { id: true, phone: true, primaryUserType: true, userTypes: true },
+    })
+    const isRented = opts.status === "RENTED"
+    const statusLabel = isRented ? "RENTED" : "SOLD"
+    for (const u of soldUsers) {
+      if (!u.phone) continue
+      if (!(await shouldDeliverPaid({ userId: u.id, user: u, group: "LISTING_LIFECYCLE", channel: "whatsapp" }))) continue
+      try {
+        if (!(await isUnderAlertCap(u.id, "WHATSAPP"))) continue
+        await sendWhatsApp(
+          u.phone,
+          "apl_listing_sold",
+          { body: [title, property.city, statusLabel], url: link },
+          { purpose: "LISTING_LIFECYCLE_ALERT", userId: u.id },
+        )
+      } catch { /* best-effort per user */ }
+    }
+  } catch (error) {
+    console.error("[SAVED-ALERTS]", "Sold notify failed:", error instanceof Error ? error.message : error)
   }
 }

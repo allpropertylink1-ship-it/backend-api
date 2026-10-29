@@ -116,7 +116,16 @@ async function getFavoritesFor(userId: string, type?: "PROPERTY" | "SERVICE" | "
 
   const [props, services, agents] = await Promise.all([
     propIds.length > 0
-      ? prisma.property.findMany({ where: { id: { in: propIds }, deletedAt: null }, select: PROPERTY_CARD_SELECT })
+      ? prisma.property.findMany({
+          where: {
+            id: { in: propIds },
+            deletedAt: null,
+            status: "AVAILABLE",
+            isPublished: true,
+            moderationStatus: "APPROVED",
+          },
+          select: PROPERTY_CARD_SELECT,
+        })
       : Promise.resolve([]),
     svcIds.length > 0
       ? prisma.serviceListing.findMany({
@@ -315,7 +324,22 @@ router.post("/merge", authenticate, mutate, async (req: Request, res: Response) 
           const prop = await prisma.property.findUnique({ where: { slug: item.slug }, select: { id: true } })
           id = prop?.id ?? ""
         }
-        if (id) createData.push({ userId: req.user!.userId, targetType: "PROPERTY", propertyId: id })
+        if (id) {
+          const prop = await prisma.property.findUnique({
+            where: { id },
+            select: { id: true, status: true, deletedAt: true, isPublished: true, moderationStatus: true },
+          })
+          if (
+            !prop ||
+            prop.deletedAt ||
+            prop.status !== "AVAILABLE" ||
+            !prop.isPublished ||
+            prop.moderationStatus !== "APPROVED"
+          ) {
+            continue
+          }
+          createData.push({ userId: req.user!.userId, targetType: "PROPERTY", propertyId: id })
+        }
       } else {
         const id = typeof item.id === "string" ? item.id : ""
         if (id) {

@@ -92,6 +92,8 @@ enum NotificationType {
   SERVICE_APPROVED
   SERVICE_REJECTED
   NEW_REVIEW
+  LISTING_SOLD
+  LISTING_RENTED
 }
 
 enum FavoritedType {
@@ -138,6 +140,7 @@ model User {
   // Favorites: per-user opt-in for WhatsApp price-drop alerts (default off;
   // WhatsApp is billed per business-initiated conversation).
   notifyPriceDropWhatsApp Boolean @default(false)
+  whatsappOptedOutAt DateTime?
   onboardingComplete Boolean @default(false)
 
   kycStatus        KycStatus    @default(NONE)
@@ -186,6 +189,7 @@ model User {
   refreshTokens      RefreshToken[]
   kycDocuments       KycDocument[]
   pdfFiles           PdfFile[]
+  whatsappOptOuts    WhatsAppOptOut[]
   @@index([phone])
   @@index([aplAgentId])
   @@index([accountStatus])
@@ -374,6 +378,12 @@ model Property {
   updatedAt     DateTime @updatedAt
   publishedAt   DateTime?
   deletedAt     DateTime?
+  soldAt        DateTime?
+  inactiveAt    DateTime?
+  deactivationReason String?
+  availabilityLastConfirmedAt DateTime?
+  availabilityCheckCount      Int       @default(0)
+  availabilityUnconfirmed     Boolean   @default(false)
 
   isClaimed Boolean  @default(false)
   claimedAt DateTime?
@@ -396,8 +406,9 @@ model Property {
   @@index([moderationStatus])
   @@index([expiresAt])
   @@index([listingPurpose])
-  // Paid-featured placement (GET /api/properties?featured=1 / featuredFirst=1).
-  // Both columns are filtered together on every featured read.
+  @@index([soldAt])
+  @@index([inactiveAt])
+  @@index([availabilityUnconfirmed])
   @@index([isFeatured, featuredUntil])
 
   @@map("properties")
@@ -423,6 +434,7 @@ model PropertyUnit {
   totalUnits    Int      @default(1)
   availableUnits Int     @default(1)
   status        PropertyStatus @default(AVAILABLE)
+  soldAt        DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -904,4 +916,16 @@ model WhatsAppLog {
   @@index([createdAt])
   @@index([ok])
   @@map("whatsapp_logs")
+}
+
+model WhatsAppOptOut {
+  id        String   @id @default(uuid())
+  waId      String   @unique
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  keyword   String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("whatsapp_optouts")
 }

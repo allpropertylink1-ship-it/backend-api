@@ -11,7 +11,7 @@ import { buildPropertyWhere, liveFeaturedWhere } from "../lib/property-filters"
 import { cleanCityCounts } from "../lib/cities"
 import { invalidateCache } from "../lib/cache-invalidate"
 import { getUploadsDir } from "../lib/uploads"
-import { runSavedSearchMatch } from "../lib/saved-search-matcher"
+import { runSavedSearchMatch, invalidateSavedSearchMatchesForProperty } from "../lib/saved-search-matcher"
 import { notifyPriceDropForFavorites, notifyRemovalForFavorites } from "../lib/saved-alerts"
 import { featureFlagStore } from "../lib/feature-flags"
 import * as crypto from "crypto"
@@ -128,6 +128,35 @@ function titleHash(title: string): string {
   return crypto.createHash("sha256").update(title).digest("hex")
 }
 
+/**
+ * Per-lister cumulative views for card pills: SUM(viewCount) across ALL of the
+ * seller's publicly visible listings. Reuses buildPropertyWhere so the badge
+ * tracks the public list predicate exactly (a pending/rejected/unpublished or
+ * soft-deleted row never inflates it) and stays consistent with the detail
+ * endpoint's agentStats. One groupBy per page regardless of page size.
+ *
+ * Fail-open: if the aggregate read errors, the page still ships — the card
+ * just degrades to a plain AGENT/OWNER pill without the views segment.
+ */
+async function attachAgentTotalViews<T extends { agent?: { id: string } | null }>(properties: T[]): Promise<T[]> {
+  try {
+    const agentIds = [...new Set(properties.map((p) => p.agent?.id).filter((id): id is string => !!id))]
+    if (agentIds.length === 0) return properties
+    const sums = await prisma.property.groupBy({
+      by: ["agentId"],
+      where: { AND: [buildPropertyWhere({}), { agentId: { in: agentIds } }] },
+      _sum: { viewCount: true },
+    })
+    const viewsByAgent = new Map(sums.map((s) => [s.agentId, s._sum.viewCount ?? 0]))
+    for (const p of properties) {
+      if (p.agent) (p.agent as { totalViews?: number }).totalViews = viewsByAgent.get(p.agent.id) ?? 0
+    }
+  } catch {
+    // badge degrades gracefully — never fail the list read over a stat
+  }
+  return properties
+}
+
 router.get("/", async (req: Request, res: Response) => {
   try {
     const { searchParams } = new URL(req.url, `http://${req.headers.host}`)
@@ -148,6 +177,7 @@ router.get("/", async (req: Request, res: Response) => {
     // cap so the returned set covers (up to 200) saved listings.
     const effectiveLimit = slugs.length > 0 ? Math.min(200, Math.max(limit, slugs.length)) : limit
 
+    const archive = searchParams.get("archive") === "1"
     const featuredOnly = searchParams.get("featured") === "1"
     const featuredFirst = searchParams.get("featuredFirst") === "1"
 
@@ -160,6 +190,7 @@ router.get("/", async (req: Request, res: Response) => {
     // and search stay newest-first). Only consulted on featured requests, so the
     // hot unfiltered list path never pays the flag read.
     let placementLive = false
+    let archiveLive = false
     if (featuredOnly || featuredFirst) {
       try {
         placementLive = (await featureFlagStore.findByKey(FEATURED_PLACEMENT_FLAG))?.enabled === true
@@ -167,7 +198,18 @@ router.get("/", async (req: Request, res: Response) => {
         placementLive = false
       }
     }
+    if (archive) {
+      try {
+        archiveLive = (await featureFlagStore.findByKey("listing_lifecycle_filter"))?.enabled === true
+      } catch {
+        archiveLive = false
+      }
+    }
     if (featuredOnly && !placementLive) {
+      res.json({ properties: [], total: 0, page, pageSize: effectiveLimit, totalPages: 0 })
+      return
+    }
+    if (archive && !archiveLive) {
       res.json({ properties: [], total: 0, page, pageSize: effectiveLimit, totalPages: 0 })
       return
     }
@@ -186,7 +228,13 @@ router.get("/", async (req: Request, res: Response) => {
       hasMultipleUnits: searchParams.get("hasMultipleUnits") || "",
       slugs,
       featured: featuredOnly,
+      includeNonAvailable: archive && archiveLive,
     })
+
+    // For archive, additionally filter to SOLD/RENTED status
+    if (archive && archiveLive) {
+      where.status = { in: ["SOLD", "RENTED"] }
+    }
 
     const allowedSort = ["createdAt", "price", "viewCount"]
     const allowedOrder = ["asc", "desc"]
@@ -224,13 +272,13 @@ router.get("/", async (req: Request, res: Response) => {
 
       if (offset >= featuredCount) {
         // Entirely past the featured prefix: page out of the rest only.
-        const properties = await prisma.property.findMany({
+        const properties = await attachAgentTotalViews(await prisma.property.findMany({
           where: restWhere,
           orderBy: orderBy as any,
           skip: offset - featuredCount,
           take: effectiveLimit,
           select: PROPERTY_CARD_SELECT,
-        })
+        }))
         res.json({ properties, total, page, pageSize: effectiveLimit, totalPages })
         return
       }
@@ -251,7 +299,7 @@ router.get("/", async (req: Request, res: Response) => {
             select: PROPERTY_CARD_SELECT,
           })
         : []
-      res.json({ properties: [...featured, ...filler], total, page, pageSize: effectiveLimit, totalPages })
+      res.json({ properties: await attachAgentTotalViews([...featured, ...filler]), total, page, pageSize: effectiveLimit, totalPages })
       return
     }
 
@@ -262,7 +310,7 @@ router.get("/", async (req: Request, res: Response) => {
         skip: (page - 1) * effectiveLimit,
         take: effectiveLimit,
         select: PROPERTY_CARD_SELECT,
-      }),
+      }).then(attachAgentTotalViews),
       prisma.property.count({ where: where as any }),
     ])
 
@@ -835,7 +883,9 @@ router.post("/:id/purge", authenticate, rateLimitMiddleware({ max: 5, windowMs: 
         })
       }
       await tx.review.deleteMany({ where: { targetType: "PROPERTY", targetId: propertyId } })
+      await tx.favorite.deleteMany({ where: { targetType: "PROPERTY", propertyId: propertyId } })
       await tx.property.delete({ where: { id: propertyId } })
+      await invalidateSavedSearchMatchesForProperty(propertyId)
       try {
         await tx.purgedSlug.create({ data: { slug: existing.slug, listingType: "PROPERTY" } })
       } catch {
@@ -884,6 +934,101 @@ router.post("/:id/purge", authenticate, rateLimitMiddleware({ max: 5, windowMs: 
   }
 })
 
+// PATCH /api/properties/:id/status — mark no longer available (SOLD/RENTED),
+// deactivate, or reactivate. Owner/admin/rep only.
+router.patch("/:id/status", authenticate, async (req: Request, res: Response) => {
+  try {
+    const { markNoLongerAvailable, deactivateListing, reactivateListing, reactivateFromSold, resetAvailabilityLadder } = await import("../lib/listing-lifecycle")
+    const propertyId = String(req.params.id)
+    const userId = req.user!.userId
+    const isAdmin = req.user!.role === "ADMIN"
+    const isRep = req.user!.aplAgentId != null
+
+    const { action, level, unitId, reason } = req.body as {
+      action: "SOLD" | "RENTED" | "DEACTIVATE" | "REACTIVATE" | "REACTIVATE_FROM_SOLD"
+      level?: "BUILDING" | "UNIT"
+      unitId?: string
+      reason?: string
+    }
+
+    if (!["SOLD", "RENTED", "DEACTIVATE", "REACTIVATE", "REACTIVATE_FROM_SOLD"].includes(action)) {
+      res.status(400).json({ error: "Invalid action" })
+      return
+    }
+
+    const actor = { userId, isAdmin, isRep }
+
+    if (action === "SOLD" || action === "RENTED") {
+      await markNoLongerAvailable({ propertyId, level: level ?? "BUILDING", status: action, unitId, actor })
+    } else if (action === "DEACTIVATE") {
+      await deactivateListing({ propertyId, actor, reason })
+    } else if (action === "REACTIVATE") {
+      await reactivateListing({ propertyId, actor })
+    } else if (action === "REACTIVATE_FROM_SOLD") {
+      await reactivateFromSold({ propertyId, actor })
+    }
+
+    // Reset the availability ladder on any explicit status change
+    await resetAvailabilityLadder(propertyId)
+
+    res.json({ success: true })
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : "Internal server error"
+    const status = msg.includes("not found") ? 404 : msg.includes("authorized") ? 403 : 500
+    res.status(status).json({ error: msg })
+  }
+})
+
+// POST /api/properties/:id/availability — public one-tap confirm from email/WhatsApp.
+// No auth required; uses signed token for verification.
+router.post("/:id/availability", async (req: Request, res: Response) => {
+  try {
+    const { config } = await import("../config")
+    const { markNoLongerAvailable, resetAvailabilityLadder } = await import("../lib/listing-lifecycle")
+    const propertyId = String(req.params.id)
+    const { answer, token } = req.body as { answer: "yes" | "sold"; token: string }
+
+    if (!["yes", "sold"].includes(answer)) {
+      res.status(400).json({ error: "Invalid answer" })
+      return
+    }
+    if (!token) {
+      res.status(400).json({ error: "Missing token" })
+      return
+    }
+
+    // Verify HMAC token
+    const secret = config.lifecycleSigningSecret ?? config.jwt.accessSecret
+    const expectedToken = crypto.createHmac("sha256", secret).update(`${propertyId}:${answer}`).digest("hex")
+    if (!crypto.timingSafeEqual(Buffer.from(token), Buffer.from(expectedToken))) {
+      res.status(401).json({ error: "Invalid or expired token" })
+      return
+    }
+
+    const property = await prisma.property.findUnique({ where: { id: propertyId } })
+    if (!property || property.deletedAt) {
+      res.status(404).json({ error: "Property not found" })
+      return
+    }
+
+    if (answer === "sold") {
+      await markNoLongerAvailable({
+        propertyId,
+        level: "BUILDING",
+        status: property.listingPurpose === "FOR_SALE" ? "SOLD" : "RENTED",
+        actor: { userId: property.agentId ?? "system", isAdmin: false, isRep: false },
+      })
+    } else {
+      await resetAvailabilityLadder(propertyId)
+    }
+
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[PROPERTIES]", "Availability confirm error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
 // POST /api/properties/suggest-seo — Phase 3 (2026-09): pure suggestion,
 // never persisted. The human title stays the truth; the panel offers
 // Use / Edit / Keep mine, and PATCH .../properties/:id with
@@ -922,12 +1067,28 @@ router.get("/cities", async (req: Request, res: Response) => {
   try {
     const { searchParams: cityParams } = new URL(req.url, `http://${req.headers.host}`)
     const cityType = cityParams.get("type") || ""
+    const archive = cityParams.get("archive") === "1"
+    let archiveLive = false
+    if (archive) {
+      try {
+        archiveLive = (await featureFlagStore.findByKey("listing_lifecycle_filter"))?.enabled === true
+      } catch {
+        archiveLive = false
+      }
+    }
+    if (archive && !archiveLive) {
+      res.json({ cities: [] })
+      return
+    }
     // Phase 3 (2026-09): counts include every type (LAND included) unless
     // ?type= narrows it — mirrors the listing default above. Release B:
     // reuse buildPropertyWhere so city counts apply the SAME moderation
     // predicate as the public listing (deletedAt + APPROVED + isPublished),
     // keeping counts honest against what a click actually shows.
-    const cityWhere = buildPropertyWhere({ type: cityType })
+    const cityWhere = buildPropertyWhere({ type: cityType, includeNonAvailable: archive && archiveLive })
+    if (archive && archiveLive) {
+      cityWhere.status = { in: ["SOLD", "RENTED"] }
+    }
     const cities = await prisma.property.groupBy({
       by: ["city"],
       where: cityWhere as any,
