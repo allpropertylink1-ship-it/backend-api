@@ -13,6 +13,8 @@ import { withCategories, syncSingleListingToSpecialties } from "./services"
 import {
   validateSpecialties,
 } from "../lib/service-taxonomy"
+import { rateLimitMiddleware } from "../middleware/rate-limit"
+import { getUserNotificationPrefs, EVENT_GROUPS, OUTBOUND_CHANNELS, type NotificationPrefs } from "../lib/user-notification-prefs"
 
 // Custom services typed during onboarding (Fundi / Service Provider) arrive as
 // UPPER_SNAKE codes from the client. Canonicalize via the shared taxonomy:
@@ -98,7 +100,7 @@ function notifyAdminsOfKycSubmission(opts: { userId: string; documentType: strin
           await sendEmail(
             repEmail,
             "Your referral submitted KYC — verification pending",
-            `<div style="font-family:sans-serif;max-width:480px;margin:0 auto">` +
+            `<div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto">` +
               `<h2>Your referral submitted KYC</h2>` +
               `<p>Hi ${esc(repName || "APL Representative")},</p>` +
               `<p>Your referral <strong>${esc(name)}</strong> (${esc(submitterEmail)}) submitted KYC documents for verification.</p>` +
@@ -372,7 +374,7 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
       sendEmail(
         adminEmails.join(","),
         "Account Deleted - All Property Link",
-        `<div style="font-family:sans-serif;max-width:480px;margin:0 auto">
+        `<div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto">
           <h2 style="color:#991b1b">Account Deleted</h2>
           <p>A user has permanently deleted their account:</p>
           <table style="width:100%;border-collapse:collapse;margin:16px 0">
@@ -817,6 +819,63 @@ router.get("/badges", authenticate, async (req: Request, res: Response) => {
     res.json({ unreadNotifications, favoritesCount })
   } catch (error) {
     console.error("[USER]", "Badges error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+// Merge a partial prefs body over the current prefs (unspecified cells stay).
+function mergePrefs(current: NotificationPrefs, incoming: unknown): NotificationPrefs {
+  const raw = typeof incoming === "object" && incoming !== null ? (incoming as Record<string, unknown>) : {}
+  const channels = { ...current.channels }
+  const ch = raw.channels
+  if (typeof ch === "object" && ch !== null) {
+    const c = ch as Record<string, unknown>
+    for (const key of OUTBOUND_CHANNELS) {
+      if (typeof c[key] === "boolean") channels[key] = c[key]
+    }
+  }
+  const events = { ...current.events }
+  const ev = raw.events
+  if (typeof ev === "object" && ev !== null) {
+    const e = ev as Record<string, unknown>
+    for (const key of EVENT_GROUPS) {
+      if (typeof e[key] === "boolean") events[key] = e[key]
+    }
+  }
+  return { channels, events }
+}
+
+// GET /api/user/notification-prefs — the member's own outbound-channel model.
+router.get("/notification-prefs", authenticate, async (req: Request, res: Response) => {
+  try {
+    if (req.user!.authMethod !== "user") {
+      res.status(403).json({ error: "Notification preferences require a member account" })
+      return
+    }
+    const prefs = await getUserNotificationPrefs(req.user!.userId)
+    res.json({ prefs })
+  } catch (error) {
+    console.error("[USER]", "Prefs get error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+// PATCH /api/user/notification-prefs — merge-update (validated subset).
+router.patch("/notification-prefs", authenticate, rateLimitMiddleware({ max: 20, windowMs: 60 * 60 * 1000, name: "notification-prefs" }), async (req: Request, res: Response) => {
+  try {
+    if (req.user!.authMethod !== "user") {
+      res.status(403).json({ error: "Notification preferences require a member account" })
+      return
+    }
+    const current = await getUserNotificationPrefs(req.user!.userId)
+    const merged = mergePrefs(current, req.body?.prefs ?? req.body)
+    await prisma.user.update({
+      where: { id: req.user!.userId },
+      data: { notificationPrefs: merged as unknown as never },
+    })
+    res.json({ prefs: merged })
+  } catch (error) {
+    console.error("[USER]", "Prefs update error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

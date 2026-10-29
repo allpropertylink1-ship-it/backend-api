@@ -7,10 +7,43 @@ import { Prisma } from "@prisma/client"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { createNotification } from "../../services/notification"
+import { sendMemberVerdictEmail } from "../../services/email"
+import { shouldDeliverPaid } from "../../lib/user-notification-prefs"
 import { invalidateCache } from "../../lib/cache-invalidate"
 import { getUploadsDir } from "../../lib/uploads"
+import { config } from "../../config"
 
 const router = Router()
+
+/** Best-effort listing-verdict email to the owner (gated: admin matrix ∧ user prefs). */
+async function emailListingVerdict(
+  property: { agentId: string | null; title: string },
+  approved: boolean,
+  reason?: string | null,
+): Promise<void> {
+  if (!property.agentId) return
+  try {
+    const owner = await prisma.user.findUnique({
+      where: { id: property.agentId },
+      select: { id: true, email: true, primaryUserType: true, userTypes: true },
+    })
+    if (!owner?.email) return
+    if (!(await shouldDeliverPaid({ userId: owner.id, user: owner, group: "LISTING_LIFECYCLE", channel: "email" }))) return
+    await sendMemberVerdictEmail({
+      to: owner.email,
+      headline: approved ? "Your listing was approved" : "Your listing was not approved",
+      body: approved
+        ? `Your listing "${property.title}" has been approved and published.`
+        : reason
+          ? `Your listing "${property.title}" was rejected: ${reason}`
+          : `Your listing "${property.title}" was rejected.`,
+      link: `${config.frontendUrl}/dashboard/listings`,
+      ctaLabel: "View my listings",
+    })
+  } catch (e) {
+    console.error("[ADMIN/PROPERTIES]", "Listing-verdict email error:", e instanceof Error ? e.message : e)
+  }
+}
 
 async function unlinkAdminFileIfOrphan(fileUrl: string | null | undefined, excludeId: string): Promise<void> {
   if (!fileUrl || typeof fileUrl !== "string" || !fileUrl.startsWith("/uploads/properties/")) return
@@ -190,9 +223,11 @@ router.patch("/:id", requireAdmin, requirePermission("properties", "write"), asy
 
     if (property.agentId && req.body.moderationStatus === "APPROVED") {
       await createNotification({ userId: property.agentId, title: "Property Approved", message: `Your listing "${property.title}" has been approved and published.`, type: "LISTING_APPROVED", link: "/dashboard/listings" })
+      await emailListingVerdict(property, true)
     }
     if (property.agentId && req.body.moderationStatus === "REJECTED") {
       await createNotification({ userId: property.agentId, title: "Property Rejected", message: `Your listing "${property.title}" was rejected. Reason: ${req.body.rejectionReason || "N/A"}`, type: "LISTING_REJECTED", link: "/dashboard/listings" })
+      await emailListingVerdict(property, false, req.body.rejectionReason ?? null)
     }
 
     res.json({ success: true })

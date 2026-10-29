@@ -47,7 +47,7 @@ router.post("/", requireAdmin, async (req: Request, res: Response) => {
       email,
       "You've been invited to the All Property Link admin panel",
       `
-        <div style="font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+        <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
           <div style="text-align:center;margin-bottom:24px">
             <div style="font-size:28px;font-weight:700;color:#D49A44">All Property Link</div>
             <div style="color:#A0896D;font-size:14px">Admin Panel Invitation</div>

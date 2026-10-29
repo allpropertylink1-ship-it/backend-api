@@ -7,8 +7,11 @@ import { Prisma } from "@prisma/client"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { createNotification } from "../../services/notification"
+import { sendMemberVerdictEmail } from "../../services/email"
+import { shouldDeliverPaid } from "../../lib/user-notification-prefs"
 import { invalidateCache } from "../../lib/cache-invalidate"
 import { getUploadsDir } from "../../lib/uploads"
+import { config } from "../../config"
 
 const router = Router()
 
@@ -181,7 +184,10 @@ router.get("/:id", requireAdmin, requirePermission("services", "read"), async (r
 
 router.patch("/:id/moderate", requireAdmin, requirePermission("services", "write"), async (req: Request, res: Response) => {
   try {
-    const service = await prisma.serviceListing.findUnique({ where: { id: String(req.params.id) } })
+    const service = await prisma.serviceListing.findUnique({
+      where: { id: String(req.params.id) },
+      include: { user: { select: { id: true, email: true, primaryUserType: true, userTypes: true } } },
+    })
     if (!service) {
       res.status(404).json({ error: "Service listing not found" })
       return
@@ -204,6 +210,38 @@ router.patch("/:id/moderate", requireAdmin, requirePermission("services", "write
       },
     })
     await invalidateCache("services", "services:*")
+
+    // Service approved/rejected: in-app + (gated) email to the owner.
+    if (moderationStatus === "APPROVED" || moderationStatus === "REJECTED") {
+      const approved = moderationStatus === "APPROVED"
+      try {
+        await createNotification({
+          userId: service.userId,
+          type: approved ? "SERVICE_APPROVED" : "SERVICE_REJECTED",
+          title: approved ? "Service Approved" : "Service Rejected",
+          message: approved
+            ? `Your service "${service.title}" has been approved and published.`
+            : `Your service "${service.title}" was rejected.${rejectionReason ? ` Reason: ${rejectionReason}` : ""}`,
+          link: "/dashboard/services",
+        })
+        const owner = service.user as { id: string; email?: string | null; primaryUserType?: string | null; userTypes?: string[] | null } | null
+        if (owner?.email) {
+          if (await shouldDeliverPaid({ userId: owner.id, user: owner, group: "LISTING_LIFECYCLE", channel: "email" })) {
+            await sendMemberVerdictEmail({
+              to: owner.email,
+              headline: approved ? "Your service was approved" : "Your service was not approved",
+              body: approved
+                ? `Your service "${service.title}" has been approved and published.`
+                : `Your service "${service.title}" was rejected.${rejectionReason ? ` Reason: ${rejectionReason}` : ""}`,
+              link: `${config.frontendUrl}/dashboard/services`,
+              ctaLabel: "View my services",
+            })
+          }
+        }
+      } catch (e) {
+        console.error("[ADMIN/SERVICES]", "Service-verdict notify error:", e instanceof Error ? e.message : e)
+      }
+    }
 
     res.json({ success: true })
   } catch (error) {

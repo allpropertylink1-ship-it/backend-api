@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client"
 import { createNotification } from "../services/notification"
 import { sendWhatsApp } from "../services/whatsapp"
 import { isUnderAlertCap } from "./alert-channel"
-import { getNotificationPolicy, resolveChannelDecision, resolveUserCategory } from "./notification-policy"
+import { shouldDeliverPaid } from "./user-notification-prefs"
 
 /**
  * Notifications for users who favorited a property:
@@ -70,13 +70,11 @@ export async function notifyPriceDropForFavorites(opts: {
       select: { id: true, phone: true, primaryUserType: true, userTypes: true },
     })
 
-    // Admin channel policy (master gate): a blocked WhatsApp cell overrides
-    // the per-user opt-in.
-    const channelPolicy = await getNotificationPolicy()
-
+    // Admin channel policy + user prefs (master gate) — a blocked WhatsApp cell
+    // overrides the per-user opt-in.
     for (const u of users) {
       if (!u.phone) continue
-      if (!resolveChannelDecision(channelPolicy, resolveUserCategory(u.primaryUserType, u.userTypes), "whatsapp")) continue
+      if (!(await shouldDeliverPaid({ userId: u.id, user: u, group: "PRICE_DROP", channel: "whatsapp" }))) continue
       try {
         if (!(await isUnderAlertCap(u.id, "WHATSAPP"))) continue
         await sendWhatsApp(

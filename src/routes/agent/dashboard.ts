@@ -14,7 +14,7 @@ import { invalidateCache } from "../../lib/cache-invalidate"
 import { getUploadsDir } from "../../lib/uploads"
 import { runSavedSearchMatch } from "../../lib/saved-search-matcher"
 import { notifyPriceDropForFavorites, notifyRemovalForFavorites } from "../../lib/saved-alerts"
-import { getNotificationPolicy, resolveChannelDecision, resolveUserCategory } from "../../lib/notification-policy"
+import { shouldDeliverPaid } from "../../lib/user-notification-prefs"
 import { createNotification } from "../../services/notification"
 import { sendListingCreatedByRepEmail } from "../../services/email"
 import { userIssues, listingIssues } from "../../lib/issues"
@@ -805,19 +805,14 @@ router.post(
         link: `/properties/${data.city.toLowerCase()}/${property.slug}`,
       })
 
-      // Email notification (admin channel policy master gate: email blocked for
-      // the referral's category = no listing-created email either).
-      if (referral.email) {
-        const channelPolicy = await getNotificationPolicy()
-        const allowsEmail = resolveChannelDecision(channelPolicy, resolveUserCategory(referral.primaryUserType, referral.userTypes), "email")
-        if (allowsEmail) {
-          await sendListingCreatedByRepEmail({
-            to: referral.email,
-            userFirstName: referral.firstName,
-            listingTitle: data.title,
-            listingUrl: `${config.frontendUrl}/properties/${data.city.toLowerCase()}/${property.slug}`,
-          })
-        }
+      // Email notification (admin channel policy + user prefs master gate).
+      if (referral.email && (await shouldDeliverPaid({ userId: referral.id, user: referral, group: "LISTING_LIFECYCLE", channel: "email" }))) {
+        await sendListingCreatedByRepEmail({
+          to: referral.email,
+          userFirstName: referral.firstName,
+          listingTitle: data.title,
+          listingUrl: `${config.frontendUrl}/properties/${data.city.toLowerCase()}/${property.slug}`,
+        })
       }
     } catch (e) {
       console.error("[AGENT/CREATE_PROPERTY]", "Notification error:", e)

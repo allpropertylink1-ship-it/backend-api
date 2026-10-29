@@ -160,7 +160,7 @@ router.post("/:id/resend-invite", async (req: Request, res: Response) => {
       admin.email,
       "Invitation Reminder: Admin Panel Access - All Property Link",
       `
-        <div style="font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+        <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
           <div style="text-align:center;margin-bottom:24px">
             <div style="font-size:28px;font-weight:700;color:#D49A44">All Property Link</div>
             <div style="color:#A0896D;font-size:14px">Admin Panel Invitation</div>

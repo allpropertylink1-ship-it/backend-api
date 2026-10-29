@@ -3,11 +3,38 @@ import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { createNotification } from "../../services/notification"
-import { sendEmail } from "../../services/email"
+import { sendEmail, sendMemberVerdictEmail } from "../../services/email"
 import { invalidateCache } from "../../lib/cache-invalidate"
 import { auditLogStore } from "../../lib/audit"
+import { shouldDeliverPaid } from "../../lib/user-notification-prefs"
+import { config } from "../../config"
 
 const router = Router()
+
+/** Best-effort verdict email to the member (gated: admin matrix ∧ user prefs). */
+async function emailVerdict(
+  owner: { id: string; email?: string | null; primaryUserType?: string | null; userTypes?: string[] | null } | null | undefined,
+  verified: boolean,
+  reason: string | null,
+): Promise<void> {
+  if (!owner?.email) return
+  try {
+    if (!(await shouldDeliverPaid({ userId: owner.id, user: owner, group: "KYC_VERDICT", channel: "email" }))) return
+    await sendMemberVerdictEmail({
+      to: owner.email,
+      headline: verified ? "Your ID verification was approved" : "Your ID verification was not approved",
+      body: verified
+        ? "Your identity documents have been verified. Please complete your business profile."
+        : reason
+          ? `Your KYC submission was rejected: ${reason}`
+          : "Your KYC submission was rejected. Please resubmit with valid documents.",
+      link: `${config.frontendUrl}${verified ? "/dashboard" : "/dashboard/kyc"}`,
+      ctaLabel: verified ? "Open dashboard" : "Review and resubmit",
+    })
+  } catch (e) {
+    console.error("[ADMIN/KYC]", "Verdict email error:", e instanceof Error ? e.message : e)
+  }
+}
 
 type RepSnapshot = { repId: string | null; repName: string | null; repCode: string | null; repEmail: string | null }
 
@@ -79,7 +106,7 @@ async function notifyRepOfKycDecision(params: {
       await sendEmail(
         rep.repEmail,
         subject,
-        `<div style="font-family:sans-serif;max-width:480px;margin:0 auto">` +
+        `<div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto">` +
           `<h2>${verified ? "Referral KYC verified" : "Referral KYC rejected"}</h2>` +
           `<p>${detail}</p>` +
           `<p style="font-size:13px;color:#666">No action needed — this is informational.</p>` +
@@ -290,6 +317,7 @@ router.patch("/:id", requireAdmin, requirePermission("kyc", "write"), async (req
         message: "Your identity documents have been verified. Please complete your business profile.",
         link: "/dashboard",
       })
+      await emailVerdict(existing.user, true, null)
     } else {
       await prisma.user.update({
         where: { id: existing.userId },
@@ -304,6 +332,7 @@ router.patch("/:id", requireAdmin, requirePermission("kyc", "write"), async (req
           : "Your KYC submission was rejected. Please resubmit with valid documents.",
         link: "/dashboard/kyc",
       })
+      await emailVerdict(existing.user, false, rejectionReason ?? null)
     }
 
     await invalidateCache("kyc:*")
@@ -379,6 +408,7 @@ router.post("/bulk", requireAdmin, requirePermission("kyc", "write"), async (req
       where: { id: { in: userIds } },
       select: {
         id: true, firstName: true, lastName: true, email: true,
+        primaryUserType: true, userTypes: true,
         aplAgentId: true, referredByAgentCode: true,
         aplAgent: { select: { id: true, fullName: true, agentCode: true, email: true } },
       },
@@ -446,6 +476,7 @@ router.post("/bulk", requireAdmin, requirePermission("kyc", "write"), async (req
             : "Your KYC submission was rejected. Please resubmit with valid documents.",
         link: verified ? "/dashboard" : "/dashboard/kyc",
       })
+      await emailVerdict(owner, verified, rejectionReason ?? null)
       const snap = snapshots.get(uid) ?? emptyRep()
       if (snap.repEmail) {
         const subject = verified ? "Your referral's KYC was verified" : "Your referral's KYC was rejected"
@@ -457,7 +488,7 @@ router.post("/bulk", requireAdmin, requirePermission("kyc", "write"), async (req
         await sendEmail(
           snap.repEmail,
           subject,
-          `<div style="font-family:sans-serif;max-width:480px;margin:0 auto">` +
+          `<div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto">` +
             `<h2>${verified ? "Referral KYC verified" : "Referral KYC rejected"}</h2>` +
             `<p>${detail}</p>` +
             `<p style="font-size:13px;color:#666">No action needed — this is informational.</p>` +

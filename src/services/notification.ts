@@ -1,6 +1,6 @@
 import { prisma } from "../lib/prisma"
 
-type NotificationType = "LISTING_APPROVED" | "LISTING_REJECTED" | "LISTING_EXPIRING" | "PRICE_DROP" | "SAVED_SEARCH_MATCH" | "SYSTEM" | "KYC_VERIFIED" | "KYC_REJECTED"
+type NotificationType = "LISTING_APPROVED" | "LISTING_REJECTED" | "LISTING_EXPIRING" | "PRICE_DROP" | "SAVED_SEARCH_MATCH" | "SYSTEM" | "KYC_VERIFIED" | "KYC_REJECTED" | "SERVICE_APPROVED" | "SERVICE_REJECTED" | "NEW_REVIEW"
 
 export async function createNotification(params: {
   userId: string

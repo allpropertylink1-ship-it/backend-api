@@ -113,7 +113,7 @@ export async function sendKycSubmittedAdminEmail(params: {
     ? `<tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Referred by (APL Rep)</td><td style="padding:8px;border:2px solid #1e40af;font-size:14px;font-weight:bold;background:#eff6ff">${repLine}${repEmail ? `<br/><span style="font-size:12px;font-weight:normal;color:#555">${esc(repEmail)}</span>` : ""}</td></tr>`
     : `<tr><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#666">Referred by (APL Rep)</td><td style="padding:8px;border:1px solid #ddd;font-size:13px;color:#6b7280">None — direct signup</td></tr>`
   const html = `
-    <div style="font-family: system-ui; max-width: 600px; margin: 0 auto;">
+    <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif; max-width: 600px; margin: 0 auto;">
       <h2>KYC ${action} — action required</h2>
       <p>A user has ${action} KYC documents for verification:</p>
       <table style="width:100%;border-collapse:collapse;margin:16px 0">
@@ -144,7 +144,7 @@ export async function sendListingCreatedByRepEmail(params: {
   listingUrl: string
 }): Promise<boolean> {
   const html = `
-    <div style="font-family: system-ui; max-width: 600px; margin: 0 auto;">
+    <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif; max-width: 600px; margin: 0 auto;">
       <h2>New Listing Created on Your Behalf</h2>
       <p>Hi ${params.userFirstName},</p>
       <p>Your All Property Link representative has created a new property listing on your behalf:</p>
@@ -179,7 +179,7 @@ export async function sendSavedSearchMatchEmail(params: {
   const base = isLand ? "/land" : "/properties"
   const listingUrl = `${config.frontendUrl}${base}/${encodeURIComponent(params.property.city.toLowerCase())}/${encodeURIComponent(params.property.slug)}`
   const html = `
-    <div style="font-family: system-ui; max-width: 600px; margin: 0 auto;">
+    <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif; max-width: 600px; margin: 0 auto;">
       <h2>New matching property</h2>
       <p>We found a new property that matches one of your saved searches:</p>
       <h3 style="color: #1e40af;">${esc(params.property.title)}</h3>
@@ -198,4 +198,41 @@ export async function sendSavedSearchMatchEmail(params: {
     </div>
   `
   return sendEmail(params.to, `New matching property: ${params.property.title}`, html)
+}
+
+/**
+ * Membership verdict email (KYC verified/rejected, listing/services
+ * approved/rejected). Sent ONLY when the gated path (admin matrix + user
+ * prefs) allows email for that event group. Escape all dynamic text.
+ */
+export async function sendMemberVerdictEmail(params: {
+  to: string
+  headline: string
+  body: string
+  link?: string
+  ctaLabel?: string
+}): Promise<boolean> {
+  const esc = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+  const cta = params.link
+    ? `<p>
+        <a href="${esc(params.link)}"
+           style="display: inline-block; background: #1e40af; color: white; padding: 12px 24px;
+                  text-decoration: none; border-radius: 6px;">
+          ${esc(params.ctaLabel ?? "Open dashboard")}
+        </a>
+      </p>`
+    : ""
+  const html = `
+    <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif; max-width: 600px; margin: 0 auto;">
+      <h2 style="color:#1e40af;">${esc(params.headline)}</h2>
+      <p>${esc(params.body)}</p>
+      ${cta}
+      <hr style="margin: 24px 0; border-color: #e5e7eb;" />
+      <p style="font-size: 12px; color: #6b7280;">
+        You're receiving this because you have a member account on All Property Link. Manage your notification preferences from your dashboard.
+      </p>
+    </div>
+  `
+  return sendEmail(params.to, params.headline, html)
 }

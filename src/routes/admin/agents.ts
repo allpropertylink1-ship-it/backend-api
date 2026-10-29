@@ -143,7 +143,7 @@ router.post("/", requireAdmin, requirePermission("agents", "write"), async (req:
         email,
         "Activate Your APL Representative Account - All Property Link",
         `
-          <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
+          <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto">
             <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Welcome to All Property Link</h2>
             <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Your APL Representative account has been created.</p>
             <p style="margin:0 0 4px;font-size:14px;color:#2D2A25"><strong>Your APL Representative Code:</strong></p>
@@ -323,7 +323,7 @@ router.post("/:id/reset-password", requireAdmin, requirePermission("agents", "wr
         targetEmail,
         "APL Representative - Password Reset",
         `
-          <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
+          <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto">
             <h2>APL Representative Password Reset</h2>
             <p>Your APL Representative account password has been reset by an administrator.</p>
             <p>Your temporary password is:</p>
@@ -393,7 +393,7 @@ router.post("/:id/change-email", requireAdmin, requirePermission("agents", "writ
       trimmed,
       "Verify your new email - All Property Link",
       `
-        <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
+        <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto">
           <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Email Change Request</h2>
           <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">An administrator requested to change the email on your APL Representative account to this address.</p>
           <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Click the button below to verify this email and set a new password for your account.</p>
@@ -412,7 +412,7 @@ router.post("/:id/change-email", requireAdmin, requirePermission("agents", "writ
       agent.email,
       "Alert: Your APL Representative email is being changed - All Property Link",
       `
-        <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
+        <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto">
           <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Email Change Notification</h2>
           <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">An administrator has requested to change the email on your APL Representative account from <strong>${agent.email}</strong> to <strong>${trimmed}</strong>.</p>
           <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">If you did not authorize this change, please contact support immediately.</p>
@@ -468,7 +468,7 @@ router.post("/:id/resend-invite", requireAdmin, requirePermission("agents", "wri
         agent.email,
         "Invitation Reminder: Activate Your APL Representative Account - All Property Link",
         `
-          <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
+          <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto">
             <h2 style="margin:0 0 12px;font-size:18px;font-weight:600;color:#286255">Welcome to All Property Link</h2>
             <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#2D2A25">Your APL Representative account has been created. Please activate it to get started.</p>
             <p style="margin:0 0 4px;font-size:14px;color:#2D2A25"><strong>Your APL Representative Code:</strong></p>

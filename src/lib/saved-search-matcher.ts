@@ -5,7 +5,7 @@ import { sendSms } from "../services/sms"
 import { sendWhatsApp } from "../services/whatsapp"
 import { sendSavedSearchMatchEmail } from "../services/email"
 import { FANOUT_CAP, isUnderAlertCap } from "./alert-channel"
-import { getNotificationPolicy, resolveChannelDecision, resolveUserCategory } from "./notification-policy"
+import { shouldDeliverPaid } from "./user-notification-prefs"
 
 /**
  * Saved-search matcher — the FAQ-advertised "save a search, get alerts".
@@ -142,10 +142,10 @@ export async function runSavedSearchMatch(propertyId: string, _ctx: SavedSearchM
       select: { id: true, email: true, phone: true, phoneVerified: true, primaryUserType: true, userTypes: true },
     })
     const userById = new Map(users.map((u) => [u.id, u]))
-    // Admin channel policy (master gate) — load once for this run.
-    const channelPolicy = await getNotificationPolicy()
-    const userAllows = (u: { primaryUserType?: string | null; userTypes?: string[] | null }, channel: "email" | "sms" | "whatsapp"): boolean =>
-      resolveChannelDecision(channelPolicy, resolveUserCategory(u.primaryUserType, u.userTypes), channel)
+    // Admin MASTER policy ANDED with this user's own preferences — the
+    // membership paid-send gate (email/SMS/WhatsApp only; bell never gated).
+    const deliverPaid = (user: { id: string; primaryUserType?: string | null; userTypes?: string[] | null }, channel: "email" | "sms" | "whatsapp") =>
+      shouldDeliverPaid({ userId: user.id, user, group: "SAVED_SEARCH_MATCH", channel })
     const link = propertyPath(property as MatchProperty)
     const title = property.title
     const city = property.city
@@ -175,13 +175,13 @@ export async function runSavedSearchMatch(propertyId: string, _ctx: SavedSearchM
       if (!user) continue
 
       // Email
-      if (search.notifyEmail && user.email && emailSent < FANOUT_CAP.EMAIL && userAllows(user, "email")) {
+      if (search.notifyEmail && user.email && emailSent < FANOUT_CAP.EMAIL && (await deliverPaid(user, "email"))) {
         emailSent += 1
         void sendSavedSearchMatchEmail({ to: user.email, property: { title, city: property.city as string, slug: property.slug as string } }).catch(() => {})
       }
 
-      // SMS (+ daily budget + admin policy)
-      if (search.notifySms && user.phone && smsSent < FANOUT_CAP.SMS && userAllows(user, "sms")) {
+      // SMS (+ daily budget + admin/user policy)
+      if (search.notifySms && user.phone && smsSent < FANOUT_CAP.SMS && (await deliverPaid(user, "sms"))) {
         try {
           if (await isUnderAlertCap(user.id, "SMS")) {
             smsSent += 1
@@ -193,8 +193,8 @@ export async function runSavedSearchMatch(propertyId: string, _ctx: SavedSearchM
         } catch { /* budget check failed — skip channel */ }
       }
 
-      // WhatsApp (+ verified phone + daily budget + admin policy)
-      if (search.notifyWhatsApp && user.phone && user.phoneVerified && whatsappSent < FANOUT_CAP.WHATSAPP && userAllows(user, "whatsapp")) {
+      // WhatsApp (+ verified phone + daily budget + admin/user policy)
+      if (search.notifyWhatsApp && user.phone && user.phoneVerified && whatsappSent < FANOUT_CAP.WHATSAPP && (await deliverPaid(user, "whatsapp"))) {
         try {
           const priceLabel = effectivePrice(property as MatchProperty)
           const priceText = priceLabel !== null ? `KES ${priceLabel.toLocaleString()}` : "Price on request"
