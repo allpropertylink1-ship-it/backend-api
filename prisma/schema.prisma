@@ -94,6 +94,13 @@ enum NotificationType {
   NEW_REVIEW
   LISTING_SOLD
   LISTING_RENTED
+  BLOG_POST_PUBLISHED
+}
+
+enum BlogPostStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
 }
 
 enum FavoritedType {
@@ -210,6 +217,7 @@ model Admin {
   updatedAt         DateTime  @updatedAt
 
   refreshTokens     RefreshToken[]
+  blogPosts         BlogPost[]
 
   @@map("admins")
 }
@@ -796,6 +804,56 @@ model ContactMessage {
   @@index([resolved])
   @@index([createdAt])
   @@map("contact_messages")
+}
+
+model BlogCategory {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  description String?
+  color       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  posts       BlogPost[]
+
+  @@index([slug])
+  @@map("blog_categories")
+}
+
+model BlogPost {
+  id              String        @id @default(uuid())
+  slug            String        @unique
+  title           String
+  excerpt         String?
+  content         String
+  coverImage      String?
+  coverImageAlt   String?
+  authorId        String
+  authorName      String
+  authorAvatar    String?
+  author          Admin?  @relation(fields: [authorId], references: [id])
+  categoryId      String?
+  category        BlogCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  status          BlogPostStatus @default(DRAFT)
+  seoTitle        String?
+  seoDescription  String?
+  readTime        Int?
+  viewCount       Int           @default(0)
+  featured        Boolean       @default(false)
+  featuredUntil   DateTime?
+  publishedAt     DateTime?
+  previewToken    String?       @unique
+  previewExpires  DateTime?
+  deletedAt       DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([slug])
+  @@index([status, publishedAt])
+  @@index([categoryId])
+  @@index([featured])
+  @@index([previewToken])
+  @@map("blog_posts")
 }
 
 // Batch B (delivery truth): persisted send receipts. SMS 0200 = accepted,

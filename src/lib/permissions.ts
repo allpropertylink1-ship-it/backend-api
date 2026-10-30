@@ -23,6 +23,7 @@ export const PERMISSION_SECTIONS = {
   messages: { label: "Contact Messages", readOnly: false },
   reviews: { label: "Reviews", readOnly: false },
   issues: { label: "Issues Queue", readOnly: false },
+  blog: { label: "Blog", readOnly: false },
 } as const;
 
 export type PermissionSection = keyof typeof PERMISSION_SECTIONS;

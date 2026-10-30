@@ -50,6 +50,8 @@ import adminFixtureRoutes from "./routes/admin/fixture"
 import adminMessagesRoutes from "./routes/admin/messages"
 import adminReviewsRoutes from "./routes/admin/reviews"
 import adminCategoriesRoutes from "./routes/admin/categories"
+import adminBlogRoutes from "./routes/admin/blog"
+import blogRoutes from "./routes/blog"
 import adminMaintenanceBypassRoutes from "./routes/admin/maintenance-bypass"
 import adminBackfillCoverRoutes from "./routes/admin/backfill-cover"
 import adminBackfillLifecycleRoutes from "./routes/admin/backfill-lifecycle"
@@ -156,6 +158,7 @@ app.use("/api/admin/fixture", adminFixtureRoutes)
 app.use("/api/admin/messages", adminMessagesRoutes)
 app.use("/api/admin/reviews", adminReviewsRoutes)
 app.use("/api/admin/categories", adminCategoriesRoutes)
+app.use("/api/admin/blog", adminBlogRoutes)
 app.use("/api/admin/maintenance-bypass", adminMaintenanceBypassRoutes)
 app.use("/api/admin/backfill-cover", adminBackfillCoverRoutes)
 app.use("/api/admin/backfill-lifecycle", adminBackfillLifecycleRoutes)
@@ -167,6 +170,7 @@ app.use("/api/admin/lifecycle", adminLifecycleRoutes)
 app.use("/api/admin/delivery", adminDeliveryRoutes)
 app.use("/api/admin/maintenance", adminMaintenanceRoutes)
 app.use("/api/webhooks", webhooksRoutes)
+app.use("/api/blog", blogRoutes)
 
 app.use(errorHandler)
 

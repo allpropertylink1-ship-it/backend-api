@@ -6,7 +6,7 @@ import { getUploadsDir } from "../lib/uploads"
 const router = Router()
 
 // Allowed upload types — maps to subdirectories under /uploads
-const ALLOWED_TYPES = new Set(["properties", "services", "kyc", "avatars", "business", "misc"])
+const ALLOWED_TYPES = new Set(["properties", "services", "kyc", "avatars", "business", "misc", "blogs"])
 
 function safeFilename(name: string): string | null {
   // Prevent directory traversal — only allow alphanumeric, dash, underscore, dot
