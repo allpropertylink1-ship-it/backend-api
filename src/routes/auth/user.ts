@@ -224,7 +224,7 @@ router.post("/verify-otp", rateLimitMiddleware({ max: 5, windowMs: 60000, name: 
         ...(userType ? { userTypes: [userType], primaryUserType: userType } : {}),
         // Customers skip seller onboarding entirely
         ...(userType === "CUSTOMER" ? { onboardingComplete: true } : {}),
-        ...(referredAgentId ? { referredByAgentCode: referredCode as string, aplAgentId: referredAgentId } : {}),
+        ...(referredAgentId && userType !== "CUSTOMER" ? { referredByAgentCode: referredCode as string, aplAgentId: referredAgentId } : {}),
         accountStatus: "ACTIVE",
         ...(type === "EMAIL_VERIFICATION" ? { emailVerified: new Date() } : { phoneVerified: true }),
         ...(metadata.acceptedTermsAt ? {
@@ -490,15 +490,18 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
       }
     }
 
-    // Type-first signup: account type is required at registration. FUNDI is
-    // accepted as a legacy alias and normalized to SERVICE_PROVIDER (never
-    // written). choose-role/onboarding remain as fallback for legacy typeless rows.
-    const VALID_USER_TYPES = ["PROPERTY_OWNER", "AGENT", "FUNDI", "SERVICE_PROVIDER", "CUSTOMER"]
-    if (!userType || !VALID_USER_TYPES.includes(userType)) {
-      res.status(400).json({ error: "Please select your account type" })
-      return
+    // Account type is optional at registration. choose-role/onboarding remain
+    // the place where users pick their real role. FUNDI is accepted as a legacy
+    // alias and normalized to SERVICE_PROVIDER (never written).
+    let normalizedUserType: string | undefined
+    if (userType) {
+      const VALID_USER_TYPES = ["PROPERTY_OWNER", "AGENT", "FUNDI", "SERVICE_PROVIDER", "CUSTOMER"]
+      if (!VALID_USER_TYPES.includes(userType)) {
+        res.status(400).json({ error: "Please select a valid account type" })
+        return
+      }
+      normalizedUserType = userType === "FUNDI" ? "SERVICE_PROVIDER" : userType
     }
-    const normalizedUserType = userType === "FUNDI" ? "SERVICE_PROVIDER" : userType
 
     const passwordHash = await bcrypt.hash(password, 12)
     const isEmail = !!signupEmail
@@ -510,7 +513,8 @@ router.post("/register", rateLimitMiddleware({ max: 3, windowMs: 60000, name: "r
     const hashedCode = crypto.createHash("sha256").update(code).digest("hex")
 
     const metadata: Record<string, unknown> = {
-      firstName, lastName, passwordHash, phone: phoneNorm || null, email: signupEmail || recoveryEmailValue || null, referredByAgentCode: referredByAgentCode || null, userType: normalizedUserType,
+      firstName, lastName, passwordHash, phone: phoneNorm || null, email: signupEmail || recoveryEmailValue || null, referredByAgentCode: referredByAgentCode || null,
+      ...(normalizedUserType ? { userType: normalizedUserType } : {}),
       acceptedTermsAt: new Date().toISOString(),
       ageConfirmed: true,
       termsVersion: (termsVersion as string) || CURRENT_TERMS_VERSION,
@@ -1032,7 +1036,7 @@ router.get("/me", async (req: Request, res: Response) => {
     }
 
     let agentInfo: Record<string, unknown> = {}
-    if (user?.aplAgentId) {
+    if (user?.isAgent && user.aplAgentId) {
       const agent = await prisma.aplAgent.findUnique({
         where: { id: user.aplAgentId },
         select: { agentCode: true, fullName: true, mustChangePassword: true },
@@ -1042,7 +1046,7 @@ router.get("/me", async (req: Request, res: Response) => {
       }
     }
 
-    res.json({ user: user ? { ...user, ...consent, ...agentInfo, isAgent: user.isAgent || user.aplAgentId != null, authMethod, aplAgentId: tokenAplAgentId || user.aplAgentId } : null })
+    res.json({ user: user ? { ...user, ...consent, ...agentInfo, isAgent: user.isAgent, authMethod, aplAgentId: tokenAplAgentId || user.aplAgentId } : null })
   } catch (error) {
     console.error("[AUTH]", "Me error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -1081,7 +1085,7 @@ router.post("/consent", authenticate, async (req: Request, res: Response) => {
         },
       })
       let consentAgentInfo: Record<string, unknown> = {}
-      if (full?.aplAgentId) {
+      if (full?.isAgent && full.aplAgentId) {
         const agent = await prisma.aplAgent.findUnique({
           where: { id: full.aplAgentId },
           select: { agentCode: true, fullName: true, mustChangePassword: true },
@@ -1092,7 +1096,7 @@ router.post("/consent", authenticate, async (req: Request, res: Response) => {
       }
       const method = req.user?.authMethod === "agent" ? "agent" : "user"
       return full
-        ? { ...full, ...consentAgentInfo, isAgent: full.isAgent || full.aplAgentId != null, authMethod: method, aplAgentId: req.user?.aplAgentId || full.aplAgentId }
+        ? { ...full, ...consentAgentInfo, isAgent: full.isAgent, authMethod: method, aplAgentId: req.user?.aplAgentId || full.aplAgentId }
         : null
     }
     if (user.acceptedTermsAt && user.termsVersion === CURRENT_TERMS_VERSION && user.ageConfirmed) {
