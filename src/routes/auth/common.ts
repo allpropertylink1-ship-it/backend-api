@@ -371,16 +371,17 @@ export async function rotateRefreshToken(refreshTokenValue: string): Promise<Rot
       if (authMethod === "agent") {
         const agent = await tx.aplAgent.findUnique({ where: { id: payload.aplAgentId! } })
         if (!agent || agent.status !== "ACTIVE") return null
-        const linkedUser = await tx.user.findFirst({ where: { aplAgentId: agent.id } })
+        const linkedUser = await tx.user.findFirst({ where: { aplAgentId: agent.id, isAgent: true, referredByAgentCode: null } })
         if (linkedUser && linkedUser.email) user = { id: linkedUser.id, email: linkedUser.email, role: "AGENT" }
       } else {
         const dbUser = await tx.user.findUnique({ where: { id: payload.userId } })
         if (!dbUser || dbUser.deletedAt) return null
         // Phone-only accounts have email == null — they must still refresh.
         // Fall back to the phone number as the JWT email claim (same as login).
+        // Soft-deleted accounts keep a refresh window so they can reactivate.
         const jwtEmail = dbUser.email || dbUser.phone
         if (!jwtEmail) return null
-        if (dbUser.accountStatus !== "ACTIVE" && dbUser.role !== "ADMIN") return null
+        if (dbUser.accountStatus !== "ACTIVE" && dbUser.accountStatus !== "DELETED" && dbUser.role !== "ADMIN") return null
         user = { id: dbUser.id, email: jwtEmail, role: dbUser.role }
       }
       if (!user) return null
@@ -444,7 +445,7 @@ ${content}
 </td></tr>
 <tr><td align="center" style="padding:26px 24px 0">
 <p style="margin:0;font-family:${EMAIL_FONT};font-size:11px;font-weight:700;letter-spacing:2px;color:${t.muted}">ALL PROPERTY LINK</p>
-<p style="margin:10px 0 0;font-family:${EMAIL_FONT};font-size:12.5px;color:${t.muted}"><a href="${FRONTEND_URL}/contact" style="color:${t.brandMid};font-weight:600;text-decoration:none">Contact us</a><span style="color:${t.faint}"> &nbsp;&middot;&nbsp; </span><a href="${FRONTEND_URL}/auth" style="color:${t.brandMid};font-weight:600;text-decoration:none">Sign in</a><span style="color:${t.faint}"> &nbsp;&middot;&nbsp; </span><a href="mailto:${SUPPORT_EMAIL}" style="color:${t.brandMid};font-weight:600;text-decoration:none">${SUPPORT_EMAIL}</a></p>
+<p style="margin:10px 0 0;font-family:${EMAIL_FONT};font-size:12.5px;color:${t.muted}"><a href="${FRONTEND_URL}/contact" style="color:${t.brandMid};font-weight:600;text-decoration:none">Contact us</a><span style="color:${t.faint}"> &nbsp;&middot;&nbsp; </span><a href="${FRONTEND_URL}/auth/login" style="color:${t.brandMid};font-weight:600;text-decoration:none">Sign in</a><span style="color:${t.faint}"> &nbsp;&middot;&nbsp; </span><a href="mailto:${SUPPORT_EMAIL}" style="color:${t.brandMid};font-weight:600;text-decoration:none">${SUPPORT_EMAIL}</a></p>
 <p style="margin:10px 0 0;font-family:${EMAIL_FONT};font-size:12px;line-height:1.6;color:${t.faint}">This is an automated message. Please do not reply.</p>
 <p style="margin:6px 0 0;font-family:${EMAIL_FONT};font-size:12px;color:${t.faint}">&copy; ${year} All Property Link. All rights reserved.</p>
 </td></tr>

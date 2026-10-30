@@ -6,8 +6,10 @@ import { prisma } from "../lib/prisma"
 import { config } from "../config"
 import { authenticate } from "../middleware/auth"
 import { rejectRep } from "../middleware/persona"
+import { requireAdmin } from "../middleware/admin"
+import { requirePermission } from "../middleware/permission"
 import { userIssues, listingIssues } from "../lib/issues"
-import { sendEmail, sendKycSubmittedAdminEmail } from "../services/email"
+import { sendEmail, sendKycSubmittedAdminEmail, sendMemberVerdictEmail } from "../services/email"
 import { createNotification } from "../services/notification"
 import { withCategories, syncSingleListingToSpecialties } from "./services"
 import {
@@ -109,7 +111,7 @@ function notifyAdminsOfKycSubmission(opts: { userId: string; documentType: strin
           )
         }
         if (repId) {
-          const linked = await prisma.user.findFirst({ where: { aplAgentId: repId }, select: { id: true } })
+          const linked = await prisma.user.findFirst({ where: { aplAgentId: repId, isAgent: true, referredByAgentCode: null }, select: { id: true } })
           if (!linked) return
           await createNotification({
             userId: linked.id,
@@ -264,9 +266,9 @@ router.patch("/password", authenticate, async (req: Request, res: Response) => {
   }
 })
 
-router.delete("/account", authenticate, async (req: Request, res: Response) => {
+router.delete("/account", authenticate, rateLimitMiddleware({ max: 3, windowMs: 60 * 60 * 1000, name: "account-delete" }), async (req: Request, res: Response) => {
   try {
-    const { confirmText } = req.body
+    const { confirmText, currentPassword } = req.body
     if (!confirmText) {
       res.status(400).json({ error: "Type 'delete-account' to confirm" })
       return
@@ -276,6 +278,7 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
       return
     }
 
+    // Step-up authentication: require current password for irreversible deletion.
     const userId = req.user!.userId
 
     const user = await prisma.user.findUnique({
@@ -284,10 +287,32 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
         kycDocuments: { select: { frontImage: true, backImage: true, businessPermit: true } },
         properties: { select: { id: true, images: true } },
         serviceListings: { select: { id: true, images: true } },
+        aplAgent: {
+          select: {
+            id: true,
+            disputes: { select: { id: true } },
+            paymentClaims: { select: { id: true } },
+          },
+        },
       },
     })
     if (!user) {
       res.status(400).json({ error: "Account not found" })
+      return
+    }
+
+    if (currentPassword) {
+      if (!user.passwordHash) {
+        res.status(400).json({ error: "Account has no password set" })
+        return
+      }
+      const passwordMatch = await bcrypt.compare(currentPassword, user.passwordHash)
+      if (!passwordMatch) {
+        res.status(400).json({ error: "Current password is incorrect" })
+        return
+      }
+    } else {
+      res.status(400).json({ error: "Current password is required to delete your account" })
       return
     }
 
@@ -325,27 +350,45 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
     const propertyIds = user.properties.map((p) => p.id)
     const serviceIds = user.serviceListings.map((s) => s.id)
     const listingIds = [...propertyIds, ...serviceIds]
+    const now = new Date()
 
-    // Permanent hard-delete: remove the user row and everything linked to them
-    // in a single transaction. Claims on their properties detach via SetNull;
-    // audit rows detach (userId -> null) so history keeps no link to the person.
+    // Soft-delete with grace period for models that support deletedAt;
+    // hard-delete for models without deletedAt (no migration path on cPanel).
     await prisma.$transaction(async (tx) => {
+      // Models WITH deletedAt — soft-delete
       if (listingIds.length > 0) {
-        await tx.review.deleteMany({
+        await tx.review.updateMany({
           where: { OR: [{ userId }, { targetId: { in: listingIds } }] },
+          data: { deletedAt: now },
         })
       } else {
-        await tx.review.deleteMany({ where: { userId } })
+        await tx.review.updateMany({ where: { userId }, data: { deletedAt: now } })
       }
-      await tx.property.deleteMany({ where: { agentId: userId } })
-      await tx.serviceListing.deleteMany({ where: { userId } })
+      await tx.property.updateMany({ where: { agentId: userId }, data: { deletedAt: now } })
+      await tx.serviceListing.updateMany({ where: { userId }, data: { deletedAt: now } })
+
+      // Models WITHOUT deletedAt — hard-delete
+      await tx.reviewResponse.deleteMany({ where: { responderId: userId } })
       await tx.kycDocument.deleteMany({ where: { userId } })
       await tx.notification.deleteMany({ where: { userId } })
+      await tx.savedSearch.deleteMany({ where: { userId } })
+      await tx.favorite.deleteMany({ where: { userId } })
+
+      // Security tokens — always hard-delete
       await tx.refreshToken.deleteMany({ where: { userId } })
       await tx.pdfFile.deleteMany({ where: { userId } })
       await tx.account.deleteMany({ where: { userId } })
       await tx.session.deleteMany({ where: { userId } })
       await tx.csrfToken.deleteMany({ where: { userId } })
+      await tx.whatsAppOptOut.deleteMany({ where: { userId } })
+
+      // If the user is an APL Representative, hard-delete their agent profile
+      // and linked disputes/payment claims (no deletedAt on those models).
+      if (user.aplAgent) {
+        await tx.dispute.deleteMany({ where: { aplAgentId: user.aplAgent.id } })
+        await tx.paymentClaim.deleteMany({ where: { aplAgentId: user.aplAgent.id } })
+        await tx.aplAgent.delete({ where: { id: user.aplAgent.id } })
+      }
 
       await tx.auditLog.updateMany({ where: { userId }, data: { userId: null } })
 
@@ -360,7 +403,17 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
         await tx.otpToken.deleteMany({ where: { identifier: { in: identifiers } } })
       }
 
-      await tx.user.delete({ where: { id: userId } })
+      // Soft-delete the user account: mark DELETED, clear email/phone for reuse.
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          accountStatus: "DELETED",
+          deletedAt: now,
+          email: null,
+          phone: null,
+          passwordHash: null,
+        },
+      })
 
       await tx.auditLog.create({
         data: { action: "DELETE", entityType: "USER", entityId: userId, newData: { selfDeleted: true } },
@@ -386,11 +439,238 @@ router.delete("/account", authenticate, async (req: Request, res: Response) => {
       ).catch(() => {})
     }
 
+    // Send receipt to the deleted user
+    if (userEmail) {
+      sendMemberVerdictEmail({
+        to: userEmail,
+        headline: "Your All Property Link account has been deactivated",
+        body: `Hi ${userName}, your account has been deactivated and linked data (listings, services, KYC documents, reviews) is hidden from public view. You have 30 days to reactivate by contacting support. After 30 days, all data will be permanently deleted and cannot be recovered. Your email address is now free to register again in the future.`,
+        link: config.frontendUrl + "/auth/login",
+        ctaLabel: "Sign in",
+      }).catch(() => {})
+    }
+
     res.clearCookie("access_token")
     res.clearCookie("refresh_token")
     res.json({ success: true })
   } catch (error) {
     console.error("[USER]", "Account delete error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+// POST /api/user/reactivate — restore a soft-deleted account within 30 days.
+// Requires an authenticated DELETED account whose deletedAt is within the
+// grace window. Re-activates the account and restores soft-deleted reviews,
+// properties, and service listings. Email/password are left nulled so the
+// user can go through re-verification on next sign-in.
+router.post(
+  "/reactivate",
+  authenticate,
+  rateLimitMiddleware({ max: 5, windowMs: 60 * 60 * 1000, name: "account-reactivate" }),
+  async (req: Request, res: Response) => {
+    try {
+      const userId = req.user!.userId
+      const user = await prisma.user.findUnique({ where: { id: userId } })
+      if (!user) {
+        res.status(404).json({ error: "Account not found" })
+        return
+      }
+      if (user.accountStatus !== "DELETED") {
+        res.status(400).json({ error: "Account is not deleted" })
+        return
+      }
+      const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+      if (!user.deletedAt || user.deletedAt < thirtyDaysAgo) {
+        res.status(410).json({ error: "Reactivation window has passed. Contact support." })
+        return
+      }
+      await prisma.$transaction(async (tx) => {
+        await tx.review.updateMany({ where: { userId }, data: { deletedAt: null } })
+        await tx.property.updateMany({ where: { agentId: userId }, data: { deletedAt: null } })
+        await tx.serviceListing.updateMany({ where: { userId }, data: { deletedAt: null } })
+        await tx.user.update({
+          where: { id: userId },
+          data: { accountStatus: "ACTIVE", deletedAt: null },
+        })
+        await tx.auditLog.create({
+          data: { action: "REACTIVATE", entityType: "USER", entityId: userId, userId, newData: { selfReactivated: true } },
+        })
+      })
+      res.json({ success: true })
+    } catch (error) {
+      console.error("[USER]", "Account reactivate error:", error instanceof Error ? error.message : error)
+      res.status(500).json({ error: "Internal server error" })
+    }
+  }
+)
+
+// POST /api/user/account/purge — admin-only purge of soft-deleted accounts
+// older than 30 days. Hard-deletes the user and all linked data, then returns
+// the number of accounts purged.
+router.post(
+  "/account/purge",
+  rateLimitMiddleware({ max: 10, windowMs: 60 * 60 * 1000, name: "account-purge" }),
+  requireAdmin,
+  requirePermission("users", "write"),
+  async (req: Request, res: Response) => {
+    try {
+      const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
+
+      const users = await prisma.user.findMany({
+        where: {
+          accountStatus: "DELETED",
+          deletedAt: { lt: cutoff },
+        },
+        select: { id: true, email: true, phone: true, aplAgentId: true },
+      })
+
+      let purged = 0
+
+      for (const user of users) {
+        const userId = user.id
+        const identifiers = [user.email, user.phone].filter((v): v is string => !!v)
+
+        await prisma.$transaction(async (tx) => {
+          // Reviews written by this user, plus responses they authored.
+          await tx.review.deleteMany({ where: { userId } })
+          await tx.reviewResponse.deleteMany({ where: { responderId: userId } })
+
+          // Listings owned by this user.
+          await tx.property.deleteMany({ where: { agentId: userId } })
+          await tx.serviceListing.deleteMany({ where: { userId } })
+
+          // Linked documents, preferences, and security tokens.
+          await tx.kycDocument.deleteMany({ where: { userId } })
+          await tx.notification.deleteMany({ where: { userId } })
+          await tx.savedSearch.deleteMany({ where: { userId } })
+          await tx.favorite.deleteMany({ where: { userId } })
+          await tx.refreshToken.deleteMany({ where: { userId } })
+          await tx.pdfFile.deleteMany({ where: { userId } })
+          await tx.account.deleteMany({ where: { userId } })
+          await tx.session.deleteMany({ where: { userId } })
+          await tx.csrfToken.deleteMany({ where: { userId } })
+          await tx.whatsAppOptOut.deleteMany({ where: { userId } })
+
+          // Email/phone-keyed tokens (email/phone already nulled at soft-delete;
+          // these are defense-in-depth and match nothing if already cleared).
+          if (user.email) {
+            await tx.passwordResetToken.deleteMany({ where: { email: user.email } })
+            await tx.magicLinkToken.deleteMany({ where: { email: user.email } })
+          }
+          if (identifiers.length > 0) {
+            await tx.otpToken.deleteMany({ where: { identifier: { in: identifiers } } })
+          }
+
+          // APL Representative profile + linked claims/disputes.
+          if (user.aplAgentId) {
+            await tx.dispute.deleteMany({ where: { aplAgentId: user.aplAgentId } })
+            await tx.paymentClaim.deleteMany({ where: { aplAgentId: user.aplAgentId } })
+            await tx.aplAgent.delete({ where: { id: user.aplAgentId } })
+          }
+
+          // Sever the user link on historical audit logs, then remove the row.
+          await tx.auditLog.updateMany({ where: { userId }, data: { userId: null } })
+          await tx.user.delete({ where: { id: userId } })
+
+          await tx.auditLog.create({
+            data: {
+              action: "PURGE",
+              entityType: "USER",
+              entityId: userId,
+              newData: {
+                purgedBy: req.adminId,
+                purgedByEmail: req.adminEmail,
+                reason: "soft-deleted-older-than-30-days",
+              },
+              userId: null,
+              ipAddress: req.ip,
+            },
+          })
+        })
+
+        purged++
+      }
+
+      res.json({ success: true, purged })
+    } catch (error) {
+      console.error("[USER]", "Account purge error:", error instanceof Error ? error.message : error)
+      res.status(500).json({ error: "Internal server error" })
+    }
+  }
+)
+
+// GET /api/user/data-export — GDPR data export: returns all personal data
+// associated with the authenticated user as JSON for download.
+router.get("/data-export", authenticate, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.userId
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        phone: true,
+        avatar: true,
+        passportPhoto: true,
+        location: true,
+        address: true,
+        city: true,
+        kycStatus: true,
+        accountStatus: true,
+        aplAgentId: true,
+        createdAt: true,
+        updatedAt: true,
+        deletedAt: true,
+      },
+    })
+    if (!user) {
+      res.status(404).json({ error: "Account not found" })
+      return
+    }
+
+    const [kycDocuments, properties, serviceListings, reviews, reviewResponses, favorites, savedSearches, notifications] =
+      await Promise.all([
+        prisma.kycDocument.findMany({ where: { userId } }),
+        prisma.property.findMany({ where: { agentId: userId } }),
+        prisma.serviceListing.findMany({ where: { userId } }),
+        prisma.review.findMany({ where: { userId } }),
+        prisma.reviewResponse.findMany({ where: { responderId: userId } }),
+        prisma.favorite.findMany({ where: { userId } }),
+        prisma.savedSearch.findMany({ where: { userId } }),
+        prisma.notification.findMany({ where: { userId } }),
+      ])
+
+    const aplAgent = user.aplAgentId ? await prisma.aplAgent.findUnique({ where: { id: user.aplAgentId } }) : null
+    let paymentClaims = null
+    let disputes = null
+    if (aplAgent) {
+      paymentClaims = await prisma.paymentClaim.findMany({ where: { aplAgentId: aplAgent.id } })
+      disputes = await prisma.dispute.findMany({ where: { aplAgentId: aplAgent.id } })
+    }
+
+    const exportData = {
+      exportedAt: new Date().toISOString(),
+      user,
+      kycDocuments,
+      properties,
+      serviceListings,
+      reviews,
+      reviewResponses,
+      favorites,
+      savedSearches,
+      notifications,
+      ...(aplAgent ? { aplAgent, paymentClaims, disputes } : {}),
+    }
+
+    res.setHeader("Content-Type", "application/json")
+    res.setHeader("Content-Disposition", `attachment; filename="apl-data-export-${userId}.json"`)
+    res.json(exportData)
+  } catch (error) {
+    console.error("[USER]", "Data export error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -449,7 +729,10 @@ router.post("/kyc", authenticate, async (req: Request, res: Response) => {
       data: { userId: req.user!.userId, documentType, documentNumber, frontImage, backImage, businessPermit, bioData: bioData || undefined },
     })
     // Keep referral attribution in sync: an edited/confirmed rep updates both the link and the display code.
-    const kycAgent = req.body.aplAgentId
+    // Customers cannot be linked to an APL representative.
+    const me = await prisma.user.findUnique({ where: { id: req.user!.userId }, select: { userTypes: true } })
+    const isCustomer = me?.userTypes?.includes("CUSTOMER") ?? false
+    const kycAgent = req.body.aplAgentId && !isCustomer
       ? await prisma.aplAgent.findUnique({ where: { id: String(req.body.aplAgentId) }, select: { id: true, agentCode: true } })
       : null
     await prisma.user.update({
@@ -500,7 +783,9 @@ router.patch("/kyc/:id", authenticate, async (req: Request, res: Response) => {
       where: { id: String(id) },
       data,
     })
-    const kycPatchAgent = req.body.aplAgentId
+    const mePatch = await prisma.user.findUnique({ where: { id: req.user!.userId }, select: { userTypes: true } })
+    const isCustomerPatch = mePatch?.userTypes?.includes("CUSTOMER") ?? false
+    const kycPatchAgent = req.body.aplAgentId && !isCustomerPatch
       ? await prisma.aplAgent.findUnique({ where: { id: String(req.body.aplAgentId) }, select: { id: true, agentCode: true } })
       : null
     await prisma.user.update({

@@ -25,9 +25,12 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
     return
   }
   req.user = payload
-  // Suspended / banned / deleted accounts lose API access even with a
-  // still-valid token. Rep + admin tokens are exempt here: rep standing is
-  // enforced via resolveAplAgentId, admins via requireAdmin.
+  // Suspended / banned accounts lose API access even with a still-valid
+  // token. DELETED accounts are deliberately let through here so a soft-
+  // deleted user can reach POST /api/user/reactivate within the 30-day
+  // window; the reactivate handler enforces the DELETED + 30-day check.
+  // Rep + admin tokens are exempt here: rep standing is enforced via
+  // resolveAplAgentId, admins via requireAdmin.
   // A database outage must NOT invalidate sessions: lookup failures are a
   // 500 (fail closed, session intact), never a 401.
   if (payload.authMethod !== "agent" && payload.authMethod !== "admin") {
@@ -36,7 +39,7 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
         where: { id: payload.userId },
         select: { accountStatus: true, deletedAt: true },
       })
-      if (!row || row.deletedAt || row.accountStatus !== "ACTIVE") {
+      if (!row || (row.accountStatus !== "ACTIVE" && row.accountStatus !== "DELETED")) {
         res.status(403).json({ error: "Account is not active. Please contact support.", code: "ACCOUNT_INACTIVE" })
         return
       }

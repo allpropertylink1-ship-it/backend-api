@@ -177,9 +177,13 @@ router.patch("/:id", requireAdmin, requirePermission("users", "write"), async (r
           res.status(400).json({ error: "Unknown APL representative" })
           return
         }
+        const target = await prisma.user.findUnique({ where: { id: String(req.params.id) }, select: { userTypes: true } })
+        if (target?.userTypes?.includes("CUSTOMER")) {
+          res.status(400).json({ error: "APL representatives can only be linked to owners, agents, fundis and service providers" })
+          return
+        }
         data.aplAgentId = agent.id
         data.referredByAgentCode = agent.agentCode
-        data.isAgent = true
       }
     }
     // Phase 5b: clear or correct sync-stamped free text (company/category).
@@ -322,6 +326,59 @@ router.delete("/:id", requireAdmin, requirePermission("users", "write"), async (
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/USERS]", "User delete error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+// POST /api/admin/users/:id/purge — permanently erase a soft-deleted account.
+// Only accounts already in DELETED state (with deletedAt set) can be purged.
+router.post("/:id/purge", requireAdmin, requirePermission("users", "write"), async (req: Request, res: Response) => {
+  try {
+    const userId = String(req.params.id)
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        kycDocuments: { select: { frontImage: true, backImage: true, businessPermit: true } },
+        properties: { select: { id: true, images: true } },
+      },
+    })
+    if (!user) { res.status(404).json({ error: "User not found" }); return }
+    if (user.accountStatus !== "DELETED" || !user.deletedAt) {
+      res.status(400).json({ error: "Only soft-deleted accounts can be purged" })
+      return
+    }
+
+    // Delete corresponding cPanel local files (best-effort, never fail the purge)
+    deleteLocalFile(user.avatar)
+    for (const doc of user.kycDocuments) {
+      deleteLocalFile(doc.frontImage)
+      deleteLocalFile(doc.backImage)
+      deleteLocalFile(doc.businessPermit)
+    }
+    for (const prop of user.properties) {
+      const images: string[] = typeof prop.images === "string" ? JSON.parse(prop.images) : (prop.images as unknown as string[]) || []
+      for (const img of images) deleteLocalFile(img)
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.property.deleteMany({ where: { agentId: userId } })
+      await tx.serviceListing.deleteMany({ where: { userId } })
+      await tx.kycDocument.deleteMany({ where: { userId } })
+      await tx.review.deleteMany({ where: { userId } })
+      await tx.notification.deleteMany({ where: { userId } })
+      await tx.refreshToken.deleteMany({ where: { userId } })
+      await tx.pdfFile.deleteMany({ where: { userId } })
+      await tx.account.deleteMany({ where: { userId } })
+      await tx.session.deleteMany({ where: { userId } })
+      await tx.auditLog.updateMany({ where: { userId }, data: { userId: null } })
+      await tx.user.delete({ where: { id: userId } })
+    })
+
+    await prisma.auditLog.create({ data: { action: "PURGE", entityType: "USER", entityId: userId, newData: { purgedBy: req.adminId, purgedByEmail: req.adminEmail } } })
+    res.json({ success: true })
+  } catch (error) {
+    console.error("[ADMIN/USERS]", "User purge error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
