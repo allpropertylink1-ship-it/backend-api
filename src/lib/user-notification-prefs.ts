@@ -54,6 +54,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
 /** Map a NotificationType (DB enum) onto the user-facing event group. */
 export function notificationEventGroup(type: string): NotificationEventGroup {
   switch (type) {
+    case "BLOG_POST_PUBLISHED": return "SYSTEM"
     case "PRICE_DROP": return "PRICE_DROP"
     case "SAVED_SEARCH_MATCH": return "SAVED_SEARCH_MATCH"
     case "LISTING_APPROVED":

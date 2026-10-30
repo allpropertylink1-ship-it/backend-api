@@ -325,3 +325,35 @@ export async function sendInactivePurgeWarningEmail(params: {
     "</div>"
   return sendEmail(params.to, subject, html)
 }
+
+export async function sendBlogPublishedEmail(params: {
+  to: string
+  title: string
+  slug: string
+  excerpt?: string | null
+  authorName: string
+}): Promise<boolean> {
+  const link = `${config.frontendUrl}/blog/${encodeURIComponent(params.slug)}`
+  const excerptLine = params.excerpt
+    ? `<p style="color:#6b7280;">${esc(params.excerpt)}</p>`
+    : ""
+  const html = `
+    <div style="font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif; max-width: 600px; margin: 0 auto;">
+      <h2 style="color:#1e40af;">New story on All Property Link</h2>
+      <p>${esc(params.authorName)} published: <strong style="color:#1e40af;">${esc(params.title)}</strong></p>
+      ${excerptLine}
+      <p>
+        <a href="${esc(link)}"
+           style="display: inline-block; background: #1e40af; color: white; padding: 12px 24px;
+                 text-decoration: none; border-radius: 6px;">
+          Read story
+        </a>
+      </p>
+      <hr style="margin: 24px 0; border-color: #e5e7eb;" />
+      <p style="font-size: 12px; color: #6b7280;">
+        You're receiving this because you subscribed to blog updates from All Property Link.
+      </p>
+    </div>
+  `
+  return sendEmail(params.to, `New blog post: ${esc(params.title)}`, html)
+}

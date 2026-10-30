@@ -52,6 +52,7 @@ import adminReviewsRoutes from "./routes/admin/reviews"
 import adminCategoriesRoutes from "./routes/admin/categories"
 import adminBlogRoutes from "./routes/admin/blog"
 import blogRoutes from "./routes/blog"
+import newsletterRoutes from "./routes/newsletter"
 import adminMaintenanceBypassRoutes from "./routes/admin/maintenance-bypass"
 import adminBackfillCoverRoutes from "./routes/admin/backfill-cover"
 import adminBackfillLifecycleRoutes from "./routes/admin/backfill-lifecycle"
@@ -103,6 +104,7 @@ app.use(csrfProtection)
 app.use("/api/properties", cacheGetResponse({ ttl: 30, keyPrefix: "properties" }))
 app.use("/api/services", cacheGetResponse({ ttl: 60, keyPrefix: "services" }))
 app.use("/api/reviews", cacheGetResponse({ ttl: 30, keyPrefix: "reviews" }))
+app.use("/api/blog", cacheGetResponse({ ttl: 60, keyPrefix: "blog" }))
 app.use("/api/health", cacheGetResponse({ ttl: 30, keyPrefix: "health" }))
 
 
@@ -171,6 +173,7 @@ app.use("/api/admin/delivery", adminDeliveryRoutes)
 app.use("/api/admin/maintenance", adminMaintenanceRoutes)
 app.use("/api/webhooks", webhooksRoutes)
 app.use("/api/blog", blogRoutes)
+app.use("/api/newsletter", newsletterRoutes)
 
 app.use(errorHandler)
 

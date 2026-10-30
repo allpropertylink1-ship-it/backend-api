@@ -848,6 +848,12 @@ model BlogPost {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
+  tags            BlogPostTag[]
+  comments        BlogComment[]
+  revisions       BlogPostRevision[]
+  slugRedirects   BlogSlugRedirect[]
+  views           BlogView[]
+
   @@index([slug])
   @@index([status, publishedAt])
   @@index([categoryId])
@@ -986,4 +992,97 @@ model WhatsAppOptOut {
 
   @@index([createdAt])
   @@map("whatsapp_optouts")
+}
+
+model BlogTag {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  color       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  posts       BlogPostTag[]
+
+  @@index([slug])
+  @@map("blog_tags")
+}
+
+model BlogPostTag {
+  postId String
+  tagId  String
+  post   BlogPost  @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag    BlogTag   @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, tagId])
+  @@map("blog_post_tags")
+}
+
+model BlogComment {
+  id        String   @id @default(uuid())
+  postId    String
+  post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorName String
+  authorEmail String?
+  content   String
+  status    String   @default("PENDING")
+  parentId  String?
+  parent    BlogComment? @relation("BlogCommentReplies", fields: [parentId], references: [id])
+  replies   BlogComment[] @relation("BlogCommentReplies")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([postId])
+  @@index([status])
+  @@map("blog_comments")
+}
+
+model BlogPostRevision {
+  id         String   @id @default(uuid())
+  postId     String
+  post       BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  title      String
+  excerpt    String?
+  content    String
+  createdAt  DateTime @default(now())
+  createdBy  String?
+
+  @@index([postId])
+  @@map("blog_post_revisions")
+}
+
+model NewsletterSignup {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  source        String   @default("blog")
+  subscribedAt  DateTime @default(now())
+  unsubscribedAt DateTime?
+
+  @@index([email])
+  @@map("newsletter_signups")
+}
+
+model BlogSlugRedirect {
+  id        String   @id @default(uuid())
+  fromSlug  String   @unique
+  postId    String
+  post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([fromSlug])
+  @@index([postId])
+  @@map("blog_slug_redirects")
+}
+
+model BlogView {
+  id        String   @id @default(uuid())
+  postId    String
+  post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  referrer  String?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([postId])
+  @@index([createdAt])
+  @@map("blog_views")
 }

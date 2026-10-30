@@ -71,7 +71,7 @@ async function saveLocalFile(buffer: Buffer, originalName: string, folderHint?: 
   await fs.promises.writeFile(dest, outputBuffer)
 
   // Thumb for card grids (400w) — best-effort, don't fail the upload.
-  if (sharp && (type === "properties" || type === "services")) {
+  if (sharp && (type === "properties" || type === "services" || type === "blogs")) {
     try {
       const thumbExt = ext === ".webp" ? ".webp" : ".jpg"
       const thumbName = filename.replace(new RegExp(`${ext.replace(".", "\\.")}$`), `-thumb${thumbExt}`)
