@@ -12,6 +12,7 @@ export interface PropertyListFilter {
   search?: string
   type?: string
   purpose?: string
+  section?: "PROPERTIES" | "AIRBNB" | "LAND"
   city?: string
   agentId?: string
   minPrice?: string
@@ -24,6 +25,8 @@ export interface PropertyListFilter {
   slugs?: string[]
   /** Restrict to listings with an UNEXPIRED paid-featured window. */
   featured?: boolean
+  /** Bypass the status: AVAILABLE predicate (guest favorites, archive, admin). */
+  includeNonAvailable?: boolean
   /** Clock injection for tests; defaults to now. Only consulted with `featured`. */
   now?: Date
 }
@@ -43,6 +46,9 @@ export function buildPropertyWhere(f: PropertyListFilter): Record<string, unknow
     deletedAt: null,
     moderationStatus: "APPROVED",
     isPublished: true,
+  }
+  if (!f.includeNonAvailable) {
+    where.status = "AVAILABLE"
   }
   const and: Record<string, unknown>[] = []
 
@@ -64,10 +70,41 @@ export function buildPropertyWhere(f: PropertyListFilter): Record<string, unknow
       ],
     })
   }
-  if (f.type) {
-    where.propertyType = f.type
+  // Section discriminator: three mutually exclusive public catalogs.
+  // PROPERTIES = sale + long-term rent on built structures (excludes LAND + short-term).
+  // AIRBNB      = short-term stays on built structures (excludes LAND + sale/long-term).
+  // LAND        = plots only (excludes built structures + short-term).
+  // Explicit ?type= / ?purpose= narrow further within the section.
+  if (f.section === "PROPERTIES") {
+    where.propertyType = { in: ["APARTMENT", "HOUSE", "COMMERCIAL"] }
+    where.listingPurpose = { in: ["FOR_SALE", "FOR_RENT_LONG_TERM"] }
+  } else if (f.section === "AIRBNB") {
+    where.listingPurpose = { in: ["FOR_RENT_SHORT_TERM"] }
+    where.propertyType = { in: ["APARTMENT", "HOUSE", "COMMERCIAL"] }
+  } else if (f.section === "LAND") {
+    where.propertyType = { in: ["LAND"] }
   }
-  if (f.purpose) where.listingPurpose = f.purpose
+
+  if (f.type) {
+    // ?type= narrows within the section; if section already fixed propertyType
+    // to a single value, an incompatible ?type= yields zero results (correct).
+    if (where.propertyType && typeof where.propertyType !== "string") {
+      const arr = where.propertyType as { in: string[] }
+      if (arr.in.includes(f.type)) where.propertyType = f.type
+      else where.propertyType = { in: [] }
+    } else {
+      where.propertyType = f.type
+    }
+  }
+  if (f.purpose) {
+    if (where.listingPurpose && typeof where.listingPurpose !== "string") {
+      const arr = where.listingPurpose as { in: string[] }
+      if (arr.in.includes(f.purpose)) where.listingPurpose = f.purpose
+      else where.listingPurpose = { in: [] }
+    } else {
+      where.listingPurpose = f.purpose
+    }
+  }
   if (f.city) where.city = { equals: f.city, mode: "insensitive" }
   if (f.agentId) where.agentId = f.agentId
   if (f.hasMultipleUnits === "1" || f.hasMultipleUnits === "true") where.hasMultipleUnits = true

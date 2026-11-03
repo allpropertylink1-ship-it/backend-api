@@ -163,6 +163,7 @@ router.get("/", async (req: Request, res: Response) => {
     const search = searchParams.get("search") || ""
     const type = searchParams.get("type") || ""
     const purpose = searchParams.get("purpose") || ""
+    const section = (searchParams.get("section") || "") as "PROPERTIES" | "AIRBNB" | "LAND" | ""
     const city = searchParams.get("city") || ""
     const agentId = searchParams.get("agentId") || ""
     const minPrice = searchParams.get("minPrice") || ""
@@ -218,6 +219,7 @@ router.get("/", async (req: Request, res: Response) => {
       search,
       type,
       purpose,
+      section: section || undefined,
       city,
       agentId,
       minPrice,
@@ -871,17 +873,6 @@ router.post("/:id/purge", authenticate, rateLimitMiddleware({ max: 5, windowMs: 
     const imageCount = images.length + (coverImage && !images.includes(coverImage) ? 1 : 0)
 
     await prisma.$transaction(async (tx) => {
-      const linkedClaims = await tx.paymentClaim.findMany({
-        where: { propertyId },
-        select: { id: true, agentNotes: true },
-      })
-      for (const claim of linkedClaims) {
-        const stamp = `[Purged listing "${existing.title}" (${existing.city})]`
-        await tx.paymentClaim.update({
-          where: { id: claim.id },
-          data: { agentNotes: claim.agentNotes ? `${claim.agentNotes}\n${stamp}` : stamp },
-        })
-      }
       await tx.review.deleteMany({ where: { targetType: "PROPERTY", targetId: propertyId } })
       await tx.favorite.deleteMany({ where: { targetType: "PROPERTY", propertyId: propertyId } })
       await tx.property.delete({ where: { id: propertyId } })
@@ -935,36 +926,60 @@ router.post("/:id/purge", authenticate, rateLimitMiddleware({ max: 5, windowMs: 
 })
 
 // PATCH /api/properties/:id/status — mark no longer available (SOLD/RENTED),
-// deactivate, or reactivate. Owner/admin/rep only.
+// deactivate, or reactivate. Owner/admin/referring-rep only.
 router.patch("/:id/status", authenticate, async (req: Request, res: Response) => {
   try {
     const { markNoLongerAvailable, deactivateListing, reactivateListing, reactivateFromSold, resetAvailabilityLadder } = await import("../lib/listing-lifecycle")
     const propertyId = String(req.params.id)
     const userId = req.user!.userId
     const isAdmin = req.user!.role === "ADMIN"
-    const isRep = req.user!.aplAgentId != null
+
+    // Fetch property with agent's aplAgentId to check referring agent authorization
+    const property = await prisma.property.findUnique({
+      where: { id: propertyId },
+      select: { agentId: true, agent: { select: { aplAgentId: true } }, listingPurpose: true, deletedAt: true },
+    })
+    if (!property || property.deletedAt) {
+      res.status(404).json({ error: "Property not found" })
+      return
+    }
+
+    const isOwner = property.agentId === userId
+    const isReferringRep = !isOwner && !isAdmin && req.user!.aplAgentId != null && property.agent?.aplAgentId === req.user!.aplAgentId
 
     const { action, level, unitId, reason } = req.body as {
-      action: "SOLD" | "RENTED" | "DEACTIVATE" | "REACTIVATE" | "REACTIVATE_FROM_SOLD"
+      action: "SOLD" | "RENTED" | "DEACTIVATE" | "REACTIVATE" | "REACTIVATE_FROM_SOLD" | "NO_LONGER_AVAILABLE"
       level?: "BUILDING" | "UNIT"
       unitId?: string
       reason?: string
     }
 
-    if (!["SOLD", "RENTED", "DEACTIVATE", "REACTIVATE", "REACTIVATE_FROM_SOLD"].includes(action)) {
+    // Normalize NO_LONGER_AVAILABLE to SOLD/RENTED based on listingPurpose
+    let normalizedAction = action
+    if (action === "NO_LONGER_AVAILABLE") {
+      normalizedAction = property.listingPurpose === "FOR_SALE" ? "SOLD" : "RENTED"
+    }
+
+    if (!["SOLD", "RENTED", "DEACTIVATE", "REACTIVATE", "REACTIVATE_FROM_SOLD"].includes(normalizedAction)) {
       res.status(400).json({ error: "Invalid action" })
       return
     }
 
-    const actor = { userId, isAdmin, isRep }
+    const actor = { userId, isAdmin, isRep: isReferringRep }
 
-    if (action === "SOLD" || action === "RENTED") {
-      await markNoLongerAvailable({ propertyId, level: level ?? "BUILDING", status: action, unitId, actor })
-    } else if (action === "DEACTIVATE") {
+    // Authorization: owner, admin, or referring rep only
+    if (!isOwner && !isAdmin && !isReferringRep) {
+      res.status(403).json({ error: "Not authorized" })
+      return
+    }
+
+    if (normalizedAction === "SOLD" || normalizedAction === "RENTED") {
+      await markNoLongerAvailable({ propertyId, level: level ?? "BUILDING", status: normalizedAction, unitId, actor })
+    } else if (normalizedAction === "DEACTIVATE") {
       await deactivateListing({ propertyId, actor, reason })
-    } else if (action === "REACTIVATE") {
+    } else if (normalizedAction === "REACTIVATE") {
       await reactivateListing({ propertyId, actor })
-    } else if (action === "REACTIVATE_FROM_SOLD") {
+    } else if (normalizedAction === "REACTIVATE_FROM_SOLD") {
       await reactivateFromSold({ propertyId, actor })
     }
 
@@ -1067,6 +1082,8 @@ router.get("/cities", async (req: Request, res: Response) => {
   try {
     const { searchParams: cityParams } = new URL(req.url, `http://${req.headers.host}`)
     const cityType = cityParams.get("type") || ""
+    const citySection = (cityParams.get("section") || "") as "PROPERTIES" | "AIRBNB" | "LAND" | ""
+    const cityPurpose = cityParams.get("purpose") || ""
     const archive = cityParams.get("archive") === "1"
     let archiveLive = false
     if (archive) {
@@ -1085,7 +1102,7 @@ router.get("/cities", async (req: Request, res: Response) => {
     // reuse buildPropertyWhere so city counts apply the SAME moderation
     // predicate as the public listing (deletedAt + APPROVED + isPublished),
     // keeping counts honest against what a click actually shows.
-    const cityWhere = buildPropertyWhere({ type: cityType, includeNonAvailable: archive && archiveLive })
+    const cityWhere = buildPropertyWhere({ type: cityType, section: citySection || undefined, purpose: cityPurpose || undefined, includeNonAvailable: archive && archiveLive })
     if (archive && archiveLive) {
       cityWhere.status = { in: ["SOLD", "RENTED"] }
     }

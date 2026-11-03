@@ -20,12 +20,13 @@ function check(name: string, fn: () => void) {
 }
 
 // 1. Bare default query includes every type (no LAND exclusion) and is
-// pinned to the published moderation predicate.
-check("default query includes all types + moderation gate", () => {
+// pinned to the published moderation predicate + status AVAILABLE.
+check("default query includes all types + moderation gate + status AVAILABLE", () => {
   assert.deepEqual(buildPropertyWhere({}), {
     deletedAt: null,
     moderationStatus: "APPROVED",
     isPublished: true,
+    status: "AVAILABLE",
   })
 })
 
@@ -128,7 +129,7 @@ check("slugs composes with other filters", () => {
 
 check("empty slugs leaves the where untouched", () => {
   const where = buildPropertyWhere({ slugs: [] })
-  assert.deepEqual(where, { deletedAt: null, moderationStatus: "APPROVED", isPublished: true })
+  assert.deepEqual(where, { deletedAt: null, moderationStatus: "APPROVED", isPublished: true, status: "AVAILABLE" })
 })
 
 check("featured absent leaves the where untouched", () => {
@@ -170,6 +171,42 @@ check("featured defaults to the live clock when none is injected", () => {
 check("liveFeaturedWhere keeps the gte bound (never a bare equality)", () => {
   const now = new Date("2026-10-28T12:00:00.000Z")
   assert.deepEqual(liveFeaturedWhere(now), { isFeatured: true, featuredUntil: { gte: now } })
+})
+
+// Section discriminator: three mutually exclusive catalogs from existing fields.
+check("section=PROPERTIES excludes LAND and short-term (FOR_RENT_SHORT_TERM)", () => {
+  const where = buildPropertyWhere({ section: "PROPERTIES" })
+  assert.deepEqual(where.propertyType, { in: ["APARTMENT", "HOUSE", "COMMERCIAL"] })
+  assert.deepEqual(where.listingPurpose, { in: ["FOR_SALE", "FOR_RENT_LONG_TERM"] })
+  assert.equal(where.deletedAt, null)
+})
+
+check("section=AIRBNB is short-term on built structures only", () => {
+  const where = buildPropertyWhere({ section: "AIRBNB" })
+  assert.deepEqual(where.listingPurpose, { in: ["FOR_RENT_SHORT_TERM"] })
+  assert.deepEqual(where.propertyType, { in: ["APARTMENT", "HOUSE", "COMMERCIAL"] })
+})
+
+check("section=LAND is plots only", () => {
+  const where = buildPropertyWhere({ section: "LAND" })
+  assert.deepEqual(where.propertyType, { in: ["LAND"] })
+  assert.ok(!("listingPurpose" in where))
+})
+
+check("section=PROPERTIES + purpose=FOR_SALE narrows within section", () => {
+  const where = buildPropertyWhere({ section: "PROPERTIES", purpose: "FOR_SALE" })
+  assert.deepEqual(where.propertyType, { in: ["APARTMENT", "HOUSE", "COMMERCIAL"] })
+  assert.equal(where.listingPurpose, "FOR_SALE")
+})
+
+check("section=AIRBNB + incompatible purpose=FOR_SALE yields empty set", () => {
+  const where = buildPropertyWhere({ section: "AIRBNB", purpose: "FOR_SALE" })
+  assert.deepEqual(where.listingPurpose, { in: [] })
+})
+
+check("section=LAND + type=HOUSE yields empty set (incompatible)", () => {
+  const where = buildPropertyWhere({ section: "LAND", type: "HOUSE" })
+  assert.deepEqual(where.propertyType, { in: [] })
 })
 
 console.log(`\nAll property-filter scenarios passed (${passed})`)
