@@ -95,17 +95,6 @@ async function sweepProperties(cutoff: Date): Promise<number> {
       const images = (Array.isArray(row.images) ? (row.images as unknown as string[]) : []) || []
       const coverImage = (row as unknown as { coverImage: string | null }).coverImage ?? null
       await prisma.$transaction(async (tx) => {
-        const linkedClaims = await tx.paymentClaim.findMany({
-          where: { propertyId: row.id },
-          select: { id: true, agentNotes: true },
-        })
-        for (const claim of linkedClaims) {
-          const stamp = `[Purged listing "${row.title}" (${row.city})]`
-          await tx.paymentClaim.update({
-            where: { id: claim.id },
-            data: { agentNotes: claim.agentNotes ? `${claim.agentNotes}\n${stamp}` : stamp },
-          })
-        }
         await tx.review.deleteMany({ where: { targetType: "PROPERTY", targetId: row.id } })
         await tx.favorite.deleteMany({ where: { targetType: "PROPERTY", propertyId: row.id } })
         await tx.property.delete({ where: { id: row.id } })
@@ -394,17 +383,6 @@ async function sweepSoldArchive(now = new Date()): Promise<number> {
       const images = (Array.isArray(row.images) ? (row.images as unknown as string[]) : []) || []
       const coverImage = (row as unknown as { coverImage: string | null }).coverImage ?? null
       await prisma.$transaction(async (tx) => {
-        const linkedClaims = await tx.paymentClaim.findMany({
-          where: { propertyId: row.id },
-          select: { id: true, agentNotes: true },
-        })
-        for (const claim of linkedClaims) {
-          const stamp = `[Purged listing "${row.title}" (${row.city})]`
-          await tx.paymentClaim.update({
-            where: { id: claim.id },
-            data: { agentNotes: claim.agentNotes ? `${claim.agentNotes}\n${stamp}` : stamp },
-          })
-        }
         await tx.review.deleteMany({ where: { targetType: "PROPERTY", targetId: row.id } })
         await tx.favorite.deleteMany({ where: { targetType: "PROPERTY", propertyId: row.id } })
         await tx.property.delete({ where: { id: row.id } })
@@ -542,17 +520,6 @@ async function sweepInactive(now = new Date()): Promise<number> {
       const rowImages = (Array.isArray(row.images) ? (row.images as unknown as string[]) : []) || []
       const rowCoverImage = (row as unknown as { coverImage: string | null }).coverImage ?? null
       await prisma.$transaction(async (tx) => {
-        const linkedClaims = await tx.paymentClaim.findMany({
-          where: { propertyId: row.id },
-          select: { id: true, agentNotes: true },
-        })
-        for (const claim of linkedClaims) {
-          const stamp = `[Purged listing "${row.title}" (${row.city})]`
-          await tx.paymentClaim.update({
-            where: { id: claim.id },
-            data: { agentNotes: claim.agentNotes ? `${claim.agentNotes}\n${stamp}` : stamp },
-          })
-        }
         await tx.review.deleteMany({ where: { targetType: "PROPERTY", targetId: row.id } })
         await tx.favorite.deleteMany({ where: { targetType: "PROPERTY", propertyId: row.id } })
         await tx.property.delete({ where: { id: row.id } })

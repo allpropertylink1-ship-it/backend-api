@@ -197,6 +197,7 @@ model User {
   kycDocuments       KycDocument[]
   pdfFiles           PdfFile[]
   whatsappOptOuts    WhatsAppOptOut[]
+  paymentClaims      PaymentClaim[]
   @@index([phone])
   @@index([aplAgentId])
   @@index([accountStatus])
@@ -404,7 +405,6 @@ model Property {
   agent     User?   @relation(fields: [agentId], references: [id], onDelete: SetNull)
   agentId   String?
 
-  claims PaymentClaim[]
   favorites Favorite[] @relation("PropertyFavorites")
 
   @@index([agentId])
@@ -445,8 +445,6 @@ model PropertyUnit {
   soldAt        DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
-
-  claims PaymentClaim[]
 
   @@index([propertyId])
   @@index([configuration, price])
@@ -707,32 +705,42 @@ model OtpToken {
 }
 
 model PaymentClaim {
-  id                String    @id @default(uuid())
-  aplAgentId String?
-  propertyId        String?
-  amount            Decimal   @db.Decimal(12, 2)
-  currency          String    @default("KES")
+  id             String    @id @default(uuid())
+  aplAgentId     String
+  referredUserId String
+  claimType      String    // OWNER | AGENT | BNB | SERVICE_PROVIDER | FUNDI
+  rateSnapshot   Decimal   @db.Decimal(12, 2)
+  amount         Decimal   @db.Decimal(12, 2)
+  currency       String    @default("KES")
+  status         String    @default("PENDING") // PENDING | PAID | REJECTED | AWAITING_AGENT_ACCEPTANCE
   adminModifiedAmount Decimal? @db.Decimal(12, 2)
-  status            String    @default("PENDING")
-  adminNotes        String?
-  agentNotes        String?
-  reviewedById      String?
-  reviewedAt        DateTime?
-  paidAt            DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  adminNotes     String?
+  agentNotes     String?
+  reviewedById   String?
+  reviewedAt     DateTime?
+  paidAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
-  aplAgent AplAgent?  @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
-  property Property?  @relation(fields: [propertyId], references: [id], onDelete: SetNull)
-  unitId   String?
-  unit     PropertyUnit? @relation(fields: [unitId], references: [id], onDelete: SetNull)
-  disputes  Dispute[]
+  aplAgent      AplAgent   @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
+  referredUser  User?      @relation(fields: [referredUserId], references: [id], onDelete: Cascade)
+  disputes      Dispute[]
 
   @@index([aplAgentId])
-  @@index([propertyId])
-  @@index([unitId])
+  @@index([referredUserId])
   @@index([status])
   @@map("payment_claims")
+}
+
+model CommissionRate {
+  id        String   @id @default(uuid())
+  claimType String   @unique // OWNER | AGENT | BNB | SERVICE_PROVIDER | FUNDI
+  amount    Decimal  @db.Decimal(12, 2)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("commission_rates")
 }
 
 model MagicLinkToken {

@@ -39,7 +39,7 @@ router.get("/claims", requireAdmin, requirePermission("claims", "read"), async (
       take: getExportLimit(req),
       include: {
         aplAgent: { select: { fullName: true, agentCode: true, email: true } },
-        property: { select: { title: true } },
+        referredUser: { select: { firstName: true, lastName: true, phone: true } },
       },
     })
 
@@ -47,11 +47,10 @@ router.get("/claims", requireAdmin, requirePermission("claims", "read"), async (
       "APL Rep Name": c.aplAgent?.fullName ?? "",
       "APL Rep Code": c.aplAgent?.agentCode ?? "",
       "APL Rep Email": c.aplAgent?.email ?? "",
+      "Referred User": `${c.referredUser?.firstName ?? ""} ${c.referredUser?.lastName ?? ""}`.trim(),
+      "Referred Phone": c.referredUser?.phone ?? "",
+      "Claim Type": c.claimType,
       "Amount": Number(c.amount),
-      "Admin Modified Amount": c.adminModifiedAmount ? Number(c.adminModifiedAmount) : "",
-      "Currency": c.currency,
-      "Property": c.property?.title ?? "",
-      "Status": c.status,
       "APL Rep Notes": c.agentNotes || "",
       "Admin Notes": c.adminNotes || "",
       "Paid At": c.paidAt ? new Date(c.paidAt).toISOString().split("T")[0] : "",

@@ -84,8 +84,7 @@ router.get("/dashboard", authenticate, resolveAplAgentId, async (req: Request, r
       orderBy: { createdAt: "desc" },
       take: 5,
       include: {
-        property: { select: { title: true } },
-        unit: { select: { configuration: true, label: true } },
+        referredUser: { select: { id: true, firstName: true, lastName: true } },
       },
     }),
     prisma.paymentClaim.groupBy({
@@ -134,7 +133,7 @@ router.get("/dashboard", authenticate, resolveAplAgentId, async (req: Request, r
       amount: Number(c.amount),
       status: c.status,
       paidAt: c.paidAt,
-      property: c.property,
+      referredUser: c.referredUser,
       adminModifiedAmount: c.adminModifiedAmount ? Number(c.adminModifiedAmount) : null,
     })),
   })
@@ -639,17 +638,6 @@ router.post(
     const imageCount = images.length + (coverImage && !images.includes(coverImage) ? 1 : 0)
 
     await prisma.$transaction(async (tx) => {
-      const linkedClaims = await tx.paymentClaim.findMany({
-        where: { propertyId },
-        select: { id: true, agentNotes: true },
-      })
-      for (const claim of linkedClaims) {
-        const stamp = `[Purged listing "${existing.title}" (${existing.city})]`
-        await tx.paymentClaim.update({
-          where: { id: claim.id },
-          data: { agentNotes: claim.agentNotes ? `${claim.agentNotes}\n${stamp}` : stamp },
-        })
-      }
       await tx.review.deleteMany({ where: { targetType: "PROPERTY", targetId: propertyId } })
       await tx.property.delete({ where: { id: propertyId } })
       try {
@@ -949,7 +937,7 @@ router.post("/change-password", authenticate, resolveAplAgentId, async (req: Req
 
   // Keep the linked User row in sync (admin reset already does this) so the
   // previous hash can never still open the user-login door.
-  const linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agentId } })
+  const linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agentId, isAgent: true, referredByAgentCode: null } })
   if (linkedUser) {
     await prisma.user.update({ where: { id: linkedUser.id }, data: { passwordHash } })
   }
@@ -990,7 +978,7 @@ router.post("/first-password-change", authenticate, resolveAplAgentId, async (re
 
   // Keep the linked User row in sync (admin reset already does this) so the
   // previous hash can never still open the user-login door.
-  const linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agentId } })
+  const linkedUser = await prisma.user.findFirst({ where: { aplAgentId: agentId, isAgent: true, referredByAgentCode: null } })
   if (linkedUser) {
     await prisma.user.update({ where: { id: linkedUser.id }, data: { passwordHash } })
   }

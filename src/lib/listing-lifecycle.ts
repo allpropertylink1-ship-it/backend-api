@@ -152,43 +152,6 @@ export async function markNoLongerAvailable(opts: MarkNoLongerAvailableOptions):
     })
   } catch {}
 
-  // Commission tie-in: stamp any linked pending PaymentClaim(s) so the admin
-  // review flow (accept/modify/reject in routes/admin/claims.ts) can process
-  // the commission for this sale. Best-effort — never blocks the status change.
-  try {
-    const linkedClaims = await prisma.paymentClaim.findMany({
-      where: { propertyId, status: "PENDING" },
-      select: { id: true, amount: true, aplAgentId: true, agentNotes: true },
-    })
-    for (const claim of linkedClaims) {
-      await prisma.paymentClaim.update({
-        where: { id: claim.id },
-        data: {
-          agentNotes: claim.agentNotes
-            ? `${claim.agentNotes}\n[External sale: ${status} at ${now.toISOString()}]`
-            : `[External sale: ${status} at ${now.toISOString()}]`,
-        },
-      })
-    }
-    if (linkedClaims.length > 0) {
-      await prisma.auditLog.create({
-        data: {
-          action: "PROPERTY_SOLD_COMMISSION_NOTE",
-          entityType: "PROPERTY",
-          entityId: propertyId,
-          newData: {
-            status,
-            claimCount: linkedClaims.length,
-            claimIds: linkedClaims.map((c) => c.id),
-            stampedAt: now.toISOString(),
-          } as unknown as Prisma.InputJsonValue,
-          ipAddress: null,
-          userId: actor.userId,
-        },
-      })
-    }
-  } catch {}
-
   // Owner-sold push notification (best-effort).
   try {
     if (property.agentId) {

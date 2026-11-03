@@ -131,6 +131,24 @@ async function main() {
   const adminId = admins[0]?.id || ""
   console.log(`  2 admins ready (using admin ID: ${adminId.slice(0, 8)}...)`)
 
+  // ── 1b. Commission rates (default rate card) ─────────────────────
+  console.log("\n[1b/7] Commission rates...")
+  const DEFAULT_RATES = [
+    { claimType: "OWNER", amount: 500 },
+    { claimType: "AGENT", amount: 500 },
+    { claimType: "BNB", amount: 400 },
+    { claimType: "SERVICE_PROVIDER", amount: 300 },
+    { claimType: "FUNDI", amount: 300 },
+  ]
+  for (const r of DEFAULT_RATES) {
+    await prisma.commissionRate.upsert({
+      where: { claimType: r.claimType },
+      update: { amount: r.amount, active: true },
+      create: { claimType: r.claimType, amount: r.amount, active: true },
+    })
+  }
+  console.log(`  ${DEFAULT_RATES.length} commission rates seeded`)
+
   // ── 2. Service categories ──────────────────────────────────
   console.log("\n[2/7] Service categories...")
   for (const cat of CATEGORIES) {

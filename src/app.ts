@@ -21,6 +21,7 @@ import adminKycRoutes from "./routes/admin/kyc"
 import adminAgentsRoutes from "./routes/admin/agents"
 import adminAuditRoutes from "./routes/admin/audit"
 import adminSettingsRoutes from "./routes/admin/settings"
+import adminCommissionRatesRoutes from "./routes/admin/commission-rates"
 import aplAgentDashboardRoutes from "./routes/agent/dashboard"
 import adminDisputesRoutes from "./routes/admin/disputes"
 import adminClaimsRoutes from "./routes/admin/claims"
@@ -131,6 +132,7 @@ app.use("/api/admin/kyc", adminKycRoutes)
 app.use("/api/admin/agents", adminAgentsRoutes)
 app.use("/api/admin/audit", adminAuditRoutes)
 app.use("/api/admin/settings", adminSettingsRoutes)
+app.use("/api/admin/commission-rates", adminCommissionRatesRoutes)
 
 app.use("/api/agent", aplAgentDashboardRoutes)
 // Legacy alias used by the main site agent dashboard pages (referrals, disputes, profile).

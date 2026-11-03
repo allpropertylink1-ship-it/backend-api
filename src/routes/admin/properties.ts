@@ -91,17 +91,6 @@ async function purgePropertyById(propertyId: string, adminId: string, adminEmail
   const imageCount = images.length + (coverImage && !images.includes(coverImage) ? 1 : 0)
 
   await prisma.$transaction(async (tx) => {
-    const linkedClaims = await tx.paymentClaim.findMany({
-      where: { propertyId },
-      select: { id: true, agentNotes: true },
-    })
-    for (const claim of linkedClaims) {
-      const stamp = `[Purged listing "${existing.title}" (${existing.city})]`
-      await tx.paymentClaim.update({
-        where: { id: claim.id },
-        data: { agentNotes: claim.agentNotes ? `${claim.agentNotes}\n${stamp}` : stamp },
-      })
-    }
     await tx.review.deleteMany({ where: { targetType: "PROPERTY", targetId: propertyId } })
     await tx.property.delete({ where: { id: propertyId } })
     try {

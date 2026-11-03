@@ -38,7 +38,7 @@ router.get("/", requireAdmin, requirePermission("disputes", "read"), async (req:
         take: limit,
         include: {
           aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
-          claim: { select: { id: true, amount: true, status: true, property: { select: { title: true } }, unit: { select: { id: true, configuration: true, label: true } } } },
+          claim: { select: { id: true, amount: true, status: true, claimType: true, referredUserId: true } },
         },
       }),
       prisma.dispute.count({ where: where as any }),
@@ -60,8 +60,7 @@ router.get("/:id", requireAdmin, requirePermission("disputes", "read"), async (r
         claim: {
           select: {
             id: true, amount: true, status: true, paidAt: true, createdAt: true,
-            property: { select: { id: true, title: true, slug: true, price: true } },
-            unit: { select: { id: true, configuration: true, label: true } },
+            claimType: true, referredUserId: true,
           },
         },
       },

@@ -11,16 +11,22 @@ router.get("/", requireAdmin, requirePermission("claims", "read"), async (req: R
   try {
     const search = (req.query.search as string) || ""
     const status = (req.query.status as string) || ""
+    const claimType = (req.query.claimType as string) || ""
     const page = Math.max(1, parseInt(req.query.page as string) || 1)
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
 
     const where: Record<string, unknown> = {}
     if (status) where.status = status
-    // Rep-detail tab: scope to one representative (?agentId=).
+    if (claimType) where.claimType = claimType
     const agentId = (req.query.agentId as string) || ""
     if (agentId) where.aplAgentId = agentId
     if (search) {
-      where.aplAgent = { fullName: { contains: search, mode: "insensitive" } }
+      where.OR = [
+        { aplAgent: { fullName: { contains: search, mode: "insensitive" } } },
+        { referredUser: { firstName: { contains: search, mode: "insensitive" } } },
+        { referredUser: { lastName: { contains: search, mode: "insensitive" } } },
+        { referredUser: { phone: { contains: search, mode: "insensitive" } } },
+      ]
     }
 
     const [claims, total] = await Promise.all([
@@ -31,8 +37,7 @@ router.get("/", requireAdmin, requirePermission("claims", "read"), async (req: R
         take: limit,
         include: {
           aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
-          property: { select: { id: true, title: true, slug: true, city: true } },
-          unit: { select: { id: true, configuration: true, label: true } },
+          referredUser: { select: { id: true, firstName: true, lastName: true, phone: true, email: true, userTypes: true, primaryUserType: true } },
         },
       }),
       prisma.paymentClaim.count({ where: where as any }),
@@ -47,13 +52,18 @@ router.get("/", requireAdmin, requirePermission("claims", "read"), async (req: R
 
 router.get("/stats", requireAdmin, requirePermission("claims", "read"), async (req: Request, res: Response) => {
   try {
-    const [total, pending, approved, rejected] = await Promise.all([
+    const [total, pending, paid, rejected] = await Promise.all([
       prisma.paymentClaim.count(),
       prisma.paymentClaim.count({ where: { status: "PENDING" } }),
       prisma.paymentClaim.count({ where: { status: "PAID" } }),
       prisma.paymentClaim.count({ where: { status: "REJECTED" } }),
     ])
-    res.json({ total, pending, approved, rejected })
+    const byType = await prisma.paymentClaim.groupBy({
+      by: ["claimType"],
+      _sum: { amount: true },
+      _count: { id: true },
+    })
+    res.json({ total, pending, paid, rejected, byType })
   } catch (error) {
     console.error("[ADMIN/CLAIMS]", "Stats error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
@@ -66,8 +76,7 @@ router.get("/:id", requireAdmin, requirePermission("claims", "read"), async (req
       where: { id: String(req.params.id) },
       include: {
         aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true, phone: true } },
-        property: { select: { id: true, title: true, slug: true, city: true, price: true } },
-        unit: { select: { id: true, configuration: true, label: true, price: true } },
+        referredUser: { select: { id: true, firstName: true, lastName: true, phone: true, email: true, userTypes: true, primaryUserType: true } },
       },
     })
     if (!claim) { res.status(404).json({ error: "Claim not found" }); return }
@@ -98,10 +107,6 @@ router.patch("/:id", requireAdmin, requirePermission("claims", "write"), async (
       }
       data.status = "PAID"
       data.paidAt = new Date()
-      // Unit-level claims never flip the parent: other configurations stay claimable.
-      if (existing.propertyId && !existing.unitId) {
-        await prisma.property.update({ where: { id: existing.propertyId }, data: { isClaimed: true, claimedAt: new Date() } })
-      }
     } else if (status === "MODIFIED") {
       if (existing.status !== "PENDING") {
         res.status(400).json({ error: "Only pending claims can be modified" }); return
@@ -125,8 +130,7 @@ router.patch("/:id", requireAdmin, requirePermission("claims", "write"), async (
       data,
       include: {
         aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
-        property: { select: { id: true, title: true, slug: true } },
-        unit: { select: { id: true, configuration: true, label: true } },
+        referredUser: { select: { id: true, firstName: true, lastName: true, phone: true, email: true } },
       },
     })
 
@@ -167,22 +171,19 @@ router.post("/bulk", requireAdmin, requirePermission("claims", "write"), async (
       case "approve": {
         const approvedClaims = await prisma.paymentClaim.findMany({
           where: { id: { in: ids }, status: { in: ["PENDING", "AWAITING_AGENT_ACCEPTANCE"] } },
-          select: { id: true, propertyId: true, unitId: true },
         })
         const approvedIds = approvedClaims.map(c => c.id)
-        await prisma.paymentClaim.updateMany({ where: { id: { in: approvedIds } }, data: { status: "PAID", paidAt: new Date(), adminNotes: adminNotes || null, reviewedAt: new Date() } })
-        // Whole-building claims only — unit claims leave the parent claimable.
-        const claimPropertyIds = approvedClaims.filter(c => c.propertyId && !c.unitId).map(c => c.propertyId).filter(Boolean) as string[]
-        if (claimPropertyIds.length > 0) {
-          await prisma.property.updateMany({
-            where: { id: { in: claimPropertyIds } },
-            data: { isClaimed: true, claimedAt: new Date() },
-          })
-        }
+        await prisma.paymentClaim.updateMany({
+          where: { id: { in: approvedIds } },
+          data: { status: "PAID", paidAt: new Date(), adminNotes: adminNotes || null, reviewedAt: new Date() },
+        })
         break
       }
       case "reject":
-        await prisma.paymentClaim.updateMany({ where: { id: { in: ids }, status: "PENDING" }, data: { status: "REJECTED", reviewedAt: new Date(), adminNotes: adminNotes || null } })
+        await prisma.paymentClaim.updateMany({
+          where: { id: { in: ids }, status: "PENDING" },
+          data: { status: "REJECTED", reviewedAt: new Date(), adminNotes: adminNotes || null },
+        })
         break
       default:
         res.status(400).json({ error: `Unknown action: ${action}` }); return
