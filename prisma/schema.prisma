@@ -407,6 +407,8 @@ model Property {
 
   favorites Favorite[] @relation("PropertyFavorites")
 
+  claimListings ClaimListing[]
+
   @@index([agentId])
   @@index([city, propertyType, moderationStatus])
   @@index([isPublished, status, createdAt])
@@ -725,11 +727,26 @@ model PaymentClaim {
   aplAgent      AplAgent   @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
   referredUser  User?      @relation(fields: [referredUserId], references: [id], onDelete: Cascade)
   disputes      Dispute[]
+  claimListings ClaimListing[]
 
   @@index([aplAgentId])
   @@index([referredUserId])
   @@index([status])
   @@map("payment_claims")
+}
+
+model ClaimListing {
+  id            String   @id @default(uuid())
+  paymentClaim  PaymentClaim @relation(fields: [paymentClaimId], references: [id], onDelete: Cascade)
+  paymentClaimId String
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  propertyId    String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([paymentClaimId, propertyId])
+  @@index([propertyId])
+  @@map("claim_listings")
 }
 
 model CommissionRate {
@@ -1093,4 +1110,19 @@ model BlogView {
   @@index([postId])
   @@index([createdAt])
   @@map("blog_views")
+}
+
+model ClickLog {
+  id        String   @id @default(uuid())
+  targetType String  // "PROPERTY" or "SERVICE"
+  targetId   String
+  clickType  String   // "CONTACT", "WHATSAPP", "PHONE", "DETAIL"
+  userId     String?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([createdAt])
+  @@map("click_logs")
 }

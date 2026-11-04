@@ -38,6 +38,14 @@ router.get("/", requireAdmin, requirePermission("claims", "read"), async (req: R
         include: {
           aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true } },
           referredUser: { select: { id: true, firstName: true, lastName: true, phone: true, email: true, userTypes: true, primaryUserType: true } },
+          claimListings: {
+            orderBy: { createdAt: "asc" },
+            include: {
+              property: {
+                select: { id: true, title: true, slug: true, city: true, price: true, propertyType: true, moderationStatus: true },
+              },
+            },
+          },
         },
       }),
       prisma.paymentClaim.count({ where: where as any }),
@@ -77,6 +85,14 @@ router.get("/:id", requireAdmin, requirePermission("claims", "read"), async (req
       include: {
         aplAgent: { select: { id: true, fullName: true, email: true, agentCode: true, phone: true } },
         referredUser: { select: { id: true, firstName: true, lastName: true, phone: true, email: true, userTypes: true, primaryUserType: true } },
+        claimListings: {
+          orderBy: { createdAt: "asc" },
+          include: {
+            property: {
+              select: { id: true, title: true, slug: true, city: true, price: true, propertyType: true, moderationStatus: true },
+            },
+          },
+        },
       },
     })
     if (!claim) { res.status(404).json({ error: "Claim not found" }); return }

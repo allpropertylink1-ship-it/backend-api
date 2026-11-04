@@ -8,15 +8,29 @@ const VALID_CLAIM_TYPES = ["OWNER", "AGENT", "BNB", "SERVICE_PROVIDER", "FUNDI"]
 
 const router = Router()
 
+// POST /api/claims — APL Rep submits a commission claim for a referred user.
+// Body: { referredUserId, claimType, propertyIds: string[], amount, agentNotes? }
+// One claim per user rules:
+//   1. Once any claim for the user is PAID (approved), no claim can ever be made against that user again (any rep).
+//   2. A rep can only claim a user once (any status).
 router.post("/", authenticate, resolveAplAgentId, async (req: Request, res: Response) => {
   const agentId = req.user!.aplAgentId!
-  const { referredUserId, claimType, amount, agentNotes } = req.body
+  const { referredUserId, claimType, propertyIds, amount, agentNotes } = req.body
 
   if (!referredUserId || typeof referredUserId !== "string") {
     res.status(400).json({ error: "referredUserId is required" }); return
   }
   if (!claimType || !VALID_CLAIM_TYPES.includes(claimType)) {
     res.status(400).json({ error: "claimType must be one of: OWNER, AGENT, BNB, SERVICE_PROVIDER, FUNDI" }); return
+  }
+  if (!Array.isArray(propertyIds) || propertyIds.length === 0 || propertyIds.some((p) => typeof p !== "string")) {
+    res.status(400).json({ error: "propertyIds must be a non-empty array of listing IDs" }); return
+  }
+  if (new Set(propertyIds).size !== propertyIds.length) {
+    res.status(400).json({ error: "Duplicate listings are not allowed" }); return
+  }
+  if (typeof amount !== "number" || !amount || amount <= 0) {
+    res.status(400).json({ error: "Amount must be greater than 0" }); return
   }
 
   const agent = await prisma.aplAgent.findUnique({ where: { id: agentId } })
@@ -28,27 +42,44 @@ router.post("/", authenticate, resolveAplAgentId, async (req: Request, res: Resp
   if (!referredUser || referredUser.deletedAt) { res.status(404).json({ error: "Referred user not found" }); return }
   if (referredUser.aplAgentId !== agentId) { res.status(403).json({ error: "You can only claim users you referred" }); return }
 
-  // One commission per referred person, ever.
-  const existingPaid = await prisma.paymentClaim.findFirst({
+  // RULE 1: Once approved (PAID), no claim can ever be made against this user again (any rep).
+  const paidForUser = await prisma.paymentClaim.findFirst({
     where: { referredUserId, status: "PAID" },
     select: { id: true },
   })
-  if (existingPaid) { res.status(400).json({ error: "This referred user already has a paid commission" }); return }
+  if (paidForUser) {
+    res.status(400).json({ error: "This user already has an approved claim. No further claims can be made against them." }); return
+  }
 
-  // Qualifying event: first listing/service must be live.
+  // RULE 2: A rep can only claim a user once (any status).
+  const alreadyClaimedByRep = await prisma.paymentClaim.findFirst({
+    where: { referredUserId, aplAgentId: agentId },
+    select: { id: true, status: true },
+  })
+  if (alreadyClaimedByRep) {
+    res.status(400).json({ error: "You have already submitted a claim for this user." }); return
+  }
+
+  // Validate selected listings: exist, not deleted, belong to the referred user, approved/live.
+  const properties = await prisma.property.findMany({
+    where: {
+      id: { in: propertyIds },
+      deletedAt: null,
+      agentId: referredUserId,
+      moderationStatus: "APPROVED",
+    },
+    select: { id: true },
+  })
+  if (properties.length !== propertyIds.length) {
+    res.status(400).json({ error: "One or more selected listings are invalid, not approved, or do not belong to this user." }); return
+  }
+
+  // Qualifying event: referred user must have a qualifying live listing/service.
   let qualified = false
   if (claimType === "OWNER" || claimType === "AGENT" || claimType === "BNB") {
-    const listing = await prisma.property.findFirst({
-      where: {
-        agentId: referredUserId,
-        deletedAt: null,
-        moderationStatus: "APPROVED",
-      },
-      select: { id: true },
-    })
-    qualified = !!listing
+    qualified = properties.length > 0
   } else {
-    // Service providers / fundis: services go live immediately — first service created unlocks commission.
+    // Service providers / fundis: first active service unlocks commission.
     const service = await prisma.serviceListing.findFirst({
       where: { userId: referredUserId, deletedAt: null, status: "ACTIVE" },
       select: { id: true },
@@ -59,33 +90,25 @@ router.post("/", authenticate, resolveAplAgentId, async (req: Request, res: Resp
     res.status(400).json({ error: "Referred user has no qualifying live listing/service yet" }); return
   }
 
-  // Resolve the rate card amount (default suggestion) — rep may override.
-  const rateCard = await prisma.commissionRate.findUnique({
-    where: { claimType },
-    select: { amount: true, active: true },
-  })
-  let rateSnapshot: number
-  if (amount === undefined || amount === null) {
-    if (!rateCard || !rateCard.active) {
-      res.status(400).json({ error: "Commission rate not configured for this claim type" }); return
-    }
-    rateSnapshot = Number(rateCard.amount)
-  } else {
-    if (amount <= 0) { res.status(400).json({ error: "Amount must be greater than 0" }); return }
-    rateSnapshot = rateCard ? Number(rateCard.amount) : Number(amount)
-  }
+  const rateSnapshot = Number(amount)
 
-  const claim = await prisma.paymentClaim.create({
-    data: {
-      aplAgentId: agentId,
-      referredUserId,
-      claimType,
-      rateSnapshot,
-      amount,
-      currency: "KES",
-      agentNotes: agentNotes || null,
-      status: "PENDING",
-    },
+  const claim = await prisma.$transaction(async (tx) => {
+    const c = await tx.paymentClaim.create({
+      data: {
+        aplAgentId: agentId,
+        referredUserId,
+        claimType,
+        rateSnapshot,
+        amount: rateSnapshot,
+        currency: "KES",
+        agentNotes: agentNotes || null,
+        status: "PENDING",
+      },
+    })
+    await tx.claimListing.createMany({
+      data: propertyIds.map((pid) => ({ paymentClaimId: c.id, propertyId: pid })),
+    })
+    return c
   })
 
   await invalidateCache("claims:*")
@@ -114,6 +137,14 @@ router.get("/", authenticate, resolveAplAgentId, async (req: Request, res: Respo
         referredUser: {
           select: { id: true, firstName: true, lastName: true, phone: true, email: true, userTypes: true, primaryUserType: true },
         },
+        claimListings: {
+          orderBy: { createdAt: "asc" },
+          include: {
+            property: {
+              select: { id: true, title: true, slug: true, city: true, price: true, propertyType: true, moderationStatus: true },
+            },
+          },
+        },
       },
     }),
     prisma.paymentClaim.count({ where: where as any }),
@@ -130,6 +161,14 @@ router.get("/:id", authenticate, resolveAplAgentId, async (req: Request, res: Re
     include: {
       referredUser: {
         select: { id: true, firstName: true, lastName: true, phone: true, email: true, userTypes: true, primaryUserType: true },
+      },
+      claimListings: {
+        orderBy: { createdAt: "asc" },
+        include: {
+          property: {
+            select: { id: true, title: true, slug: true, city: true, price: true, propertyType: true, moderationStatus: true },
+          },
+        },
       },
     },
   })
