@@ -38,7 +38,7 @@ import urllib.request
 import urllib.error
 
 # ── Config ────────────────────────────────────────────────────────────────────
-BACKEND_DIR = pathlib.Path(r"C:\Users\User\Documents\All Property Link\backend")
+BACKEND_DIR = pathlib.Path(__file__).resolve().parent
 DIST_DIR = BACKEND_DIR / "dist"
 SCHEMA_PATH = BACKEND_DIR / "prisma" / "schema.prisma"
 TMP_DIR = pathlib.Path(r"C:\Users\User\AppData\Local\Temp\opencode\apl-deploy")
@@ -68,9 +68,14 @@ def run_sftp(commands: list[str]) -> bool:
     batch_path.write_text("\n".join(commands), encoding="utf-8")
     try:
         result = subprocess.run(
-            ["sftp", "-i", SFTP_KEY, "-b", str(batch_path), SFTP_HOST],
+            ["sftp", "-i", SFTP_KEY,
+             "-o", "StrictHostKeyChecking=accept-new",
+             "-o", "BatchMode=yes",
+             "-b", str(batch_path), SFTP_HOST],
             capture_output=True, text=True, timeout=120
         )
+        if result.returncode != 0:
+            print(result.stderr.strip()[:500])
         return result.returncode == 0
     except subprocess.TimeoutExpired:
         return False
