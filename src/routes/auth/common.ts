@@ -1,4 +1,4 @@
-import { Request, Response } from "express"
+﻿import { Request, Response } from "express"
 import crypto from "crypto"
 import { prisma } from "../../lib/prisma"
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from "../../lib/jwt"
@@ -10,7 +10,7 @@ export const OTP_COOLDOWN_MS = 60 * 1000
 // Derived label so email/SMS copy can never drift from the real expiry again.
 export const OTP_EXPIRY_MINUTES = OTP_EXPIRY_MS / 60000
 
-export const SUPPORT_EMAIL = "support@allpropertylink.co.ke"
+export const SUPPORT_EMAIL = "support@allpropertylink.com"
 
 /**
  * Editorial email theme - single source of truth for all transactional mail.
@@ -153,7 +153,7 @@ export function unsolicitedCodeSmsSuffix(): string {
  * 308s to www). MUST equal the page origin or WebOTP domain binding
  * will not fire. Only change alongside the canonical host.
  */
-export const SMS_OTP_HOST = "www.allpropertylink.co.ke"
+export const SMS_OTP_HOST = "www.allpropertylink.com"
 
 /**
  * Cross-platform OTP SMS: contiguous digits for iOS Messages / Gboard
@@ -177,18 +177,23 @@ export const FRONTEND_URL = config.frontendUrl
 export function resolveCookieDomain(req?: Request): string | undefined {
   const isProduction = process.env.NODE_ENV === "production"
   if (!isProduction) return undefined
-  // In production, only set Domain=.allpropertylink.co.ke when the request
+  // In production, only set Domain=.allpropertylink.com when the request
   // originates from that eTLD. A Vercel preview (vercel.app) response with
-  // Domain=.allpropertylink.co.ke is rejected by browsers as third-party, so
+  // Domain=.allpropertylink.com is rejected by browsers as third-party, so
   // no cookie is stored and the next PATCH /api/user/profile arrives without
   // access_token -> 401 "Authentication required". For non-matching origins we
   // return undefined (host-only) so the proxied Set-Cookie is accepted via the
   // frontend's own host (vercel.app or custom preview).
-  if (!req) return ".allpropertylink.co.ke"
+  if (!req) return ".allpropertylink.com"
+  // Only origin/referer tell us the frontend's eTLD. The `host` header is
+  // unreliable when the request is proxied (it becomes the backend's host,
+  // e.g. api.allpropertylink.com), which always matched and caused
+  // Domain=.allpropertylink.com cookies to be set on vercel.app frontends
+  // where browsers reject them as third-party — sessions died on arrival.
   const origin = (req.headers.origin as string | undefined) || (req.headers.referer as string | undefined) || ""
-  const host = (req.headers.host as string | undefined) || ""
-  const probe = `${origin} ${host}`.toLowerCase()
-  if (probe.includes("allpropertylink.co.ke")) return ".allpropertylink.co.ke"
+  if (!origin) return undefined // Can't determine frontend domain → host-only
+  const probe = origin.toLowerCase()
+  if (probe.includes("allpropertylink.com")) return ".allpropertylink.com"
   // Vercel preview, localhost tunnel, or direct API caller -> host-only
   return undefined
 }
@@ -243,7 +248,7 @@ export function clearTokenCookies(res: Response, req?: Request): void {
     res.clearCookie("access_token", hostOnly)
     res.clearCookie("refresh_token", { ...hostOnly, path: "/" } as any)
   } else {
-    const domained = { httpOnly: true, secure: true, sameSite: "none" as const, path: "/", domain: ".allpropertylink.co.ke" } as const
+    const domained = { httpOnly: true, secure: true, sameSite: "none" as const, path: "/", domain: ".allpropertylink.com" } as const
     res.clearCookie("access_token", domained)
     res.clearCookie("refresh_token", { ...domained, path: "/" } as any)
   }
@@ -430,7 +435,7 @@ ${preheaderRow}
 <tr><td align="center" style="padding:36px 16px 44px">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px">
 <tr><td align="center" style="background:${t.cardBg};border:1px solid ${t.cardBorder};border-bottom:none;border-radius:10px 10px 0 0;padding:36px 40px 0">
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td align="center" style="padding:0"><img src="https://www.allpropertylink.co.ke/logos/logo-lockup-email.png" width="351" height="40" alt="All Property Link" style="display:block;border:0;outline:none;width:351px;max-width:100%;height:auto;font-family:${EMAIL_FONT};font-size:15px;font-weight:700;letter-spacing:2px;color:${t.brand}" /></td></tr></table>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto"><tr><td align="center" style="padding:0"><img src="https://www.allpropertylink.com/logos/logo-lockup-email.png" width="351" height="40" alt="All Property Link" style="display:block;border:0;outline:none;width:351px;max-width:100%;height:auto;font-family:${EMAIL_FONT};font-size:15px;font-weight:700;letter-spacing:2px;color:${t.brand}" /></td></tr></table>
 <p style="margin:14px 0 0;font-family:${EMAIL_FONT};font-size:10.5px;font-weight:600;letter-spacing:2px;color:${t.faint}">PROPERTIES &middot; LAND &middot; STAYS &middot; FUNDIS</p>
 </td></tr>
 <tr><td style="background:${t.cardBg};border-left:1px solid ${t.cardBorder};border-right:1px solid ${t.cardBorder};padding:22px 40px 0">
