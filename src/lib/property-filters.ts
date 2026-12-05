@@ -18,6 +18,8 @@ export interface PropertyListFilter {
   minPrice?: string
   maxPrice?: string
   bedrooms?: string
+  minArea?: string
+  maxArea?: string
   includeLand?: boolean
   unitType?: string
   hasMultipleUnits?: string
@@ -121,6 +123,17 @@ export function buildPropertyWhere(f: PropertyListFilter): Record<string, unknow
       OR: [
         { bedrooms: { gte: minBeds } },
         { units: { some: { bedrooms: { gte: minBeds } } } },
+      ],
+    })
+  }
+  if (f.minArea || f.maxArea) {
+    const areaFilter: Record<string, number> = {}
+    if (f.minArea) areaFilter.gte = parseFloat(f.minArea)
+    if (f.maxArea) areaFilter.lte = parseFloat(f.maxArea)
+    and.push({
+      OR: [
+        { area: areaFilter },
+        { units: { some: { area: areaFilter } } },
       ],
     })
   }

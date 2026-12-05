@@ -169,6 +169,8 @@ router.get("/", async (req: Request, res: Response) => {
     const agentId = searchParams.get("agentId") || ""
     const minPrice = searchParams.get("minPrice") || ""
     const maxPrice = searchParams.get("maxPrice") || ""
+    const minArea = searchParams.get("minArea") || ""
+    const maxArea = searchParams.get("maxArea") || ""
     const bedrooms = searchParams.get("bedrooms") || ""
     const page = Math.max(1, parseInt(searchParams.get("page") || "1"))
     const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "12")))
@@ -258,6 +260,8 @@ router.get("/", async (req: Request, res: Response) => {
       agentId,
       minPrice,
       maxPrice,
+      minArea,
+      maxArea,
       bedrooms,
       includeLand: searchParams.get("includeLand") === "1",
       unitType: searchParams.get("unitType") || "",
