@@ -8,7 +8,7 @@
 //
 // Output: user counts (FUNDI-only / SP-only / both / typeless-proxy), service
 // tab counts, category inventory by type. Exit 0 on success, 1 on failure.
-const API = process.env.API_BASE || "https://api.allpropertylink.com";
+const API = process.env.API_BASE || "https://api.allpropertylink.co.ke";
 const EMAIL = process.env.ADMIN_EMAIL;
 const PASSWORD = process.env.ADMIN_PASSWORD;
 if (!EMAIL || !PASSWORD) {

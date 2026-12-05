@@ -187,7 +187,7 @@ export function resolveCookieDomain(req?: Request): string | undefined {
   if (!req) return ".allpropertylink.com"
   // Only origin/referer tell us the frontend's eTLD. The `host` header is
   // unreliable when the request is proxied (it becomes the backend's host,
-  // e.g. api.allpropertylink.com), which always matched and caused
+  // e.g. api.allpropertylink.co.ke), which always matched and caused
   // Domain=.allpropertylink.com cookies to be set on vercel.app frontends
   // where browsers reject them as third-party — sessions died on arrival.
   const origin = (req.headers.origin as string | undefined) || (req.headers.referer as string | undefined) || ""

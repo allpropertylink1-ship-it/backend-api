@@ -13,7 +13,7 @@ import { absOldUrl } from "./lib/seo"
 const prisma = new PrismaClient()
 
 // Local uploads base directory on cPanel server
-const UPLOADS_BASE = "/home/uurpnicr/public_html/api.allpropertylink.com/uploads"
+const UPLOADS_BASE = "/home/uurpnicr/public_html/api.allpropertylink.co.ke/uploads"
 const PROPERTIES_UPLOAD_DIR = path.join(UPLOADS_BASE, "properties")
 
 function ensureDir(dir: string) {

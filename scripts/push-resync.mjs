@@ -3,7 +3,7 @@
 // backend/prisma/resync-data/resync-data.json (+ the sync/providers.json
 // fallback merged client-side). No DB access from here — the server merges.
 //
-//   $env:API_BASE='https://api.allpropertylink.com'
+//   $env:API_BASE='https://api.allpropertylink.co.ke'
 //   $env:ADMIN_EMAIL='admin@allpropertylink.com'
 //   $env:ADMIN_PASSWORD='...'
 //   node scripts/push-resync.mjs [reps|users|properties|services|kyc|finalize|all]
@@ -12,7 +12,7 @@ import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const API = process.env.API_BASE || "https://api.allpropertylink.com";
+const API = process.env.API_BASE || "https://api.allpropertylink.co.ke";
 const EMAIL = process.env.ADMIN_EMAIL;
 const PASSWORD = process.env.ADMIN_PASSWORD;
 if (!EMAIL || !PASSWORD) {
