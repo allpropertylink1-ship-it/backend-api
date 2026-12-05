@@ -14,6 +14,7 @@ import { getUploadsDir } from "../lib/uploads"
 import { runSavedSearchMatch, invalidateSavedSearchMatchesForProperty } from "../lib/saved-search-matcher"
 import { notifyPriceDropForFavorites, notifyRemovalForFavorites } from "../lib/saved-alerts"
 import { featureFlagStore } from "../lib/feature-flags"
+import { rotateHomepage, propertyWhere, type HomepageSection } from "../lib/homepage-rotation"
 import * as crypto from "crypto"
 import * as fs from "fs"
 import * as path from "path"
@@ -181,6 +182,39 @@ router.get("/", async (req: Request, res: Response) => {
     const archive = searchParams.get("archive") === "1"
     const featuredOnly = searchParams.get("featured") === "1"
     const featuredFirst = searchParams.get("featuredFirst") === "1"
+    const homepage = searchParams.get("homepage") === "1"
+    const homepageSection = (searchParams.get("section") || "") as HomepageSection
+
+    // Homepage rotation: bypass normal pagination and use the rotation
+    // algorithm (new-first, then unshown, then previously-shown after reset).
+    if (homepage && homepageSection) {
+      try {
+        const rotated = await rotateHomepage({ section: homepageSection, limit })
+        const ids = rotated.map((r) => r.id)
+        if (ids.length === 0) {
+          res.json({ properties: [], total: 0, page: 1, pageSize: limit, totalPages: 0 })
+          return
+        }
+        const properties = await prisma.property.findMany({
+          where: { id: { in: ids }, ...propertyWhere(homepageSection) } as any,
+          orderBy: { createdAt: "desc" },
+          select: PROPERTY_CARD_SELECT,
+        }).then(attachAgentTotalViews)
+        const total = await prisma.property.count({ where: propertyWhere(homepageSection) as any })
+        res.json({
+          properties,
+          total,
+          page: 1,
+          pageSize: limit,
+          totalPages: Math.ceil(total / limit),
+        })
+        return
+      } catch (error) {
+        console.error("[PROPERTIES]", "Homepage rotation error:", error instanceof Error ? error.message : error)
+        res.json({ properties: [], total: 0, page: 1, pageSize: limit, totalPages: 0 })
+        return
+      }
+    }
 
     // Paid-featured placement is gated behind `featured_placement` (see the
     // constant). Fail-closed by construction: an absent flag or a read error

@@ -12,6 +12,7 @@ import { config } from "../config"
 import { invalidateCache } from "../lib/cache-invalidate"
 import { getUploadsDir } from "../lib/uploads"
 import { canonicalCode, categorySlugForSpecialty } from "../lib/service-taxonomy"
+import { rotateHomepage, serviceWhere, type HomepageSection } from "../lib/homepage-rotation"
 
 const router = Router()
 
@@ -362,6 +363,88 @@ router.get("/", async (req: Request, res: Response) => {
     // the same alias so old homepage / directory URLs keep working after
     // POST /api/admin/users/backfill-provider-types removes FUNDI markers.
     const shelf = searchParams.get("shelf") || searchParams.get("type") || ""
+    const homepage = searchParams.get("homepage") === "1"
+    const homepageSection = (searchParams.get("section") || "") as HomepageSection
+
+    // Homepage rotation: bypass normal pagination and use the rotation
+    // algorithm (new-first, then unshown, then previously-shown after reset).
+    if (homepage && homepageSection) {
+      try {
+        const rotated = await rotateHomepage({ section: homepageSection, limit })
+        const ids = rotated.map((r) => r.id)
+        if (ids.length === 0) {
+          res.json({ services: [], total: 0, page: 1, pageSize: limit, totalPages: 0 })
+          return
+        }
+        // Re-fetch full service data for the selected IDs, preserving section filter
+        const services = await prisma.serviceListing.findMany({
+          where: { id: { in: ids }, ...serviceWhere(homepageSection) } as any,
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            title: true,
+            description: true,
+            price: true,
+            currency: true,
+            pricePeriod: true,
+            shelfPrices: true,
+            coverImage: true,
+            location: true,
+            city: true,
+            region: true,
+            images: true,
+            tags: true,
+            viewCount: true,
+            createdAt: true,
+            user: {
+              select: {
+                firstName: true,
+                lastName: true,
+                companyName: true,
+                businessLogo: true,
+                kycStatus: true,
+              },
+            },
+            category: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                icon: true,
+                type: true,
+              },
+            },
+            extraCategories: {
+              select: {
+                category: {
+                  select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                    icon: true,
+                    type: true,
+                  },
+                },
+              },
+            },
+          },
+        })
+        const total = await prisma.serviceListing.count({ where: serviceWhere(homepageSection) as any })
+        res.json({
+          services: services.map((s) => withCategories(s as unknown as { category: unknown; extraCategories: { category: unknown }[] })),
+          total,
+          page: 1,
+          pageSize: limit,
+          totalPages: Math.ceil(total / limit),
+        })
+        return
+      } catch (error) {
+        console.error("[SERVICES]", "Homepage rotation error:", error instanceof Error ? error.message : error)
+        res.json({ services: [], total: 0, page: 1, pageSize: limit, totalPages: 0 })
+        return
+      }
+    }
+
     const shelfClause = buildShelfClause(shelf)
     if (shelfClause) andClauses.push(shelfClause)
     if (category) {
