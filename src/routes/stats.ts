@@ -1,9 +1,16 @@
 import { Router, Request, Response } from "express"
 import { prisma } from "../lib/prisma"
 import { buildPropertyWhere } from "../lib/property-filters"
-import { serviceWhere } from "../lib/homepage-rotation"
+import { buildShelfClause } from "./services"
 
 const router = Router()
+
+/** Base visibility filter shared by every public service shelf. */
+const serviceBase = {
+  moderationStatus: "APPROVED",
+  status: "ACTIVE",
+  deletedAt: null,
+} as const
 
 /**
  * Public, site-wide listing totals for the homepage social-proof stats.
@@ -18,8 +25,15 @@ router.get("/", async (_req: Request, res: Response) => {
   try {
     const [properties, fundis, providers] = await Promise.all([
       prisma.property.count({ where: buildPropertyWhere({}) as any }),
-      prisma.serviceListing.count({ where: serviceWhere("FUNDI") as any }),
-      prisma.serviceListing.count({ where: serviceWhere("PROVIDER") as any }),
+      // Same shelf clause as the public /api/services list, so the count
+      // matches what a visitor can actually browse (BOTH-typed shelves
+      // count on both rails).
+      prisma.serviceListing.count({
+        where: { ...serviceBase, ...(buildShelfClause("FUNDI") ?? {}) } as any,
+      }),
+      prisma.serviceListing.count({
+        where: { ...serviceBase, ...(buildShelfClause("SERVICE_PROVIDER") ?? {}) } as any,
+      }),
     ])
     res.json({ properties, fundis, providers })
   } catch (error) {
