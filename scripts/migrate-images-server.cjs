@@ -1,4 +1,4 @@
-"use strict";
+﻿"use strict";
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -39,7 +39,7 @@ function absOldUrl(url) {
 
 // scripts/migrate-images-server.ts
 var prisma = new import_client.PrismaClient();
-var UPLOADS_BASE = "/home/uurpnicr/public_html/api.allpropertylink.co.ke/uploads";
+var UPLOADS_BASE = "/home/uurpnicr/public_html/api.allpropertylink.com/uploads";
 var PROPERTIES_UPLOAD_DIR = path.join(UPLOADS_BASE, "properties");
 function ensureDir(dir) {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });

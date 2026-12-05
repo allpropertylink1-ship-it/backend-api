@@ -1,4 +1,4 @@
-import dotenv from "dotenv"
+﻿import dotenv from "dotenv"
 dotenv.config()
 
 function env(key: string, fallback?: string): string {
@@ -72,8 +72,8 @@ export const config = {
     verifyToken: process.env.WHATSAPP_VERIFY_TOKEN || "",
     apiVersion: process.env.WHATSAPP_API_VERSION || "v23.0",
   },
-  frontendUrl: process.env.FRONTEND_URL || "https://allpropertylink.co.ke",
-  adminUrl: process.env.ADMIN_URL || "https://admin.allpropertylink.co.ke",
+  frontendUrl: process.env.FRONTEND_URL || "https://allpropertylink.com",
+  adminUrl: process.env.ADMIN_URL || "https://admin.allpropertylink.com",
   externalSale: {
     // Shared secret for off-platform MLS/sale webhooks (POST /api/webhooks/external-sale).
     webhookSecret: process.env.EXTERNAL_SALE_WEBHOOK_SECRET || "",

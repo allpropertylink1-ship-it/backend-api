@@ -66,6 +66,7 @@ import adminDeliveryRoutes from "./routes/admin/delivery"
 import webhooksRoutes from "./routes/webhooks"
 import favoritesRoutes from "./routes/favorites"
 import savedSearchesRoutes from "./routes/saved-searches"
+import statsRoutes from "./routes/stats"
 
 const app = express()
 app.set("trust proxy", 1)
@@ -106,12 +107,15 @@ app.use("/api/services", cacheGetResponse({ ttl: 60, keyPrefix: "services" }))
 app.use("/api/reviews", cacheGetResponse({ ttl: 30, keyPrefix: "reviews" }))
 app.use("/api/blog", cacheGetResponse({ ttl: 60, keyPrefix: "blog" }))
 app.use("/api/health", cacheGetResponse({ ttl: 30, keyPrefix: "health" }))
+app.use("/api/stats", cacheGetResponse({ ttl: 30, keyPrefix: "stats" }))
 
 
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() })
 })
+
+app.use("/api/stats", statsRoutes)
 
 app.use("/api/auth", authRoutes)
 app.use("/api/properties", propertiesRoutes)

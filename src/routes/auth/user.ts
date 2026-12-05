@@ -1,4 +1,4 @@
-import { Router, Request, Response } from "express"
+﻿import { Router, Request, Response } from "express"
 import bcrypt from "bcryptjs"
 import crypto from "crypto"
 import { prisma } from "../../lib/prisma"
@@ -1284,7 +1284,7 @@ router.get("/csrf-token", authenticate, async (req, res) => {
     const adminId = req.user?.adminId
     const token = await generateCsrfToken(userId, adminId)
     const isProd = process.env.NODE_ENV === "production"
-    // Parity with auth cookies: only pin Domain=.allpropertylink.co.ke when
+    // Parity with auth cookies: only pin Domain=.allpropertylink.com when
     // the request originates from that eTLD. A hardcoded domain on Vercel
     // previews is rejected by browsers, silently breaking later mutations.
     const cookieDomain = resolveCookieDomain(req)

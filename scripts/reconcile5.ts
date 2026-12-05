@@ -1,4 +1,4 @@
-/**
+﻿/**
  * reconcile5.ts — READ-ONLY definitive listing check: match every old row to
  * prod by (stripped base title + city + price), immune to suffix presence.
  */
@@ -6,7 +6,7 @@ import * as fs from "fs"
 import * as path from "path"
 import { stripHtml, normalizeTitle, titleCasePlace, inferPropertyType, parsePriceText } from "./lib/seo"
 
-const API = process.env.API_BASE || "https://api.allpropertylink.co.ke"
+const API = process.env.API_BASE || "https://api.allpropertylink.com"
 const EMAIL = process.env.ADMIN_EMAIL
 const PASSWORD = process.env.ADMIN_PASSWORD
 if (!EMAIL || !PASSWORD) { console.error("ADMIN_EMAIL and ADMIN_PASSWORD env required"); process.exit(1) }

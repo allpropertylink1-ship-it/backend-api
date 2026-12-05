@@ -1,10 +1,10 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+﻿import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 // Mock config before importing the module
 vi.mock("@/config", () => ({
   config: {
     brevo: { apiKey: "test-key" },
-    frontendUrl: "https://test.allpropertylink.co.ke",
+    frontendUrl: "https://test.allpropertylink.com",
   },
 }))
 
@@ -34,7 +34,7 @@ describe("sendListingCreatedByRepEmail", () => {
       to: "user@example.com",
       userFirstName: "John",
       listingTitle: "Beautiful Apartment",
-      listingUrl: "https://test.allpropertylink.co.ke/properties/nairobi/beautiful-apartment",
+      listingUrl: "https://test.allpropertylink.com/properties/nairobi/beautiful-apartment",
     })
 
     expect(result).toBe(true)
@@ -46,12 +46,12 @@ describe("sendListingCreatedByRepEmail", () => {
     expect(call[1].headers["content-type"]).toBe("application/json")
 
     const body = JSON.parse(call[1].body)
-    expect(body.sender).toEqual({ email: "info@allpropertylink.co.ke", name: "All Property Link" })
+    expect(body.sender).toEqual({ email: "info@allpropertylink.com", name: "All Property Link" })
     expect(body.to).toEqual([{ email: "user@example.com" }])
     expect(body.subject).toBe("New Listing Created on Your Behalf")
     expect(body.htmlContent).toContain("John")
     expect(body.htmlContent).toContain("Beautiful Apartment")
-    expect(body.htmlContent).toContain("https://test.allpropertylink.co.ke/properties/nairobi/beautiful-apartment")
+    expect(body.htmlContent).toContain("https://test.allpropertylink.com/properties/nairobi/beautiful-apartment")
   })
 
   it("returns false when Brevo API key not configured", async () => {
@@ -124,7 +124,7 @@ describe("sendListingCreatedByRepEmail", () => {
     expect(html).toContain("Luxury Villa")
     expect(html).toContain('href="https://test.com/properties/nairobi/luxury-villa"')
     expect(html).toContain("View Listing")
-    expect(html).toContain("support@allpropertylink.co.ke")
+    expect(html).toContain("support@allpropertylink.com")
     expect(html).toContain("font-family: system-ui")
   })
 })
@@ -149,7 +149,7 @@ describe("sendKycSubmittedAdminEmail", () => {
     submitterEmail: "jane@example.com",
     documentType: "NATIONAL_ID",
     isResubmit: false,
-    reviewUrl: "https://admin.allpropertylink.co.ke/kyc",
+    reviewUrl: "https://admin.allpropertylink.com/kyc",
   }
 
   it("sends one Brevo call per admin with new-submission subject", async () => {
@@ -166,7 +166,7 @@ describe("sendKycSubmittedAdminEmail", () => {
       expect(body.htmlContent).toContain("Jane Doe")
       expect(body.htmlContent).toContain("jane@example.com")
       expect(body.htmlContent).toContain("NATIONAL_ID")
-      expect(body.htmlContent).toContain("https://admin.allpropertylink.co.ke/kyc")
+      expect(body.htmlContent).toContain("https://admin.allpropertylink.com/kyc")
     }
   })
 

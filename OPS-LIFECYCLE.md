@@ -1,4 +1,4 @@
-# Lifecycle Ops Runbook — All Property Link Backend
+﻿# Lifecycle Ops Runbook — All Property Link Backend
 
 ## 1. Flags overview
 
@@ -12,7 +12,7 @@ Both flags are stored in the `featureFlag` Prisma table, managed through `featur
 ## 2. How to enable the scheduler flag
 
 ### Via Admin UI (Feature Flags page)
-1. Log in to the admin panel at `https://admin.allpropertylink.co.ke` as an admin with `settings.write` permission.
+1. Log in to the admin panel at `https://admin.allpropertylink.com` as an admin with `settings.write` permission.
 2. Navigate to **Feature Flags** (`/feature-flags`, sidebar route, permission `settings`).
 3. Find `listing_lifecycle_scheduler` (create it if absent with key `listing_lifecycle_scheduler`, description "Gate the check-in ladder + retention sweeps").
 4. Toggle it to **Everyone** (enabled). Changes take effect within ~30s (store cache TTL).

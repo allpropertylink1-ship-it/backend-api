@@ -1,4 +1,4 @@
-/**
+﻿/**
  * reconcile2.ts — READ-ONLY targeted follow-ups to reconcile.ts findings:
  *  (a) listing shortfalls re-checked with price-suffix-stripped titles
  *  (b) the 15 service owner-wiring cases: old agent phone vs prod owner phone
@@ -11,7 +11,7 @@ import * as fs from "fs"
 import * as path from "path"
 import { canonPhone, stripHtml, normalizeTitle, titleCasePlace, inferPropertyType, formatPrice, parsePriceText } from "./lib/seo"
 
-const API = process.env.API_BASE || "https://api.allpropertylink.co.ke"
+const API = process.env.API_BASE || "https://api.allpropertylink.com"
 const EMAIL = process.env.ADMIN_EMAIL
 const PASSWORD = process.env.ADMIN_PASSWORD
 if (!EMAIL || !PASSWORD) { console.error("ADMIN_EMAIL and ADMIN_PASSWORD env required"); process.exit(1) }

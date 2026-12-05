@@ -1126,3 +1126,17 @@ model ClickLog {
   @@index([createdAt])
   @@map("click_logs")
 }
+
+model HomepageImpression {
+  id         String   @id @default(uuid())
+  listingId  String
+  listingType String
+  section    String
+  shownAt    DateTime @default(now())
+
+  @@index([listingId, listingType])
+  @@index([shownAt])
+  @@index([section, shownAt])
+  @@unique([listingId, listingType, section])
+  @@map("homepage_impressions")
+}

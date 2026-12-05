@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+﻿#!/usr/bin/env node
 // canary-watch — polls health + CORS for all origins, logs to console
 // Run: node scripts/canary-watch.cjs  (or via cron every 2 min)
 // Uses backend/.env CORS_ORIGINS; fails open.
@@ -6,8 +6,8 @@
 const https = require("https")
 const http = require("http")
 
-const ORIGINS = (process.env.CORS_ORIGINS || "https://allpropertylink.co.ke,https://www.allpropertylink.co.ke,https://admin.allpropertylink.co.ke,https://allpropertylink-amber.vercel.app,https://admin-panel-eight-tawny.vercel.app").split(",").map(s => s.trim()).filter(Boolean)
-const HEALTH_URL = process.env.HEALTH_URL || "https://api.allpropertylink.co.ke/api/health"
+const ORIGINS = (process.env.CORS_ORIGINS || "https://allpropertylink.com,https://www.allpropertylink.com,https://admin.allpropertylink.com,https://allpropertylink-amber.vercel.app,https://admin-panel-eight-tawny.vercel.app").split(",").map(s => s.trim()).filter(Boolean)
+const HEALTH_URL = process.env.HEALTH_URL || "https://api.allpropertylink.com/api/health"
 const VERIFY_URL = HEALTH_URL.replace("/api/health", "/api/auth/login")
 
 function fetchOnce(url, opts = {}) {

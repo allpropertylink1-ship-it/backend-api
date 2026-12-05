@@ -1,4 +1,4 @@
-// pull-images.mjs — Trigger POST /api/admin/migrate-images (admin login +
+﻿// pull-images.mjs — Trigger POST /api/admin/migrate-images (admin login +
 // CSRF like push-resync.mjs). The endpoint scans the whole DB for remote
 // image URLs and pulls them into /uploads/. Sequential and slow: run
 // repeatedly until stats show nothing but skipped. Idempotent/resumable.
@@ -6,7 +6,7 @@
 //   $env:ADMIN_EMAIL='admin@allpropertylink.com'
 //   $env:ADMIN_PASSWORD='...'
 //   node scripts/pull-images.mjs
-const API = process.env.API_BASE || "https://api.allpropertylink.co.ke";
+const API = process.env.API_BASE || "https://api.allpropertylink.com";
 const EMAIL = process.env.ADMIN_EMAIL;
 const PASSWORD = process.env.ADMIN_PASSWORD;
 if (!EMAIL || !PASSWORD) {

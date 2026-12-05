@@ -1,9 +1,9 @@
-// push-rollback.mjs — Preview (default) or execute (CONFIRM=1) the
+﻿// push-rollback.mjs — Preview (default) or execute (CONFIRM=1) the
 // sync-resync rollback section for a createdAt window.
 //   $env:ADMIN_EMAIL / $env:ADMIN_PASSWORD
 //   node scripts/push-rollback.mjs <windowStartISO> <windowEndISO> [expectedCount] [CONFIRM=1]
 // Refuses to execute unless count matches expectedCount and no row has views.
-const API = process.env.API_BASE || "https://api.allpropertylink.co.ke";
+const API = process.env.API_BASE || "https://api.allpropertylink.com";
 const EMAIL = process.env.ADMIN_EMAIL;
 const PASSWORD = process.env.ADMIN_PASSWORD;
 const [windowStart, windowEnd, expectedRaw] = process.argv.slice(2);

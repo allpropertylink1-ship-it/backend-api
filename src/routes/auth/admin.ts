@@ -1,4 +1,4 @@
-import { Router, Request, Response } from "express"
+﻿import { Router, Request, Response } from "express"
 import bcrypt from "bcryptjs"
 import crypto from "crypto"
 import { prisma } from "../../lib/prisma"
@@ -23,7 +23,7 @@ router.get("/admin/csrf-token", requireAdmin, async (req, res) => {
       sameSite: isProd ? "none" as const : "lax" as const,
       maxAge: 24 * 60 * 60 * 1000,
       path: "/",
-      ...(isProd ? { domain: ".allpropertylink.co.ke" } : {}),
+      ...(isProd ? { domain: ".allpropertylink.com" } : {}),
     })
     res.json({ token })
   } catch {

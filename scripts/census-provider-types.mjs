@@ -1,4 +1,4 @@
-// census-provider-types.mjs — Read-only FUNDI vs SERVICE_PROVIDER census for the
+﻿// census-provider-types.mjs — Read-only FUNDI vs SERVICE_PROVIDER census for the
 // account-merge decision. Uses ONLY public admin GET endpoints (no DB access,
 // no mutations). Follows the pull-images.mjs login pattern.
 //
@@ -8,7 +8,7 @@
 //
 // Output: user counts (FUNDI-only / SP-only / both / typeless-proxy), service
 // tab counts, category inventory by type. Exit 0 on success, 1 on failure.
-const API = process.env.API_BASE || "https://api.allpropertylink.co.ke";
+const API = process.env.API_BASE || "https://api.allpropertylink.com";
 const EMAIL = process.env.ADMIN_EMAIL;
 const PASSWORD = process.env.ADMIN_PASSWORD;
 if (!EMAIL || !PASSWORD) {

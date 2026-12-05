@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run this on the server to deduplicate phones and then run db push
 
-cd /home/uurpnicr/public_html/api.allpropertylink.co.ke
+cd /home/uurpnicr/public_html/api.allpropertylink.com
 
 # Deduplicate User phones
 psql -h localhost -U uurpnicr_apluser -d uurpnicr_apl << 'EOF'

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * reconcile.ts — READ-ONLY full reconciliation: old live bundle vs production.
  * Admin login (env ADMIN_EMAIL/ADMIN_PASSWORD), paginated reads only, plus
  * POST .../backfill-provider-types {dryRun:true} (no writes).
@@ -11,7 +11,7 @@ import {
   formatPrice, parsePriceText,
 } from "./lib/seo"
 
-const API = process.env.API_BASE || "https://api.allpropertylink.co.ke"
+const API = process.env.API_BASE || "https://api.allpropertylink.com"
 const EMAIL = process.env.ADMIN_EMAIL
 const PASSWORD = process.env.ADMIN_PASSWORD
 if (!EMAIL || !PASSWORD) { console.error("ADMIN_EMAIL and ADMIN_PASSWORD env required"); process.exit(1) }

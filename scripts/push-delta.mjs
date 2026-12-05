@@ -1,4 +1,4 @@
-// push-delta.mjs — Push ONLY rows added since the pre-delta backup.
+﻿// push-delta.mjs — Push ONLY rows added since the pre-delta backup.
 // Diffs prisma/resync-data/resync-data.json against
 // prisma/resync-data/resync-data.json.bak-pre-delta by old ID and POSTs the
 // delta through /api/admin/sync-resync (users/properties/services/kyc).
@@ -11,7 +11,7 @@ import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const API = process.env.API_BASE || "https://api.allpropertylink.co.ke";
+const API = process.env.API_BASE || "https://api.allpropertylink.com";
 const EMAIL = process.env.ADMIN_EMAIL;
 const PASSWORD = process.env.ADMIN_PASSWORD;
 if (!EMAIL || !PASSWORD) {

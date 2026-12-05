@@ -1,11 +1,11 @@
-import * as path from "path"
+﻿import * as path from "path"
 
 /**
  * Single source of truth for the on-disk uploads directory.
  * Must be used by every writer/reader that touches /uploads.
  *
  * __dirname after build = dist/lib → ../../uploads = DOCROOT/uploads
- * (cPanel: /home/uurpnicr/public_html/api.allpropertylink.co.ke/uploads)
+ * (cPanel: /home/uurpnicr/public_html/api.allpropertylink.com/uploads)
  * This is intentionally NOT process.cwd()-based — Passenger cwd can differ
  * from dist location and caused silent 404s (fix-historic-covers divergence).
  */

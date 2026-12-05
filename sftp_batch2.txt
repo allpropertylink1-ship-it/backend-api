@@ -1,2 +1,2 @@
-put C:\Users\User\AppData\Local\Temp\opencode\apl-deploy\deploy-backend.zip /home/uurpnicr/public_html/api.allpropertylink.co.ke/_deploy.zip
-put C:\Users\User\AppData\Local\Temp\opencode\apl-deploy\x-unzip.php /home/uurpnicr/public_html/api.allpropertylink.co.ke/x-unzip.php
+﻿put C:\Users\User\AppData\Local\Temp\opencode\apl-deploy\deploy-backend.zip /home/uurpnicr/public_html/api.allpropertylink.com/_deploy.zip
+put C:\Users\User\AppData\Local\Temp\opencode\apl-deploy\x-unzip.php /home/uurpnicr/public_html/api.allpropertylink.com/x-unzip.php

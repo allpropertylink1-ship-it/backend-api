@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """
 backend-deploy.py — Bulletproof cPanel backend deployment.
 

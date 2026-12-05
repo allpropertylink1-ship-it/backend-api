@@ -1,4 +1,4 @@
-import { config } from "../config"
+﻿import { config } from "../config"
 import { prisma } from "../lib/prisma"
 
 const BREVO_API = "https://api.brevo.com/v3/smtp/email"
@@ -52,7 +52,7 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        sender: { email: "info@allpropertylink.co.ke", name: "All Property Link" },
+        sender: { email: "info@allpropertylink.com", name: "All Property Link" },
         to: [{ email: to }],
         subject,
         htmlContent: html,
@@ -152,7 +152,7 @@ export async function sendListingCreatedByRepEmail(params: {
       </p>
       <hr style="margin: 24px 0; border-color: #e5e7eb;" />
       <p style="font-size: 12px; color: #6b7280;">
-        If you didn't authorize this, contact support@allpropertylink.co.ke
+        If you didn't authorize this, contact support@allpropertylink.com
       </p>
     </div>
   `
