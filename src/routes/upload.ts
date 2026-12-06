@@ -199,9 +199,12 @@ router.get("/config", async (_req: Request, res: Response) => {
 })
 
 // ---------------------------------------------------------------------------
-// POST /api/upload/public   unauthenticated image upload (local FS) — rate-limited
+// POST /api/upload/public   image upload (local FS) — requires a session.
+// It was unauthenticated, which allowed anonymous disk filling on shared
+// hosting. Every caller (dashboard forms, admin blog editor) is signed in, so
+// requiring a session changes nothing for them.
 // ---------------------------------------------------------------------------
-router.post("/public", rateLimitMiddleware({ max: 20, windowMs: 60000, name: "public-upload" }), upload.single("file"), async (req: Request, res: Response) => {
+router.post("/public", authenticate, rateLimitMiddleware({ max: 20, windowMs: 60000, name: "public-upload" }), upload.single("file"), async (req: Request, res: Response) => {
   try {
     if (!req.file) { res.status(400).json({ error: "No file provided" }); return }
     if (!["image/jpeg", "image/png", "image/webp"].includes(req.file.mimetype)) {

@@ -9,7 +9,7 @@ import propertiesRoutes from "./routes/properties"
 
 import notificationsRoutes from "./routes/notifications"
 import uploadRoutes from "./routes/upload"
-import uploadsRoutes from "./routes/uploads"
+import uploadsRoutes, { privateKycRouter } from "./routes/uploads"
 
 import contactRoutes from "./routes/contact"
 import userRoutes from "./routes/user"
@@ -124,6 +124,9 @@ app.use("/api/notifications", notificationsRoutes)
 app.use("/api/favorites", favoritesRoutes)
 app.use("/api/saved-searches", savedSearchesRoutes)
 app.use("/uploads", uploadsRoutes)
+// KYC bytes are rewritten here by .htaccess so Apache can never serve an
+// identity document statically; this handler checks session + ownership.
+app.use("/api/private-kyc", privateKycRouter)
 app.use("/api/upload", uploadRoutes)
 app.use("/api/contact", contactRoutes)
 app.use("/api/user", userRoutes)

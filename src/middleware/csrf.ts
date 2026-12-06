@@ -27,10 +27,10 @@ export async function csrfProtection(req: Request, res: Response, next: NextFunc
   if (req.path.startsWith("/api/auth")) return next()
   if (req.path === "/api/contact") return next()
   if (req.path.startsWith("/api/upload/public")) return next()
-  if (req.path.startsWith("/api/admin/cleanup")) return next()
-  if (req.path.startsWith("/api/admin/data-migrate")) return next()
-  if (req.path.startsWith("/api/admin/migrate-images")) return next()
-  if (req.path.startsWith("/api/admin/sync-old-site")) return next()
+  // Destructive admin routes must NOT be CSRF-exempt: they are authenticated by
+  // cookie, so a cross-site POST from a malicious page would otherwise be able
+  // to run them using a logged-in admin's session. First-party callers still
+  // pass the origin allowlist check above, so the admin UI is unaffected.
 
   // Non-browser clients (server-to-server, curl) do not send an Origin header.
   const origin = req.headers.origin as string | undefined
