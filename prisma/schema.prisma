@@ -1,5 +1,5 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
   binaryTargets = ["native", "rhel-openssl-3.0.x", "rhel-openssl-1.1.x", "debian-openssl-3.0.x"]
 }
 
@@ -110,94 +110,95 @@ enum FavoritedType {
 }
 
 model User {
-  id                String    @id @default(uuid())
-  email             String?   @unique
-  emailVerified     DateTime?
-  passwordHash      String?
+  id                 String    @id @default(uuid())
+  email              String?   @unique
+  emailVerified      DateTime?
+  passwordHash       String?
   // Phase 1 (2026-09): migrated cohort shares one known password.
   // Flag forces a personal reset on next password-login; cleared by
   // change-password / reset-password. Defaults false for new signups.
-  mustChangePassword Boolean  @default(false)
-  firstName         String
-  lastName          String
-  role              Role      @default(APPLICANT)
-  phone             String?
-  phoneVerified     Boolean   @default(false)
-  avatar            String?
-  passportPhoto     String?
+  mustChangePassword Boolean   @default(false)
+  firstName          String
+  lastName           String
+  role               Role      @default(APPLICANT)
+  phone              String?
+  phoneVerified      Boolean   @default(false)
+  avatar             String?
+  passportPhoto      String?
 
-  userTypes            UserType[]
-  primaryUserType      UserType?
+  userTypes       UserType[]
+  primaryUserType UserType?
 
-  failedLoginAttempts Int      @default(0)
-  lockedUntil       DateTime?
-  lastLogin         DateTime?
-  lastActivity      DateTime?
-  lastFailedLogin   DateTime?
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  lastLogin           DateTime?
+  lastActivity        DateTime?
+  lastFailedLogin     DateTime?
 
-  twoFactorSecret   String?
-  twoFactorEnabled  Boolean   @default(false)
+  twoFactorSecret  String?
+  twoFactorEnabled Boolean @default(false)
 
-  location         String?
-  propertyInterest String[]
-  isAgent          Boolean   @default(false)
-  agentLicense     String?
-  agencyName       String?
-  notificationPrefs Json?
+  location                String?
+  propertyInterest        String[]
+  isAgent                 Boolean   @default(false)
+  agentLicense            String?
+  agencyName              String?
+  notificationPrefs       Json?
   // Favorites: per-user opt-in for WhatsApp price-drop alerts (default off;
   // WhatsApp is billed per business-initiated conversation).
-  notifyPriceDropWhatsApp Boolean @default(false)
-  whatsappOptedOutAt DateTime?
-  onboardingComplete Boolean @default(false)
+  notifyPriceDropWhatsApp Boolean   @default(false)
+  whatsappOptedOutAt      DateTime?
+  onboardingComplete      Boolean   @default(false)
 
-  kycStatus        KycStatus    @default(NONE)
-  accountStatus    AccountStatus @default(ACTIVE)
-  accountTypeLocked Boolean   @default(false)
-  approvedAt       DateTime?
-  approvedBy       String?
+  kycStatus         KycStatus     @default(NONE)
+  accountStatus     AccountStatus @default(ACTIVE)
+  accountTypeLocked Boolean       @default(false)
+  approvedAt        DateTime?
+  approvedBy        String?
 
-  acceptedTermsAt    DateTime?
-  ageConfirmed       Boolean  @default(false)
-  termsVersion       String?
-  consentIp          String?
-  consentUserAgent   String?
+  acceptedTermsAt  DateTime?
+  ageConfirmed     Boolean   @default(false)
+  termsVersion     String?
+  consentIp        String?
+  consentUserAgent String?
 
-  companyName      String?
-  contactPerson    String?
-  category         String?
-  specialties      String[]
-  businessLogo          String?
-  businessProfilePhoto  String?
-  website               String?
-  estateSubLocation String?
+  companyName          String?
+  contactPerson        String?
+  category             String?
+  specialties          String[]
+  businessLogo         String?
+  businessProfilePhoto String?
+  website              String?
+  estateSubLocation    String?
 
-  address          String?
-  city             String?
-  postalCode       String?
+  address    String?
+  city       String?
+  postalCode String?
 
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  deletedAt     DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
 
-  aplAgent           AplAgent?  @relation(fields: [aplAgentId], references: [id], onDelete: SetNull)
-  aplAgentId         String?
-  referredByAgentCode     String?
+  aplAgent            AplAgent? @relation(fields: [aplAgentId], references: [id], onDelete: SetNull)
+  aplAgentId          String?
+  referredByAgentCode String?
 
-  properties         Property[]
-  serviceListings    ServiceListing[]
-  reviews            Review[]
-  reviewResponses    ReviewResponse[] @relation("ResponseAuthor")
-  auditLogs          AuditLog[]
-  accounts           Account[]
-  sessions           Session[]
-  notifications      Notification[]
-  favorites          Favorite[] @relation("UserFavorites")
-  savedSearches      SavedSearch[]
-  refreshTokens      RefreshToken[]
-  kycDocuments       KycDocument[]
-  pdfFiles           PdfFile[]
-  whatsappOptOuts    WhatsAppOptOut[]
-  paymentClaims      PaymentClaim[]
+  properties      Property[]
+  serviceListings ServiceListing[]
+  reviews         Review[]
+  reviewResponses ReviewResponse[] @relation("ResponseAuthor")
+  auditLogs       AuditLog[]
+  accounts        Account[]
+  sessions        Session[]
+  notifications   Notification[]
+  favorites       Favorite[]       @relation("UserFavorites")
+  savedSearches   SavedSearch[]
+  refreshTokens   RefreshToken[]
+  kycDocuments    KycDocument[]
+  pdfFiles        PdfFile[]
+  whatsappOptOuts WhatsAppOptOut[]
+  paymentClaims   PaymentClaim[]
+
   @@index([phone])
   @@index([aplAgentId])
   @@index([accountStatus])
@@ -205,70 +206,70 @@ model User {
 }
 
 model Admin {
-  id                String    @id @default(uuid())
-  email             String    @unique
-  passwordHash      String
-  fullName          String
-  role              String    @default("ADMIN")
-  permissions       Json?
-  lastLogin         DateTime?
-  failedLoginAttempts Int      @default(0)
+  id                  String    @id @default(uuid())
+  email               String    @unique
+  passwordHash        String
+  fullName            String
+  role                String    @default("ADMIN")
+  permissions         Json?
+  lastLogin           DateTime?
+  failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  refreshTokens     RefreshToken[]
-  blogPosts         BlogPost[]
+  refreshTokens RefreshToken[]
+  blogPosts     BlogPost[]
 
   @@map("admins")
 }
 
 model AplAgent {
-  id                  String    @id @default(uuid())
-  fullName            String
-  email               String    @unique
-  phone               String
-  agentCode           String    @unique
-  avatar              String?
-  regions             String[]
-  specificArea        String?
-  passwordHash        String?
-  passwordChangedAt   DateTime?
-  mustChangePassword  Boolean @default(true)
-  pendingEmail        String?
-  emailChangeToken    String?
+  id                     String    @id @default(uuid())
+  fullName               String
+  email                  String    @unique
+  phone                  String
+  agentCode              String    @unique
+  avatar                 String?
+  regions                String[]
+  specificArea           String?
+  passwordHash           String?
+  passwordChangedAt      DateTime?
+  mustChangePassword     Boolean   @default(true)
+  pendingEmail           String?
+  emailChangeToken       String?
   emailChangeTokenExpiry DateTime?
-  status              String    @default("ACTIVE")
-  suspendedAt         DateTime?
-  suspendedReason     String?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  status                 String    @default("ACTIVE")
+  suspendedAt            DateTime?
+  suspendedReason        String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
-  users User[]
-  disputes Dispute[]
+  users         User[]
+  disputes      Dispute[]
   paymentClaims PaymentClaim[]
-  favorites Favorite[] @relation("AgentFavorites")
+  favorites     Favorite[]     @relation("AgentFavorites")
 
   @@map("apl_agents")
 }
 
 model Dispute {
-  id                String    @id @default(uuid())
-  aplAgentId String?
-  claimId           String?
-  title             String
-  description       String
-  amount            Decimal   @default(0) @db.Decimal(12, 2)
-  currency          String    @default("KES")
-  status            String    @default("PENDING")
-  resolution        String?
-  resolvedBy        String?
-  resolvedAt        DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  id          String    @id @default(uuid())
+  aplAgentId  String?
+  claimId     String?
+  title       String
+  description String
+  amount      Decimal   @default(0) @db.Decimal(12, 2)
+  currency    String    @default("KES")
+  status      String    @default("PENDING")
+  resolution  String?
+  resolvedBy  String?
+  resolvedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  aplAgent AplAgent? @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
-  claim   PaymentClaim? @relation(fields: [claimId], references: [id], onDelete: SetNull)
+  aplAgent AplAgent?     @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
+  claim    PaymentClaim? @relation(fields: [claimId], references: [id], onDelete: SetNull)
 
   @@index([aplAgentId])
   @@index([status])
@@ -334,80 +335,81 @@ model Session {
 }
 
 model Property {
-  id            String   @id @default(uuid())
-  slug          String   @unique
-  title         String
-  description   String
-  price         Decimal? @db.Decimal(12, 2)
-  currency      String   @default("KES")
-  pricePeriod   PricePeriod @default(TOTAL)
-  propertyType  PropertyType
+  id             String          @id @default(uuid())
+  slug           String          @unique
+  title          String
+  description    String
+  price          Decimal?        @db.Decimal(12, 2)
+  currency       String          @default("KES")
+  pricePeriod    PricePeriod     @default(TOTAL)
+  propertyType   PropertyType
   listingPurpose ListingPurpose?
-  subType       String?
-  status        PropertyStatus @default(AVAILABLE)
+  subType        String?
+  status         PropertyStatus  @default(AVAILABLE)
 
   moderationStatus ModerationStatus @default(DRAFT)
   reviewedAt       DateTime?
   reviewedBy       String?
   rejectionReason  String?
 
-  address     String
-  city        String
-  region      String
-  country     String   @default("Kenya")
-  latitude    Decimal? @db.Decimal(10, 8)
-  longitude   Decimal? @db.Decimal(11, 8)
-  bedrooms    Int?
-  bathrooms   Int?
-  area        Int?
+  address      String
+  city         String
+  region       String
+  country      String   @default("Kenya")
+  latitude     Decimal? @db.Decimal(10, 8)
+  longitude    Decimal? @db.Decimal(11, 8)
+  bedrooms     Int?
+  bathrooms    Int?
+  area         Int?
   // Phase 5b: true plot/land size with its unit (the old table kept
   // acres + sqm; `area` stays square-feet for buildings). Null = unknown.
-  plotSize    Decimal? @db.Decimal(12, 2)
-  plotSizeUnit String  @default("SQFT")
-  features    String[]
-  images      Json
-  coverImage  String?
-  isPublished Boolean  @default(false)
+  plotSize     Decimal? @db.Decimal(12, 2)
+  plotSizeUnit String   @default("SQFT")
+  features     String[]
+  images       Json
+  coverImage   String?
+  isPublished  Boolean  @default(false)
 
-  isFeatured  Boolean   @default(false)
-  featuredUntil DateTime?
-  expiresAt   DateTime?
-  viewCount   Int       @default(0)
-  impressionCount Int   @default(0)
+  isFeatured      Boolean   @default(false)
+  featuredUntil   DateTime?
+  expiresAt       DateTime?
+  viewCount       Int       @default(0)
+  impressionCount Int       @default(0)
 
-  version     Int       @default(1)
+  version Int @default(1)
 
   seoTitle       String?
   seoDescription String?
   // Phase 3 (2026-09): title is the human truth; SEO text applies only
   // after explicit accept (suggest endpoint + acceptSeo on PATCH).
-  seoAccepted    Boolean  @default(false)
+  seoAccepted    Boolean @default(false)
 
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  publishedAt   DateTime?
-  deletedAt     DateTime?
-  soldAt        DateTime?
-  inactiveAt    DateTime?
-  deactivationReason String?
+  createdAt                   DateTime  @default(now())
+  updatedAt                   DateTime  @updatedAt
+  publishedAt                 DateTime?
+  deletedAt                   DateTime?
+  soldAt                      DateTime?
+  inactiveAt                  DateTime?
+  deactivationReason          String?
   availabilityLastConfirmedAt DateTime?
   availabilityCheckCount      Int       @default(0)
   availabilityUnconfirmed     Boolean   @default(false)
 
-  isClaimed Boolean  @default(false)
+  isClaimed Boolean   @default(false)
   claimedAt DateTime?
 
-  hasMultipleUnits Boolean  @default(false)
+  hasMultipleUnits   Boolean @default(false)
   unitMixDescription String?
 
   units PropertyUnit[]
 
-  agent     User?   @relation(fields: [agentId], references: [id], onDelete: SetNull)
-  agentId   String?
+  agent   User?   @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  agentId String?
 
   favorites Favorite[] @relation("PropertyFavorites")
 
   claimListings ClaimListing[]
+  metaPosts     MetaPost[]
 
   @@index([agentId])
   @@index([city, propertyType, moderationStatus])
@@ -420,33 +422,32 @@ model Property {
   @@index([inactiveAt])
   @@index([availabilityUnconfirmed])
   @@index([isFeatured, featuredUntil])
-
   @@map("properties")
 }
 
 model PropertyUnit {
-  id            String   @id @default(uuid())
-  propertyId    String
-  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  id             String          @id @default(uuid())
+  propertyId     String
+  property       Property        @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   // Configuration matches SUB_TYPES APARTMENT values: BEDSITTER | STUDIO | 1_BEDROOM | 2_BEDROOM | 3_BEDROOM | PENTHOUSE
-  configuration String
-  label         String?
-  floor         Int?
-  bedrooms      Int?
-  bathrooms     Int?
-  area          Int?
-  areaUnit      String   @default("SQM")
-  price         Decimal? @db.Decimal(12, 2)
-  pricePeriod   PricePeriod @default(PER_MONTH)
+  configuration  String
+  label          String?
+  floor          Int?
+  bedrooms       Int?
+  bathrooms      Int?
+  area           Int?
+  areaUnit       String          @default("SQM")
+  price          Decimal?        @db.Decimal(12, 2)
+  pricePeriod    PricePeriod     @default(PER_MONTH)
   listingPurpose ListingPurpose?
-  features      String[] @default([])
-  images        Json?
-  totalUnits    Int      @default(1)
-  availableUnits Int     @default(1)
-  status        PropertyStatus @default(AVAILABLE)
-  soldAt        DateTime?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  features       String[]        @default([])
+  images         Json?
+  totalUnits     Int             @default(1)
+  availableUnits Int             @default(1)
+  status         PropertyStatus  @default(AVAILABLE)
+  soldAt         DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 
   @@index([propertyId])
   @@index([configuration, price])
@@ -454,16 +455,16 @@ model PropertyUnit {
 }
 
 model ServiceCategory {
-  id          String   @id @default(uuid())
+  id          String            @id @default(uuid())
   name        String
-  slug        String   @unique
+  slug        String            @unique
   description String?
   icon        String?
-  type        String   @default("BOTH")
+  type        String            @default("BOTH")
   parentId    String?
   parent      ServiceCategory?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
   children    ServiceCategory[] @relation("CategoryHierarchy")
-  createdAt   DateTime @default(now())
+  createdAt   DateTime          @default(now())
 
   serviceListings ServiceListing[]
   listingLinks    ServiceListingCategory[]
@@ -476,10 +477,10 @@ model ServiceCategory {
 // Phase 7: secondary shelves for a service listing (many-to-many).
 // Primary shelf stays ServiceListing.categoryId; rows here are extras.
 model ServiceListingCategory {
-  id              String   @id @default(uuid())
+  id               String   @id @default(uuid())
   serviceListingId String
-  categoryId      String
-  createdAt       DateTime @default(now())
+  categoryId       String
+  createdAt        DateTime @default(now())
 
   serviceListing ServiceListing  @relation(fields: [serviceListingId], references: [id], onDelete: Cascade)
   category       ServiceCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
@@ -491,33 +492,33 @@ model ServiceListingCategory {
 }
 
 model ServiceListing {
-  id              String      @id @default(uuid())
-  userId          String
-  categoryId      String
-  title           String
-  description     String
-  price           Decimal?    @db.Decimal(12, 2)
-  currency        String      @default("KES")
-  pricePeriod     PricePeriod @default(TOTAL)
+  id               String           @id @default(uuid())
+  userId           String
+  categoryId       String
+  title            String
+  description      String
+  price            Decimal?         @db.Decimal(12, 2)
+  currency         String           @default("KES")
+  pricePeriod      PricePeriod      @default(TOTAL)
   // Phase 7: optional per-shelf prices [{categoryId, price}]. Overall `price`
   // applies where a shelf has no override; all optional; currency always KES.
-  shelfPrices     Json?
+  shelfPrices      Json?
   // Phase 7: explicit cover photo (first gallery frame shown to customers).
-  coverImage      String?
-  location        String?
-  city            String?
-  region          String?
-  images          Json?
-  status          String      @default("ACTIVE")
+  coverImage       String?
+  location         String?
+  city             String?
+  region           String?
+  images           Json?
+  status           String           @default("ACTIVE")
   moderationStatus ModerationStatus @default(DRAFT)
-  viewCount       Int         @default(0)
-  reviewedAt      DateTime?
-  reviewedBy      String?
-  rejectionReason String?
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
-  deletedAt       DateTime?
-  tags            String[]    @default([])
+  viewCount        Int              @default(0)
+  reviewedAt       DateTime?
+  reviewedBy       String?
+  rejectionReason  String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  deletedAt        DateTime?
+  tags             String[]         @default([])
 
   user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   category ServiceCategory @relation(fields: [categoryId], references: [id])
@@ -526,7 +527,7 @@ model ServiceListing {
   // `categoryId` stays the primary shelf (backward compatible); rows here are
   // the additional ones. Guarded by the same specialty check as the primary.
   extraCategories ServiceListingCategory[]
-  favorites Favorite[] @relation("ServiceFavorites")
+  favorites       Favorite[]               @relation("ServiceFavorites")
 
   @@index([userId])
   @@index([categoryId])
@@ -549,17 +550,17 @@ model PurgedSlug {
 }
 
 model Review {
-  id         String   @id @default(uuid())
+  id         String    @id @default(uuid())
   userId     String
   targetType String
   targetId   String
   rating     Int
   comment    String?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
   updatedAt  DateTime?
   deletedAt  DateTime?
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   response ReviewResponse? @relation("ReviewThread")
 
   @@index([targetType, targetId])
@@ -568,11 +569,11 @@ model Review {
 }
 
 model ReviewResponse {
-  id          String   @id @default(uuid())
-  reviewId    String   @unique
+  id          String    @id @default(uuid())
+  reviewId    String    @unique
   responderId String
   comment     String
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
   updatedAt   DateTime?
 
   review    Review @relation("ReviewThread", fields: [reviewId], references: [id], onDelete: Cascade)
@@ -583,14 +584,14 @@ model ReviewResponse {
 }
 
 model Notification {
-  id        String   @id @default(uuid())
+  id        String           @id @default(uuid())
   userId    String
   title     String
   message   String
   type      NotificationType
   link      String?
-  read      Boolean  @default(false)
-  createdAt DateTime @default(now())
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -613,7 +614,7 @@ model RefreshToken {
   ipAddress       String?
   sessionFamilyId String?
 
-  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user  User?  @relation(fields: [userId], references: [id], onDelete: Cascade)
   admin Admin? @relation(fields: [adminId], references: [id], onDelete: Cascade)
 
   @@index([token])
@@ -673,12 +674,12 @@ model AuditLog {
 }
 
 model PasswordResetToken {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   email     String
-  token     String   @unique
+  token     String    @unique
   expiresAt DateTime
   usedAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([email])
   @@map("password_reset_tokens")
@@ -690,7 +691,7 @@ enum OtpType {
 }
 
 model OtpToken {
-  id         String   @id @default(uuid())
+  id         String    @id @default(uuid())
   identifier String
   token      String
   type       OtpType
@@ -698,34 +699,34 @@ model OtpToken {
   usedAt     DateTime?
   // Wrong-code attempts against the latest live code. verify-otp burns the
   // code (marks used) after MAX_OTP_ATTEMPTS (5) failures.
-  attempts   Int      @default(0)
+  attempts   Int       @default(0)
   metadata   Json?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
 
   @@index([identifier, type])
   @@map("otp_tokens")
 }
 
 model PaymentClaim {
-  id             String    @id @default(uuid())
-  aplAgentId     String
-  referredUserId String
-  claimType      String    // OWNER | AGENT | BNB | SERVICE_PROVIDER | FUNDI
-  rateSnapshot   Decimal   @db.Decimal(12, 2)
-  amount         Decimal   @db.Decimal(12, 2)
-  currency       String    @default("KES")
-  status         String    @default("PENDING") // PENDING | PAID | REJECTED | AWAITING_AGENT_ACCEPTANCE
-  adminModifiedAmount Decimal? @db.Decimal(12, 2)
-  adminNotes     String?
-  agentNotes     String?
-  reviewedById   String?
-  reviewedAt     DateTime?
-  paidAt         DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  id                  String    @id @default(uuid())
+  aplAgentId          String
+  referredUserId      String
+  claimType           String // OWNER | AGENT | BNB | SERVICE_PROVIDER | FUNDI
+  rateSnapshot        Decimal   @db.Decimal(12, 2)
+  amount              Decimal   @db.Decimal(12, 2)
+  currency            String    @default("KES")
+  status              String    @default("PENDING") // PENDING | PAID | REJECTED | AWAITING_AGENT_ACCEPTANCE
+  adminModifiedAmount Decimal?  @db.Decimal(12, 2)
+  adminNotes          String?
+  agentNotes          String?
+  reviewedById        String?
+  reviewedAt          DateTime?
+  paidAt              DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  aplAgent      AplAgent   @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
-  referredUser  User?      @relation(fields: [referredUserId], references: [id], onDelete: Cascade)
+  aplAgent      AplAgent       @relation(fields: [aplAgentId], references: [id], onDelete: Cascade)
+  referredUser  User?          @relation(fields: [referredUserId], references: [id], onDelete: Cascade)
   disputes      Dispute[]
   claimListings ClaimListing[]
 
@@ -736,13 +737,13 @@ model PaymentClaim {
 }
 
 model ClaimListing {
-  id            String   @id @default(uuid())
-  paymentClaim  PaymentClaim @relation(fields: [paymentClaimId], references: [id], onDelete: Cascade)
+  id             String       @id @default(uuid())
+  paymentClaim   PaymentClaim @relation(fields: [paymentClaimId], references: [id], onDelete: Cascade)
   paymentClaimId String
-  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  propertyId    String
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  property       Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  propertyId     String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   @@unique([paymentClaimId, propertyId])
   @@index([propertyId])
@@ -832,13 +833,13 @@ model ContactMessage {
 }
 
 model BlogCategory {
-  id          String   @id @default(uuid())
+  id          String     @id @default(uuid())
   name        String
-  slug        String   @unique
+  slug        String     @unique
   description String?
   color       String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
   posts       BlogPost[]
 
   @@index([slug])
@@ -846,38 +847,38 @@ model BlogCategory {
 }
 
 model BlogPost {
-  id              String        @id @default(uuid())
-  slug            String        @unique
-  title           String
-  excerpt         String?
-  content         String
-  coverImage      String?
-  coverImageAlt   String?
-  authorId        String
-  authorName      String
-  authorAvatar    String?
-  author          Admin?  @relation(fields: [authorId], references: [id])
-  categoryId      String?
-  category        BlogCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  status          BlogPostStatus @default(DRAFT)
-  seoTitle        String?
-  seoDescription  String?
-  readTime        Int?
-  viewCount       Int           @default(0)
-  featured        Boolean       @default(false)
-  featuredUntil   DateTime?
-  publishedAt     DateTime?
-  previewToken    String?       @unique
-  previewExpires  DateTime?
-  deletedAt       DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id             String         @id @default(uuid())
+  slug           String         @unique
+  title          String
+  excerpt        String?
+  content        String
+  coverImage     String?
+  coverImageAlt  String?
+  authorId       String
+  authorName     String
+  authorAvatar   String?
+  author         Admin?         @relation(fields: [authorId], references: [id])
+  categoryId     String?
+  category       BlogCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  status         BlogPostStatus @default(DRAFT)
+  seoTitle       String?
+  seoDescription String?
+  readTime       Int?
+  viewCount      Int            @default(0)
+  featured       Boolean        @default(false)
+  featuredUntil  DateTime?
+  publishedAt    DateTime?
+  previewToken   String?        @unique
+  previewExpires DateTime?
+  deletedAt      DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
-  tags            BlogPostTag[]
-  comments        BlogComment[]
-  revisions       BlogPostRevision[]
-  slugRedirects   BlogSlugRedirect[]
-  views           BlogView[]
+  tags          BlogPostTag[]
+  comments      BlogComment[]
+  revisions     BlogPostRevision[]
+  slugRedirects BlogSlugRedirect[]
+  views         BlogView[]
 
   @@index([slug])
   @@index([status, publishedAt])
@@ -942,10 +943,10 @@ model Favorite {
   agentId    String?
   createdAt  DateTime      @default(now())
 
-  user     User           @relation("UserFavorites", fields: [userId], references: [id], onDelete: Cascade)
-  property Property?      @relation("PropertyFavorites", fields: [propertyId], references: [id], onDelete: Cascade)
+  user     User            @relation("UserFavorites", fields: [userId], references: [id], onDelete: Cascade)
+  property Property?       @relation("PropertyFavorites", fields: [propertyId], references: [id], onDelete: Cascade)
   service  ServiceListing? @relation("ServiceFavorites", fields: [serviceId], references: [id], onDelete: Cascade)
-  agent    AplAgent?      @relation("AgentFavorites", fields: [agentId], references: [id], onDelete: Cascade)
+  agent    AplAgent?       @relation("AgentFavorites", fields: [agentId], references: [id], onDelete: Cascade)
 
   @@unique([userId, propertyId])
   @@unique([userId, serviceId])
@@ -963,17 +964,17 @@ model Favorite {
 // toggles are per-search (per-feature; global User.notificationPrefs
 // consolidation is a deferred follow-up).
 model SavedSearch {
-  id         String   @id @default(uuid())
-  userId     String
-  name       String?
-  criteria   Json
-  active     Boolean  @default(true)
-  notifyEmail     Boolean @default(false)
-  notifySms       Boolean @default(false)
-  notifyWhatsApp  Boolean @default(false)
-  lastMatchedAt   DateTime?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id             String    @id @default(uuid())
+  userId         String
+  name           String?
+  criteria       Json
+  active         Boolean   @default(true)
+  notifyEmail    Boolean   @default(false)
+  notifySms      Boolean   @default(false)
+  notifyWhatsApp Boolean   @default(false)
+  lastMatchedAt  DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -982,9 +983,28 @@ model SavedSearch {
   @@map("saved_searches")
 }
 
+// ---- Meta social + ads posting truth ----
+// Tracks organic Facebook/Instagram posts per listing so we can link back,
+// reference, or remove them when a listing is edited or deleted.
+// Paid ads live in Meta's ad account (not stored here) — this table is for
+// organic Graph API posts only.
+model MetaPost {
+  id         String   @id @default(uuid())
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  platform   String // "FACEBOOK" | "INSTAGRAM"
+  postId     String // Meta post ID returned by the Graph API
+  postUrl    String? // Link to the published post
+  createdAt  DateTime @default(now())
+
+  @@index([propertyId])
+  @@index([platform])
+  @@map("meta_posts")
+}
+
 // ---- WhatsApp delivery truth (mirrors sms_logs) ----
 model WhatsAppLog {
-  id              String  @id @default(uuid())
+  id              String    @id @default(uuid())
   waId            String
   templateName    String
   parameters      Json
@@ -993,12 +1013,12 @@ model WhatsAppLog {
   ok              Boolean
   code            String
   providerMessage String?
-  messageId       String?  @unique
+  messageId       String?   @unique
   deliveryStatus  String?
   deliveredAt     DateTime?
   error           String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@index([waId])
   @@index([messageId])
@@ -1020,13 +1040,13 @@ model WhatsAppOptOut {
 }
 
 model BlogTag {
-  id          String   @id @default(uuid())
-  name        String
-  slug        String   @unique
-  color       String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  posts       BlogPostTag[]
+  id        String        @id @default(uuid())
+  name      String
+  slug      String        @unique
+  color     String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  posts     BlogPostTag[]
 
   @@index([slug])
   @@map("blog_tags")
@@ -1035,26 +1055,26 @@ model BlogTag {
 model BlogPostTag {
   postId String
   tagId  String
-  post   BlogPost  @relation(fields: [postId], references: [id], onDelete: Cascade)
-  tag    BlogTag   @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  post   BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag    BlogTag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
 
   @@id([postId, tagId])
   @@map("blog_post_tags")
 }
 
 model BlogComment {
-  id        String   @id @default(uuid())
-  postId    String
-  post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  authorName String
+  id          String        @id @default(uuid())
+  postId      String
+  post        BlogPost      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorName  String
   authorEmail String?
-  content   String
-  status    String   @default("PENDING")
-  parentId  String?
-  parent    BlogComment? @relation("BlogCommentReplies", fields: [parentId], references: [id])
-  replies   BlogComment[] @relation("BlogCommentReplies")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  content     String
+  status      String        @default("PENDING")
+  parentId    String?
+  parent      BlogComment?  @relation("BlogCommentReplies", fields: [parentId], references: [id])
+  replies     BlogComment[] @relation("BlogCommentReplies")
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 
   @@index([postId])
   @@index([status])
@@ -1062,24 +1082,24 @@ model BlogComment {
 }
 
 model BlogPostRevision {
-  id         String   @id @default(uuid())
-  postId     String
-  post       BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  title      String
-  excerpt    String?
-  content    String
-  createdAt  DateTime @default(now())
-  createdBy  String?
+  id        String   @id @default(uuid())
+  postId    String
+  post      BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  title     String
+  excerpt   String?
+  content   String
+  createdAt DateTime @default(now())
+  createdBy String?
 
   @@index([postId])
   @@map("blog_post_revisions")
 }
 
 model NewsletterSignup {
-  id            String   @id @default(uuid())
-  email         String   @unique
-  source        String   @default("blog")
-  subscribedAt  DateTime @default(now())
+  id             String    @id @default(uuid())
+  email          String    @unique
+  source         String    @default("blog")
+  subscribedAt   DateTime  @default(now())
   unsubscribedAt DateTime?
 
   @@index([email])
@@ -1113,10 +1133,10 @@ model BlogView {
 }
 
 model ClickLog {
-  id        String   @id @default(uuid())
-  targetType String  // "PROPERTY" or "SERVICE"
+  id         String   @id @default(uuid())
+  targetType String // "PROPERTY" or "SERVICE"
   targetId   String
-  clickType  String   // "CONTACT", "WHATSAPP", "PHONE", "DETAIL"
+  clickType  String // "CONTACT", "WHATSAPP", "PHONE", "DETAIL"
   userId     String?
   ipAddress  String?
   userAgent  String?
@@ -1128,15 +1148,15 @@ model ClickLog {
 }
 
 model HomepageImpression {
-  id         String   @id @default(uuid())
-  listingId  String
+  id          String   @id @default(uuid())
+  listingId   String
   listingType String
-  section    String
-  shownAt    DateTime @default(now())
+  section     String
+  shownAt     DateTime @default(now())
 
+  @@unique([listingId, listingType, section])
   @@index([listingId, listingType])
   @@index([shownAt])
   @@index([section, shownAt])
-  @@unique([listingId, listingType, section])
   @@map("homepage_impressions")
 }

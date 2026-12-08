@@ -12,6 +12,7 @@ import { shouldDeliverPaid } from "../../lib/user-notification-prefs"
 import { invalidateCache } from "../../lib/cache-invalidate"
 import { getUploadsDir } from "../../lib/uploads"
 import { config } from "../../config"
+import { shareListingToMetaAll } from "../../services/meta-social"
 
 const router = Router()
 
@@ -141,11 +142,14 @@ router.get("/", requireAdmin, requirePermission("properties", "read"), async (re
     if (type) where.propertyType = type
     if (listingPurpose) where.listingPurpose = listingPurpose
     if (city) where.city = { equals: city, mode: "insensitive" }
+    const metaStatus = (req.query.metaStatus as string) || ""
+    if (metaStatus === "shared") where.metaPosts = { some: {} }
+    else if (metaStatus === "unshared") where.metaPosts = { none: {} }
 
     const [properties, total, cities] = await Promise.all([
       prisma.property.findMany({
         where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
-        select: { id: true, slug: true, title: true, description: true, price: true, currency: true, pricePeriod: true, propertyType: true, listingPurpose: true, subType: true, status: true, moderationStatus: true, address: true, city: true, region: true, country: true, bedrooms: true, bathrooms: true, area: true, plotSize: true, plotSizeUnit: true, features: true, isPublished: true, isFeatured: true, viewCount: true, createdAt: true, updatedAt: true, publishedAt: true, deletedAt: true, images: true, coverImage: true, hasMultipleUnits: true, unitMixDescription: true, units: { select: { id: true, configuration: true, label: true, bedrooms: true, bathrooms: true, area: true, price: true, pricePeriod: true, listingPurpose: true, availableUnits: true, status: true } }, agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true } } },
+        select: { id: true, slug: true, title: true, description: true, price: true, currency: true, pricePeriod: true, propertyType: true, listingPurpose: true, subType: true, status: true, moderationStatus: true, address: true, city: true, region: true, country: true, bedrooms: true, bathrooms: true, area: true, plotSize: true, plotSizeUnit: true, features: true, isPublished: true, isFeatured: true, viewCount: true, createdAt: true, updatedAt: true, publishedAt: true, deletedAt: true, images: true, coverImage: true, hasMultipleUnits: true, unitMixDescription: true, units: { select: { id: true, configuration: true, label: true, bedrooms: true, bathrooms: true, area: true, price: true, pricePeriod: true, listingPurpose: true, availableUnits: true, status: true } }, agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true } }, metaPosts: { select: { id: true, platform: true, postId: true, postUrl: true, createdAt: true }, orderBy: { createdAt: "desc" } } },
       }),
       prisma.property.count({ where: where as any }),
       prisma.property.findMany({ where: { deletedAt: null }, select: { city: true }, distinct: ["city"], orderBy: { city: "asc" } }),
@@ -322,6 +326,65 @@ router.post("/:id/purge", requireAdmin, requirePermission("properties", "write")
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/PROPERTIES]", "Purge error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+/** Best-effort organic Meta share (Facebook + Instagram) for a property. Never fails the admin flow. */
+router.post("/:id/share-meta", requireAdmin, requirePermission("properties", "write"), async (req: Request, res: Response) => {
+  try {
+    const property = await prisma.property.findUnique({
+      where: { id: String(req.params.id) },
+      select: { id: true, title: true, description: true, city: true, slug: true, coverImage: true, images: true, listingPurpose: true },
+    })
+    if (!property) { res.status(404).json({ error: "Property not found" }); return }
+
+    // Duplicate guard: refuse a repeat post unless the caller explicitly forces
+    // it (the admin "Re-share to Meta" action sends force: true).
+    const force = (req.body as { force?: boolean } | undefined)?.force === true
+    if (!force) {
+      const existing = await prisma.metaPost.findFirst({
+        where: { propertyId: property.id },
+        orderBy: { createdAt: "desc" },
+        select: { platform: true, postUrl: true, createdAt: true },
+      })
+      if (existing) {
+        res.status(409).json({
+          error: "This listing was already shared to Meta. Re-share explicitly to post again.",
+          alreadyShared: true,
+          platform: existing.platform,
+          postUrl: existing.postUrl,
+          createdAt: existing.createdAt,
+        })
+        return
+      }
+    }
+
+    const results = await shareListingToMetaAll(property as {
+      id: string
+      title: string
+      description: string
+      city: string
+      slug: string
+      coverImage?: string | null
+      images?: string | string[] | null
+      listingPurpose?: string | null
+    })
+
+    for (const r of results) {
+      console.log("[META]", "share result:", r.platform, r.ok ? "ok" : "failed", r.code, r.message, r.postUrl ?? "")
+    }
+    const posted = results.filter((r) => r.ok)
+    res.json({
+      success: true,
+      message: posted.length
+        ? `Shared to ${posted.map((r) => r.platform.toLowerCase()).join(" + ")}.`
+        : "Share to Meta attempted — nothing was posted. " +
+          results.filter((r) => !r.ok).map((r) => `${r.platform}: ${r.code} ${r.message}`).join("; "),
+      results,
+    })
+  } catch (error) {
+    console.error("[ADMIN/PROPERTIES]", "Share-meta error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

@@ -78,6 +78,18 @@ export const config = {
     // Shared secret for off-platform MLS/sale webhooks (POST /api/webhooks/external-sale).
     webhookSecret: process.env.EXTERNAL_SALE_WEBHOOK_SECRET || "",
   },
+  meta: {
+    // Organic posting — Meta Graph API (Facebook Page feed + Instagram publish).
+    pageAccessToken: process.env.META_PAGE_ACCESS_TOKEN || "",
+    pageId: process.env.META_PAGE_ID || "",
+    instagramBusinessAccountId: process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID || "",
+    // Paid ads — Meta Marketing API.
+    adAccountId: process.env.META_AD_ACCOUNT_ID || "",
+    systemUserAccessToken: process.env.META_SYSTEM_USER_ACCESS_TOKEN || "",
+    appId: process.env.META_APP_ID || "",
+    appSecret: process.env.META_APP_SECRET || "",
+    apiVersion: process.env.META_API_VERSION || "v23.0",
+  },
   termsVersion: process.env.TERMS_VERSION || "2026-09-17",
   lifecycleSigningSecret: process.env.LIFECYCLE_SIGNING_SECRET || "",
   isProduction: process.env.NODE_ENV === "production",
