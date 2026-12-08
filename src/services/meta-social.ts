@@ -4,8 +4,8 @@ import { prisma } from "../lib/prisma"
 /**
  * Meta organic posting — free, via the Graph API.
  *
- * Facebook Page: POST /{page-id}/feed  (message + link + picture)
- * Instagram: two-step — POST /{ig-account-id}/media (container) then
+ * Facebook Page: POST /{page-id}/feed with attached_media for multiple photos
+ * Instagram: carousel posts — create child containers then parent CAROUSEL container
  *              POST /{ig-account-id}/media_publish (publish)
  *
  * Needs a Meta app, a Facebook Page, an Instagram Business/Creator account
@@ -105,6 +105,7 @@ async function postToFacebook(property: {
   city: string
   slug: string
   coverImage?: string | null
+  images?: string | string[] | null
 }): Promise<MetaPostResult> {
   const { pageAccessToken, pageId, apiVersion } = config.meta
   if (!pageAccessToken || !pageId) {
@@ -118,20 +119,76 @@ async function postToFacebook(property: {
 
   const message = `${property.title}\n\n${property.description.slice(0, 200)}${property.description.length > 200 ? "…" : ""}\n\nView listing: ${listingUrl(property)}`
 
-  // Facebook refuses `picture` together with `link` unless the Page owns the
-  // link's domain ("Only owners of the URL have the ability to specify the
-  // picture…"), so a listing with a cover image is published as a photo post
-  // and the listing link travels inside the caption.
-  const picture = absoluteMediaUrl(property.coverImage)
-  const path = picture ? `/${apiVersion}/${pageId}/photos` : `/${apiVersion}/${pageId}/feed`
-  const body: Record<string, unknown> = picture
-    ? { url: picture, caption: message, published: true }
-    : { message, link: listingUrl(property) }
+  // Collect all image URLs: coverImage first, then additional images
+  const allImages: string[] = []
+  const coverUrl = absoluteMediaUrl(property.coverImage)
+  if (coverUrl) allImages.push(coverUrl)
+  
+  const additionalImages = Array.isArray(property.images) ? property.images : []
+  for (const img of additionalImages) {
+    const url = absoluteMediaUrl(img)
+    if (url && !allImages.includes(url)) allImages.push(url)
+  }
 
-  const result = await postJson(path, pageAccessToken, body)
+  // If no images, fall back to link post
+  if (allImages.length === 0) {
+    const result = await postJson(`/${apiVersion}/${pageId}/feed`, pageAccessToken, {
+      message,
+      link: listingUrl(property),
+    })
+    if (!result.ok || !result.data) {
+      const detail = (result.data?.error as { message?: string } | undefined)?.message
+      console.error("[META]", "Facebook post failed:", result.status, detail ?? "no error detail")
+      return {
+        platform: "FACEBOOK",
+        ok: false,
+        code: `HTTP_${result.status}`,
+        message: detail ? `Facebook post failed: ${detail}` : "Facebook post failed",
+      }
+    }
+    const postId = String(result.data.post_id ?? result.data.id)
+    const postUrl = `https://www.facebook.com/${pageId}/posts/${postId.split("_").pop() ?? postId}`
+    await persistMetaPost({ propertyId: property.id, platform: "FACEBOOK", postId, postUrl })
+    console.log("[META]", "Posted to Facebook Page (link):", postId)
+    return { platform: "FACEBOOK", ok: true, code: "OK", message: "Posted to Facebook", postId, postUrl }
+  }
+
+  // Upload each image as unpublished photo to get photo IDs
+  const photoIds: string[] = []
+  for (const imageUrl of allImages) {
+    const uploadResult = await postJson(`/${apiVersion}/${pageId}/photos`, pageAccessToken, {
+      url: imageUrl,
+      published: false, // unpublished so we can attach to a feed post
+    })
+    if (!uploadResult.ok || !uploadResult.data) {
+      const detail = (uploadResult.data?.error as { message?: string } | undefined)?.message
+      console.error("[META]", "Facebook photo upload failed:", uploadResult.status, detail ?? "no error detail")
+      // Continue with other images
+      continue
+    }
+    const photoId = String(uploadResult.data.id)
+    photoIds.push(photoId)
+  }
+
+  if (photoIds.length === 0) {
+    return {
+      platform: "FACEBOOK",
+      ok: false,
+      code: "NO_PHOTOS_UPLOADED",
+      message: "Failed to upload any photos to Facebook",
+    }
+  }
+
+  // Create feed post with attached_media
+  const attachedMedia = photoIds.map((id) => ({ media_fbid: id }))
+  const result = await postJson(`/${apiVersion}/${pageId}/feed`, pageAccessToken, {
+    message,
+    attached_media: attachedMedia,
+  })
+
   if (!result.ok || !result.data) {
     const detail = (result.data?.error as { message?: string } | undefined)?.message
-    console.error("[META]", "Facebook post failed:", result.status, detail ?? "no error detail")
+    console.error("[META]", "Facebook multi-photo post failed:", result.status, detail ?? "no error detail")
     return {
       platform: "FACEBOOK",
       ok: false,
@@ -143,7 +200,7 @@ async function postToFacebook(property: {
   const postId = String(result.data.post_id ?? result.data.id)
   const postUrl = `https://www.facebook.com/${pageId}/posts/${postId.split("_").pop() ?? postId}`
   await persistMetaPost({ propertyId: property.id, platform: "FACEBOOK", postId, postUrl })
-  console.log("[META]", "Posted to Facebook Page:", postId)
+  console.log("[META]", "Posted to Facebook Page (multi-photo):", postId, `(${photoIds.length} photos)`)
   return { platform: "FACEBOOK", ok: true, code: "OK", message: "Posted to Facebook", postId, postUrl }
 }
 
@@ -154,6 +211,7 @@ async function postToInstagram(property: {
   city: string
   slug: string
   coverImage?: string | null
+  images?: string | string[] | null
 }): Promise<MetaPostResult> {
   const {
     pageAccessToken,
@@ -169,39 +227,121 @@ async function postToInstagram(property: {
     }
   }
 
-  const imageUrl = absoluteMediaUrl(property.coverImage)
-  if (!imageUrl) {
+  // Collect all image URLs: coverImage first, then additional images
+  const allImages: string[] = []
+  const coverUrl = absoluteMediaUrl(property.coverImage)
+  if (coverUrl) allImages.push(coverUrl)
+  
+  const additionalImages = Array.isArray(property.images) ? property.images : []
+  for (const img of additionalImages) {
+    const url = absoluteMediaUrl(img)
+    if (url && !allImages.includes(url)) allImages.push(url)
+  }
+
+  if (allImages.length === 0) {
     return {
       platform: "INSTAGRAM",
       ok: false,
       code: "NO_IMAGE",
-      message: "No cover image — Instagram posts require a photo",
+      message: "No images — Instagram posts require at least one photo",
     }
   }
 
   const caption = `${property.title}\n\n${property.description.slice(0, 180)}${property.description.length > 180 ? "…" : ""}\n\nLink in bio: ${listingUrl(property)}`
 
-  // Step 1: create media container
-  const container = await postJson(
-    `/${apiVersion}/${instagramBusinessAccountId}/media`,
-    pageAccessToken,
-    {
-      image_url: imageUrl,
-      caption,
-    },
-  )
-  if (!container.ok || !container.data) {
+  // For single image, use simple flow
+  if (allImages.length === 1) {
+    const container = await postJson(
+      `/${apiVersion}/${instagramBusinessAccountId}/media`,
+      pageAccessToken,
+      {
+        image_url: allImages[0],
+        caption,
+      },
+    )
+    if (!container.ok || !container.data) {
+      return {
+        platform: "INSTAGRAM",
+        ok: false,
+        code: `HTTP_${container.status}`,
+        message: "Instagram media container creation failed",
+      }
+    }
+
+    const creationId = String(container.data.id)
+    const published = await postJson(
+      `/${apiVersion}/${instagramBusinessAccountId}/media_publish`,
+      pageAccessToken,
+      { creation_id: creationId },
+    )
+    if (!published.ok || !published.data) {
+      return {
+        platform: "INSTAGRAM",
+        ok: false,
+        code: `HTTP_${published.status}`,
+        message: "Instagram media publish failed",
+      }
+    }
+
+    const postId = String(published.data.id)
+    const postUrl = `https://www.instagram.com/p/${postId}`
+    await persistMetaPost({ propertyId: property.id, platform: "INSTAGRAM", postId, postUrl })
+    console.log("[META]", "Posted to Instagram (single):", postId)
+    return { platform: "INSTAGRAM", ok: true, code: "OK", message: "Posted to Instagram", postId, postUrl }
+  }
+
+  // For multiple images: create carousel
+  // Step 1: create child containers for each image
+  const childIds: string[] = []
+  for (const imageUrl of allImages) {
+    const child = await postJson(
+      `/${apiVersion}/${instagramBusinessAccountId}/media`,
+      pageAccessToken,
+      {
+        image_url: imageUrl,
+        is_carousel_item: true,
+      },
+    )
+    if (!child.ok || !child.data) {
+      const detail = (child.data?.error as { message?: string } | undefined)?.message
+      console.error("[META]", "Instagram carousel item creation failed:", child.status, detail ?? "no error detail")
+      // Continue with other images
+      continue
+    }
+    childIds.push(String(child.data.id))
+  }
+
+  if (childIds.length === 0) {
     return {
       platform: "INSTAGRAM",
       ok: false,
-      code: `HTTP_${container.status}`,
-      message: "Instagram media container creation failed",
+      code: "NO_CAROUSEL_ITEMS",
+      message: "Failed to create any carousel items for Instagram",
     }
   }
 
-  const creationId = String(container.data.id)
+  // Step 2: create parent carousel container
+  const parent = await postJson(
+    `/${apiVersion}/${instagramBusinessAccountId}/media`,
+    pageAccessToken,
+    {
+      media_type: "CAROUSEL",
+      children: childIds,
+      caption,
+    },
+  )
+  if (!parent.ok || !parent.data) {
+    return {
+      platform: "INSTAGRAM",
+      ok: false,
+      code: `HTTP_${parent.status}`,
+      message: "Instagram carousel container creation failed",
+    }
+  }
 
-  // Step 2: publish the container
+  const creationId = String(parent.data.id)
+
+  // Step 3: publish the carousel
   const published = await postJson(
     `/${apiVersion}/${instagramBusinessAccountId}/media_publish`,
     pageAccessToken,
@@ -212,14 +352,14 @@ async function postToInstagram(property: {
       platform: "INSTAGRAM",
       ok: false,
       code: `HTTP_${published.status}`,
-      message: "Instagram media publish failed",
+      message: "Instagram carousel publish failed",
     }
   }
 
   const postId = String(published.data.id)
   const postUrl = `https://www.instagram.com/p/${postId}`
   await persistMetaPost({ propertyId: property.id, platform: "INSTAGRAM", postId, postUrl })
-  console.log("[META]", "Posted to Instagram:", postId)
+  console.log("[META]", "Posted to Instagram (carousel):", postId, `(${childIds.length} images)`)
   return { platform: "INSTAGRAM", ok: true, code: "OK", message: "Posted to Instagram", postId, postUrl }
 }
 
@@ -235,6 +375,7 @@ export async function shareListingToMeta(
     city: string
     slug: string
     coverImage?: string | null
+    images?: string | string[] | null
   },
   platforms: ("FACEBOOK" | "INSTAGRAM")[],
 ): Promise<MetaPostResult[]> {
@@ -264,6 +405,7 @@ export async function shareListingToMetaAll(
     city: string
     slug: string
     coverImage?: string | null
+    images?: string | string[] | null
   },
 ): Promise<MetaPostResult[]> {
   return shareListingToMeta(property, ["FACEBOOK", "INSTAGRAM"])
