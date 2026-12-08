@@ -375,10 +375,11 @@ router.post("/:id/share-meta", requireAdmin, requirePermission("properties", "wr
       console.log("[META]", "share result:", r.platform, r.ok ? "ok" : "failed", r.code, r.message, r.postUrl ?? "")
     }
     const posted = results.filter((r) => r.ok)
+    const platformLabel = (p: string) => (p === "FACEBOOK" ? "Facebook" : p === "INSTAGRAM" ? "Instagram" : p)
     res.json({
       success: true,
       message: posted.length
-        ? `Shared to ${posted.map((r) => r.platform.toLowerCase()).join(" + ")}.`
+        ? `Shared to ${posted.map((r) => platformLabel(r.platform)).join(" + ")}.`
         : "Share to Meta attempted — nothing was posted. " +
           results.filter((r) => !r.ok).map((r) => `${r.platform}: ${r.code} ${r.message}`).join("; "),
       results,
