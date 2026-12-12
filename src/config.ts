@@ -52,6 +52,9 @@ export const config = {
   },
   brevo: {
     apiKey: process.env.BREVO_API_KEY || "",
+    // Must be a sender that Brevo has validated, or Brevo rejects every send.
+    senderEmail: process.env.BREVO_SENDER_EMAIL || "info@allpropertylink.co.ke",
+    senderName: process.env.BREVO_SENDER_NAME || "All Property Link",
   },
   sms: {
     // MobileSasa is the ONLY SMS provider (OTP codes).
@@ -70,6 +73,8 @@ export const config = {
     appSecret: process.env.WHATSAPP_APP_SECRET || "",
     // Meta webhook verify token (hub.verify_token handshake).
     verifyToken: process.env.WHATSAPP_VERIFY_TOKEN || "",
+    // Public business number for wa.me links (E.164). Empty = relay links off.
+    businessNumber: process.env.WHATSAPP_BUSINESS_NUMBER || "",
     apiVersion: process.env.WHATSAPP_API_VERSION || "v23.0",
   },
   frontendUrl: process.env.FRONTEND_URL || "https://allpropertylink.com",
