@@ -36,6 +36,7 @@ const INVITE_SELECT = {
   firstName: true,
   lastName: true,
   phone: true,
+  ipAddress: true,
   propertyId: true,
   unitId: true,
   expiresAt: true,
@@ -59,6 +60,21 @@ function inviteUrl(token: string): string {
 
 function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+}
+
+function clientIp(req: Request): string | null {
+  const forwarded = req.headers["x-forwarded-for"]
+  if (typeof forwarded === "string" && forwarded.trim()) {
+    return forwarded.split(",")[0].trim() || null
+  }
+  const realIp = req.headers["x-real-ip"]
+  if (typeof realIp === "string" && realIp.trim()) {
+    return realIp.trim()
+  }
+  if (typeof req.ip === "string" && req.ip.trim()) {
+    return req.ip
+  }
+  return null
 }
 
 function inviteEmailHtml(params: {
@@ -319,6 +335,15 @@ router.get(
         res.status(410).json({ error: "This invitation has expired. Ask the owner to send a new one.", code: "EXPIRED" })
         return
       }
+      // Record the IP that first opened this invite link (IP binding).
+      const ip = clientIp(req)
+      if (ip && !invite.ipAddress) {
+        await prisma.tenantInvite.update({
+          where: { token },
+          data: { ipAddress: ip },
+        })
+      }
+
       let inviterName = ""
       if (invite.invitedById) {
         const inviter = await prisma.user.findUnique({
@@ -333,6 +358,7 @@ router.get(
           lastName: invite.lastName,
           email: invite.email,
           phone: invite.phone,
+          ipAddress: invite.ipAddress || ip,
           expiresAt: invite.expiresAt,
           property: {
             title: invite.property.title,
@@ -369,6 +395,7 @@ router.post(
         where: { token },
         select: {
           id: true, email: true, firstName: true, lastName: true, phone: true,
+          ipAddress: true,
           unitId: true, propertyId: true, expiresAt: true, acceptedAt: true,
         },
       })
@@ -393,6 +420,18 @@ router.post(
         res.status(409).json({
           error: "An account already uses this email. Sign in with it to see your unit.",
           code: "ACCOUNT_EXISTS",
+        })
+        return
+      }
+
+      // IP binding: if the invite link was opened before, the accept must come
+      // from the same IP address. This stops someone who intercepted the email
+      // from using the invite on a different network.
+      const ip = clientIp(req)
+      if (invite.ipAddress && ip && invite.ipAddress !== ip) {
+        res.status(403).json({
+          error: "This invitation can only be accepted from the same device that opened the link.",
+          code: "IP_MISMATCH",
         })
         return
       }

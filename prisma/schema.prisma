@@ -1324,6 +1324,7 @@ model TenantInvite {
   propertyId  String
   unitId      String
   invitedById String?
+  ipAddress   String?   // IP that first opened the invite link; checked on accept
   expiresAt   DateTime
   acceptedAt  DateTime?
   createdAt   DateTime  @default(now())
