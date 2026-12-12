@@ -67,6 +67,16 @@ import webhooksRoutes from "./routes/webhooks"
 import favoritesRoutes from "./routes/favorites"
 import savedSearchesRoutes from "./routes/saved-searches"
 import statsRoutes from "./routes/stats"
+import tenantsRoutes from "./routes/tenants"
+import tenantInvitesRoutes from "./routes/tenant-invites"
+import leasesRoutes from "./routes/leases"
+import paymentsRoutes from "./routes/payments"
+import maintenanceRoutes from "./routes/maintenance"
+import announcementsRoutes from "./routes/announcements"
+import documentsRoutes from "./routes/documents"
+import inspectionsRoutes from "./routes/inspections"
+import vacateRoutes from "./routes/vacate"
+import unitVideosRoutes from "./routes/unit-videos"
 
 const app = express()
 app.set("trust proxy", 1)
@@ -119,6 +129,16 @@ app.use("/api/stats", statsRoutes)
 
 app.use("/api/auth", authRoutes)
 app.use("/api/properties", propertiesRoutes)
+app.use("/api/tenants", tenantsRoutes)
+app.use("/api/tenant-invites", tenantInvitesRoutes)
+app.use("/api/leases", leasesRoutes)
+app.use("/api/payments", paymentsRoutes)
+app.use("/api/maintenance", maintenanceRoutes)
+app.use("/api/announcements", announcementsRoutes)
+app.use("/api/documents", documentsRoutes)
+app.use("/api/inspections", inspectionsRoutes)
+app.use("/api/vacate-notices", vacateRoutes)
+app.use("/api/unit-videos", unitVideosRoutes)
 
 app.use("/api/notifications", notificationsRoutes)
 app.use("/api/favorites", favoritesRoutes)

@@ -95,6 +95,10 @@ enum NotificationType {
   LISTING_SOLD
   LISTING_RENTED
   BLOG_POST_PUBLISHED
+  LISTING_VIEW_MILESTONE
+  LISTING_SAVED
+  LISTING_SHARED_META
+  LISTING_UPDATE_REMINDER
 }
 
 enum BlogPostStatus {
@@ -198,6 +202,16 @@ model User {
   pdfFiles        PdfFile[]
   whatsappOptOuts WhatsAppOptOut[]
   paymentClaims   PaymentClaim[]
+
+  // Tenant ecosystem relations
+  tenants                     Tenant[]
+  leases                      Lease[]
+  payments                    Payment[]
+  maintenanceRequestsAssigned MaintenanceRequest[] @relation("MaintenanceAssignedTo")
+  maintenanceRequestsOwned    MaintenanceRequest[] @relation("MaintenanceOwner")
+  announcements               Announcement[]
+  vacateNotices               VacateNotice[]
+  documents                   Document[]
 
   @@index([phone])
   @@index([aplAgentId])
@@ -398,6 +412,10 @@ model Property {
   isClaimed Boolean   @default(false)
   claimedAt DateTime?
 
+  // Private name the owner uses for this property (e.g. "Riverside Block B").
+  // Shown only to the owner, their agent and the tenants of the property.
+  internalName String?
+
   hasMultipleUnits   Boolean @default(false)
   unitMixDescription String?
 
@@ -410,6 +428,12 @@ model Property {
 
   claimListings ClaimListing[]
   metaPosts     MetaPost[]
+
+  // Tenant ecosystem relations
+  leases              Lease[]
+  maintenanceRequests MaintenanceRequest[]
+  announcements       Announcement[]
+  tenantInvites       TenantInvite[]
 
   @@index([agentId])
   @@index([city, propertyType, moderationStatus])
@@ -426,9 +450,9 @@ model Property {
 }
 
 model PropertyUnit {
-  id             String          @id @default(uuid())
+  id             String           @id @default(uuid())
   propertyId     String
-  property       Property        @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  property       Property         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   // Configuration matches SUB_TYPES APARTMENT values: BEDSITTER | STUDIO | 1_BEDROOM | 2_BEDROOM | 3_BEDROOM | PENTHOUSE
   configuration  String
   label          String?
@@ -436,18 +460,28 @@ model PropertyUnit {
   bedrooms       Int?
   bathrooms      Int?
   area           Int?
-  areaUnit       String          @default("SQM")
-  price          Decimal?        @db.Decimal(12, 2)
-  pricePeriod    PricePeriod     @default(PER_MONTH)
+  areaUnit       String           @default("SQM")
+  price          Decimal?         @db.Decimal(12, 2)
+  pricePeriod    PricePeriod      @default(PER_MONTH)
   listingPurpose ListingPurpose?
-  features       String[]        @default([])
+  features       String[]         @default([])
   images         Json?
-  totalUnits     Int             @default(1)
-  availableUnits Int             @default(1)
-  status         PropertyStatus  @default(AVAILABLE)
+  totalUnits     Int              @default(1)
+  availableUnits Int              @default(1)
+  status         PropertyStatus   @default(AVAILABLE)
+  videoUrl       String? // YouTube or Vimeo walkthrough link
+  videoStatus    ModerationStatus @default(PENDING_REVIEW) // link checked before shown
   soldAt         DateTime?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  tenants             Tenant[]
+  maintenanceRequests MaintenanceRequest[]
+  leases              Lease[]
+  vacateNotices       VacateNotice[]
+  documents           Document[]
+  tenantInvites       TenantInvite[]
+  inspections         Inspection[]
 
   @@index([propertyId])
   @@index([configuration, price])
@@ -590,6 +624,9 @@ model Notification {
   message   String
   type      NotificationType
   link      String?
+  // Optional wa.me link: the member taps it, sends the pre-filled text, and
+  // the webhook replies with the same details as a free service message.
+  waUrl     String?
   read      Boolean          @default(false)
   createdAt DateTime         @default(now())
 
@@ -1027,6 +1064,38 @@ model WhatsAppLog {
   @@map("whatsapp_logs")
 }
 
+// ---- WhatsApp relay (free service replies) ----
+// A user message opens Meta's 24-hour customer service window. We store the
+// last inbound time per number so a reply can use free-form text (no template).
+model WhatsAppWindow {
+  id            String   @id @default(uuid())
+  waId          String   @unique
+  userId        String?
+  lastInboundAt DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([lastInboundAt])
+  @@map("whatsapp_windows")
+}
+
+// One row per "send me this on WhatsApp" link. The token travels inside the
+// pre-filled message text (e.g. "Ref: APL1-xxxx"). Single use, 7-day expiry.
+model WhatsAppRelayToken {
+  id        String    @id @default(uuid())
+  token     String    @unique
+  userId    String
+  purpose   String
+  payload   Json
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("whatsapp_relay_tokens")
+}
+
 model WhatsAppOptOut {
   id        String   @id @default(uuid())
   waId      String   @unique
@@ -1159,4 +1228,352 @@ model HomepageImpression {
   @@index([shownAt])
   @@index([section, shownAt])
   @@map("homepage_impressions")
+}
+
+// ============================================================
+// Tenant ecosystem models
+// ============================================================
+
+enum PaymentType {
+  RENT
+  UTILITY
+  DEPOSIT
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  LATE
+  PARTIAL
+}
+
+enum MaintenanceStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum MaintenancePriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum AnnouncementChannel {
+  IN_APP
+  WHATSAPP
+  EMAIL
+}
+
+enum LeaseStatus {
+  ACTIVE
+  ENDED
+  TERMINATED
+}
+
+enum VacateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// One tenant per unit. Tenant logs in with their existing User account.
+model Tenant {
+  id                       String    @id @default(uuid())
+  userId                   String    @unique
+  propertyUnitId           String
+  moveInDate               DateTime?
+  isActive                 Boolean   @default(true)
+  notes                    String?
+  // Emergency contact for this tenant's unit.
+  emergencyContactName     String?
+  emergencyContactPhone    String?
+  emergencyContactRelation String?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  propertyUnit        PropertyUnit         @relation(fields: [propertyUnitId], references: [id], onDelete: Cascade)
+  leases              Lease[]
+  payments            Payment[]
+  maintenanceRequests MaintenanceRequest[]
+  announcements       Announcement[]
+  vacateNotices       VacateNotice[]
+  documents           Document[]
+  inspections         Inspection[]
+
+  @@index([userId])
+  @@index([propertyUnitId])
+  @@index([isActive])
+  @@map("tenants")
+}
+
+// Invite that turns an email address into a tenant account for one unit.
+// The owner only supplies name, email, phone and the unit; the tenant opens
+// the emailed link, sets a password, and lands on their unit page.
+model TenantInvite {
+  id          String    @id @default(uuid())
+  token       String    @unique
+  email       String
+  firstName   String
+  lastName    String
+  phone       String?
+  propertyId  String
+  unitId      String
+  invitedById String?
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  property Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  unit     PropertyUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  @@index([email])
+  @@index([unitId])
+  @@map("tenant_invites")
+}
+
+// Lease agreement between tenant and owner/agent for one unit.
+model Lease {
+  id                   String      @id @default(uuid())
+  tenantId             String
+  propertyId           String
+  unitId               String
+  startDate            DateTime
+  endDate              DateTime?
+  depositAmount        Decimal?    @db.Decimal(12, 2)
+  monthlyRent          Decimal?    @db.Decimal(12, 2)
+  rentDueDay           Int?        @default(5)
+  lateFeeRate          Decimal?    @db.Decimal(5, 4)
+  gracePeriodDays      Int         @default(0)
+  // Rent escalation: rate is a fraction (e.g. 0.05 = 5%). Owner sets it in the agreement.
+  escalationRate       Decimal?    @db.Decimal(5, 4)
+  escalationNoticeDays Int         @default(90) // 3 months notice before a rent increase
+  nextRentReviewDate   DateTime?
+  status               LeaseStatus @default(ACTIVE)
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  property    Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  unit        PropertyUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  user        User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId      String?
+  payments    Payment[]
+  documents   Document[]
+  inspections Inspection[]
+
+  @@index([tenantId])
+  @@index([propertyId])
+  @@index([unitId])
+  @@index([status])
+  @@index([userId])
+  @@map("leases")
+}
+
+// Payment record: rent, utility, deposit, or other charge.
+model Payment {
+  id            String        @id @default(uuid())
+  leaseId       String?
+  tenantId      String
+  type          PaymentType
+  amount        Decimal       @db.Decimal(12, 2)
+  currency      String        @default("KES")
+  dueDate       DateTime?
+  paidDate      DateTime?
+  status        PaymentStatus @default(PENDING)
+  receiptUrl    String?
+  lateFeeAmount Decimal?      @db.Decimal(12, 2)
+  description   String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  lease  Lease?  @relation(fields: [leaseId], references: [id], onDelete: SetNull)
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId String?
+
+  @@index([leaseId])
+  @@index([tenantId])
+  @@index([type])
+  @@index([status])
+  @@index([dueDate])
+  @@index([userId])
+  @@map("payments")
+}
+
+// Maintenance request from tenant to owner or agent.
+model MaintenanceRequest {
+  id           String              @id @default(uuid())
+  tenantId     String
+  propertyId   String
+  unitId       String
+  title        String
+  description  String
+  status       MaintenanceStatus   @default(OPEN)
+  priority     MaintenancePriority @default(MEDIUM)
+  photos       Json?
+  // Owner or agent reply shown to the tenant next to the request.
+  ownerNote    String?
+  assignedToId String?
+  resolvedAt   DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  property   Property     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  unit       PropertyUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  assignedTo User?        @relation("MaintenanceAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  user       User?        @relation("MaintenanceOwner", fields: [userId], references: [id], onDelete: SetNull)
+  userId     String?
+
+  @@index([tenantId])
+  @@index([propertyId])
+  @@index([unitId])
+  @@index([status])
+  @@index([assignedToId])
+  @@index([userId])
+  @@map("maintenance_requests")
+}
+
+// Announcement to all tenants of a property, or to one tenant.
+model Announcement {
+  id         String              @id @default(uuid())
+  propertyId String
+  tenantId   String?
+  title      String
+  message    String
+  channel    AnnouncementChannel @default(IN_APP)
+  sentAt     DateTime?
+  readBy     Json?
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  tenant   Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId   String?
+
+  @@index([propertyId])
+  @@index([tenantId])
+  @@index([channel])
+  @@index([userId])
+  @@map("announcements")
+}
+
+// Tenant notice to vacate a unit.
+model VacateNotice {
+  id                   String       @id @default(uuid())
+  tenantId             String
+  unitId               String
+  requestedMoveOutDate DateTime
+  reason               String?
+  status               VacateStatus @default(PENDING)
+  approvedAt           DateTime?
+  approvedBy           String?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  unit   PropertyUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  user   User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId String?
+
+  @@index([tenantId])
+  @@index([unitId])
+  @@index([status])
+  @@index([userId])
+  @@map("vacate_notices")
+}
+
+enum DocumentType {
+  SIGNED_LEASE
+  TENANT_ID
+  OWNER_ID
+  RECEIPT
+  INSPECTION_PHOTO
+  OTHER
+}
+
+// Stored files: signed leases, IDs, receipts. Owner/agent uploads only when needed.
+model Document {
+  id           String       @id @default(uuid())
+  type         DocumentType @default(OTHER)
+  name         String
+  url          String
+  mimeType     String?
+  sizeBytes    Int?
+  tenantId     String?
+  unitId       String?
+  leaseId      String?
+  uploadedById String?
+  createdAt    DateTime     @default(now())
+
+  tenant     Tenant?       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  unit       PropertyUnit? @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  lease      Lease?        @relation(fields: [leaseId], references: [id], onDelete: SetNull)
+  uploadedBy User?         @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([unitId])
+  @@index([leaseId])
+  @@index([type])
+  @@map("documents")
+}
+
+enum InspectionType {
+  MOVE_IN
+  MOVE_OUT
+}
+
+enum InspectionCondition {
+  GOOD
+  FAIR
+  DAMAGED
+  MISSING
+}
+
+// Move-in or move-out checklist for one unit.
+model Inspection {
+  id          String           @id @default(uuid())
+  type        InspectionType
+  tenantId    String
+  unitId      String
+  leaseId     String?
+  inspectedAt DateTime?
+  notes       String?
+  status      ModerationStatus @default(PENDING_REVIEW)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  unit   PropertyUnit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  lease  Lease?           @relation(fields: [leaseId], references: [id], onDelete: SetNull)
+  items  InspectionItem[]
+
+  @@index([tenantId])
+  @@index([unitId])
+  @@index([leaseId])
+  @@index([type])
+  @@map("inspections")
+}
+
+// One checklist line. repairCost adds to the total charge for issues.
+model InspectionItem {
+  id           String              @id @default(uuid())
+  inspectionId String
+  name         String
+  condition    InspectionCondition @default(GOOD)
+  notes        String?
+  photos       Json?
+  repairCost   Decimal?            @db.Decimal(12, 2)
+  createdAt    DateTime            @default(now())
+
+  inspection Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+
+  @@index([inspectionId])
+  @@map("inspection_items")
 }

@@ -13,6 +13,7 @@ import { invalidateCache } from "../lib/cache-invalidate"
 import { getUploadsDir } from "../lib/uploads"
 import { runSavedSearchMatch, invalidateSavedSearchMatchesForProperty } from "../lib/saved-search-matcher"
 import { notifyPriceDropForFavorites, notifyRemovalForFavorites } from "../lib/saved-alerts"
+import { notifyViewMilestone, isViewMilestone } from "../lib/listing-notifications"
 import { featureFlagStore } from "../lib/feature-flags"
 import { rotateHomepage, propertyWhere, type HomepageSection } from "../lib/homepage-rotation"
 import * as crypto from "crypto"
@@ -33,7 +34,7 @@ const PROPERTY_EDITABLE = [
   "plotSize", "plotSizeUnit",
   "features", "images", "coverImage", "latitude", "longitude",
   "seoTitle", "seoDescription",
-  "hasMultipleUnits", "unitMixDescription",
+  "hasMultipleUnits", "unitMixDescription", "internalName",
 ] as const
 
 // Minimal unit columns for list cards (From-price + bed range).
@@ -513,7 +514,7 @@ router.post("/", authenticate, rejectRep, requireUserTypes("PROPERTY_OWNER", "AG
     res.status(201).json({ property })
   } catch (error) {
     console.error("[PROPERTIES]", "Create error:", error instanceof Error ? error.message : error)
-    res.status(500).json({ error: "Internal server error" })
+    res.status(500).json({ error: "Internal server error", detail: error instanceof Error ? error.message : String(error) })
   }
 })
 
@@ -1187,11 +1188,29 @@ router.get("/:slug", async (req: Request, res: Response) => {
       return
     }
 
-    // Fire-and-forget: response doesn't include the count, so don't block
-    // the read (or the edge cache) on a write + WAL flush.
-    prisma.property.update({
+    // Fire-and-forget: increment view count, then check for view milestones.
+    // Never blocks the detail read.
+    void prisma.property.update({
       where: { id: property.id },
       data: { viewCount: { increment: 1 } },
+      select: { viewCount: true },
+    }).then((updated) => {
+      if (updated && isViewMilestone(updated.viewCount)) {
+        void notifyViewMilestone({
+          propertyId: property.id,
+          ownerId: property.agentId,
+          owner: property.agent ? {
+            email: property.agent.email,
+            phone: property.agent.phone,
+            primaryUserType: property.agent.primaryUserType,
+            userTypes: property.agent.userTypes,
+          } : null,
+          viewCount: updated.viewCount,
+          city: property.city,
+          slug: property.slug,
+          title: property.title,
+        }).catch(() => {})
+      }
     }).catch(() => {})
 
     // Seller activity snapshot for the contact card: number of live listings
