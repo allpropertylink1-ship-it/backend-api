@@ -8,6 +8,16 @@
  * scripts/properties-filter.test.ts).
  */
 
+export const PROPERTY_TYPE_VALUES = ["APARTMENT", "HOUSE", "LAND", "COMMERCIAL"] as const
+export const LISTING_PURPOSE_VALUES = ["FOR_SALE", "FOR_RENT_LONG_TERM", "FOR_RENT_SHORT_TERM"] as const
+export const SECTION_VALUES = ["PROPERTIES", "AIRBNB", "LAND"] as const
+export const MODERATION_STATUS_VALUES = ["DRAFT", "PENDING_REVIEW", "APPROVED", "REJECTED", "EXPIRED", "ARCHIVED"] as const
+
+/** Remove NUL bytes: PostgreSQL rejects them in text and throws a database error. */
+export function stripNul(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\u0000/g, "") : ""
+}
+
 export interface PropertyListFilter {
   search?: string
   type?: string
@@ -58,17 +68,20 @@ export function buildPropertyWhere(f: PropertyListFilter): Record<string, unknow
     Object.assign(where, liveFeaturedWhere(f.now ?? new Date()))
   }
 
-  if (f.slugs && f.slugs.length > 0) {
-    where.slug = { in: f.slugs }
+  const slugs = (f.slugs || []).map(stripNul).filter(Boolean)
+  if (slugs.length > 0) {
+    where.slug = { in: slugs }
   }
 
-  if (f.search) {
+  // PostgreSQL rejects NUL bytes in text, which made a malformed ?search= return 500.
+  const search = stripNul(f.search).trim()
+  if (search) {
     and.push({
       OR: [
-        { title: { contains: f.search, mode: "insensitive" } },
-        { description: { contains: f.search, mode: "insensitive" } },
-        { city: { contains: f.search, mode: "insensitive" } },
-        { region: { contains: f.search, mode: "insensitive" } },
+        { title: { contains: search, mode: "insensitive" } },
+        { description: { contains: search, mode: "insensitive" } },
+        { city: { contains: search, mode: "insensitive" } },
+        { region: { contains: search, mode: "insensitive" } },
       ],
     })
   }
@@ -77,48 +90,54 @@ export function buildPropertyWhere(f: PropertyListFilter): Record<string, unknow
   // AIRBNB      = short-term stays on built structures (excludes LAND + sale/long-term).
   // LAND        = plots only (excludes built structures + short-term).
   // Explicit ?type= / ?purpose= narrow further within the section.
-  if (f.section === "PROPERTIES") {
+  const section = stripNul(f.section)
+  if (section === "PROPERTIES") {
     where.propertyType = { in: ["APARTMENT", "HOUSE", "COMMERCIAL"] }
     where.listingPurpose = { in: ["FOR_SALE", "FOR_RENT_LONG_TERM"] }
-  } else if (f.section === "AIRBNB") {
+  } else if (section === "AIRBNB") {
     where.listingPurpose = { in: ["FOR_RENT_SHORT_TERM"] }
     where.propertyType = { in: ["APARTMENT", "HOUSE", "COMMERCIAL"] }
-  } else if (f.section === "LAND") {
+  } else if (section === "LAND") {
     where.propertyType = { in: ["LAND"] }
   }
 
-  if (f.type) {
+  const type = stripNul(f.type).toUpperCase()
+  if (type && (PROPERTY_TYPE_VALUES as readonly string[]).includes(type)) {
     // ?type= narrows within the section; if section already fixed propertyType
     // to a single value, an incompatible ?type= yields zero results (correct).
     if (where.propertyType && typeof where.propertyType !== "string") {
       const arr = where.propertyType as { in: string[] }
-      if (arr.in.includes(f.type)) where.propertyType = f.type
+      if (arr.in.includes(type)) where.propertyType = type
       else where.propertyType = { in: [] }
     } else {
-      where.propertyType = f.type
+      where.propertyType = type
     }
   }
-  if (f.purpose) {
+  const purpose = stripNul(f.purpose).toUpperCase()
+  if (purpose && (LISTING_PURPOSE_VALUES as readonly string[]).includes(purpose)) {
     if (where.listingPurpose && typeof where.listingPurpose !== "string") {
       const arr = where.listingPurpose as { in: string[] }
-      if (arr.in.includes(f.purpose)) where.listingPurpose = f.purpose
+      if (arr.in.includes(purpose)) where.listingPurpose = purpose
       else where.listingPurpose = { in: [] }
     } else {
-      where.listingPurpose = f.purpose
+      where.listingPurpose = purpose
     }
   }
-  if (f.city) where.city = { equals: f.city, mode: "insensitive" }
-  if (f.agentId) where.agentId = f.agentId
+  const city = stripNul(f.city)
+  if (city) where.city = { equals: city, mode: "insensitive" }
+  const agentId = stripNul(f.agentId)
+  if (agentId) where.agentId = agentId
   if (f.hasMultipleUnits === "1" || f.hasMultipleUnits === "true") where.hasMultipleUnits = true
   if (f.hasMultipleUnits === "0" || f.hasMultipleUnits === "false") where.hasMultipleUnits = false
-  if (f.unitType) {
+  const unitType = stripNul(f.unitType)
+  const minBeds = parseInt(stripNul(f.bedrooms), 10)
+  if (unitType) {
     and.push(
-      f.bedrooms
-        ? { units: { some: { configuration: f.unitType, bedrooms: { gte: parseInt(f.bedrooms) } } } }
-        : { units: { some: { configuration: f.unitType } } },
+      Number.isFinite(minBeds)
+        ? { units: { some: { configuration: unitType, bedrooms: { gte: minBeds } } } }
+        : { units: { some: { configuration: unitType } } },
     )
-  } else if (f.bedrooms) {
-    const minBeds = parseInt(f.bedrooms)
+  } else if (f.bedrooms && Number.isFinite(minBeds)) {
     and.push({
       OR: [
         { bedrooms: { gte: minBeds } },
@@ -126,10 +145,13 @@ export function buildPropertyWhere(f: PropertyListFilter): Record<string, unknow
       ],
     })
   }
-  if (f.minArea || f.maxArea) {
-    const areaFilter: Record<string, number> = {}
-    if (f.minArea) areaFilter.gte = parseFloat(f.minArea)
-    if (f.maxArea) areaFilter.lte = parseFloat(f.maxArea)
+  // Never pass NaN/Infinity to Prisma: it throws a validation error (HTTP 500).
+  const areaFilter: Record<string, number> = {}
+  const minArea = f.minArea ? Number(stripNul(f.minArea)) : NaN
+  const maxArea = f.maxArea ? Number(stripNul(f.maxArea)) : NaN
+  if (Number.isFinite(minArea)) areaFilter.gte = minArea
+  if (Number.isFinite(maxArea)) areaFilter.lte = maxArea
+  if (Object.keys(areaFilter).length > 0) {
     and.push({
       OR: [
         { area: areaFilter },
@@ -137,10 +159,12 @@ export function buildPropertyWhere(f: PropertyListFilter): Record<string, unknow
       ],
     })
   }
-  if (f.minPrice || f.maxPrice) {
-    const priceFilter: Record<string, number> = {}
-    if (f.minPrice) priceFilter.gte = parseFloat(f.minPrice)
-    if (f.maxPrice) priceFilter.lte = parseFloat(f.maxPrice)
+  const priceFilter: Record<string, number> = {}
+  const minPrice = f.minPrice ? Number(stripNul(f.minPrice)) : NaN
+  const maxPrice = f.maxPrice ? Number(stripNul(f.maxPrice)) : NaN
+  if (Number.isFinite(minPrice)) priceFilter.gte = minPrice
+  if (Number.isFinite(maxPrice)) priceFilter.lte = maxPrice
+  if (Object.keys(priceFilter).length > 0) {
     and.push({
       OR: [
         { price: priceFilter },

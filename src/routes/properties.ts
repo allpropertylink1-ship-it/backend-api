@@ -7,7 +7,14 @@ import { rateLimitMiddleware } from "../middleware/rate-limit"
 import { uniqueSlug } from "../lib/slug"
 import { suggestSeo } from "../lib/seo-suggest"
 import { SUB_TYPES } from "../lib/validations"
-import { buildPropertyWhere, liveFeaturedWhere } from "../lib/property-filters"
+import {
+  buildPropertyWhere,
+  liveFeaturedWhere,
+  stripNul,
+  PROPERTY_TYPE_VALUES,
+  LISTING_PURPOSE_VALUES,
+  SECTION_VALUES,
+} from "../lib/property-filters"
 import { cleanCityCounts } from "../lib/cities"
 import { invalidateCache } from "../lib/cache-invalidate"
 import { getUploadsDir } from "../lib/uploads"
@@ -162,22 +169,63 @@ async function attachAgentTotalViews<T extends { agent?: { id: string } | null }
 router.get("/", async (req: Request, res: Response) => {
   try {
     const { searchParams } = new URL(req.url, `http://${req.headers.host}`)
-    const search = searchParams.get("search") || ""
-    const type = searchParams.get("type") || ""
-    const purpose = searchParams.get("purpose") || ""
-    const section = (searchParams.get("section") || "") as "PROPERTIES" | "AIRBNB" | "LAND" | ""
-    const city = searchParams.get("city") || ""
-    const agentId = searchParams.get("agentId") || ""
-    const minPrice = searchParams.get("minPrice") || ""
-    const maxPrice = searchParams.get("maxPrice") || ""
-    const minArea = searchParams.get("minArea") || ""
-    const maxArea = searchParams.get("maxArea") || ""
-    const bedrooms = searchParams.get("bedrooms") || ""
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1"))
-    const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "12")))
-    const sort = searchParams.get("sort") || "createdAt"
-    const order = (searchParams.get("order") || "desc").toLowerCase()
-    const slugs = (searchParams.get("slugs") || "").split(",").map((s) => s.trim()).filter(Boolean)
+    const str = (name: string): string => stripNul(searchParams.get(name) || "")
+    const search = str("search")
+    const type = str("type").toUpperCase()
+    const purpose = str("purpose").toUpperCase()
+    const sectionRaw = str("section").toUpperCase()
+    const city = str("city")
+    const agentId = str("agentId")
+    const minPrice = str("minPrice")
+    const maxPrice = str("maxPrice")
+    const minArea = str("minArea")
+    const maxArea = str("maxArea")
+    const bedrooms = str("bedrooms")
+    const rawPage = str("page")
+    const rawLimit = str("limit")
+    const sort = str("sort") || "createdAt"
+    const order = (str("order") || "desc").toLowerCase()
+    const slugs = str("slugs").split(",").map((s) => s.trim()).filter(Boolean)
+
+    // Validate query values before they reach the database. Invalid enum values
+    // or NaN/Infinity numbers make Prisma throw, which used to return a 500.
+    if (type && !(PROPERTY_TYPE_VALUES as readonly string[]).includes(type)) {
+      res.status(400).json({ error: `Invalid search filter "type". Use one of: ${PROPERTY_TYPE_VALUES.join(", ")}.` })
+      return
+    }
+    if (purpose && !(LISTING_PURPOSE_VALUES as readonly string[]).includes(purpose)) {
+      res.status(400).json({ error: `Invalid search filter "purpose". Use one of: ${LISTING_PURPOSE_VALUES.join(", ")}.` })
+      return
+    }
+    if (sectionRaw && !(SECTION_VALUES as readonly string[]).includes(sectionRaw)) {
+      res.status(400).json({ error: `Invalid search filter "section". Use one of: ${SECTION_VALUES.join(", ")}.` })
+      return
+    }
+    const pageNum = rawPage ? Number(rawPage) : 1
+    if (!Number.isFinite(pageNum) || !Number.isInteger(pageNum) || pageNum < 1) {
+      res.status(400).json({ error: "Invalid search filter \"page\": must be a positive whole number." })
+      return
+    }
+    const limitNum = rawLimit ? Number(rawLimit) : 12
+    if (!Number.isFinite(limitNum) || !Number.isInteger(limitNum) || limitNum < 1) {
+      res.status(400).json({ error: "Invalid search filter \"limit\": must be a positive whole number." })
+      return
+    }
+    for (const [name, value] of [
+      ["minPrice", minPrice],
+      ["maxPrice", maxPrice],
+      ["minArea", minArea],
+      ["maxArea", maxArea],
+      ["bedrooms", bedrooms],
+    ] as const) {
+      if (value && !Number.isFinite(Number(value))) {
+        res.status(400).json({ error: `Invalid search filter "${name}": must be a number.` })
+        return
+      }
+    }
+    const page = pageNum
+    const limit = Math.min(50, limitNum)
+    const section = sectionRaw as "PROPERTIES" | "AIRBNB" | "LAND" | ""
     // Guest favorites: explicit slug allowlist overrides the default 12-item
     // cap so the returned set covers (up to 200) saved listings.
     const effectiveLimit = slugs.length > 0 ? Math.min(200, Math.max(limit, slugs.length)) : limit
@@ -186,7 +234,7 @@ router.get("/", async (req: Request, res: Response) => {
     const featuredOnly = searchParams.get("featured") === "1"
     const featuredFirst = searchParams.get("featuredFirst") === "1"
     const homepage = searchParams.get("homepage") === "1"
-    const homepageSection = (searchParams.get("section") || "") as HomepageSection
+    const homepageSection = sectionRaw as HomepageSection
 
     // Homepage rotation: bypass normal pagination and use the rotation
     // algorithm (new-first, then unshown, then previously-shown after reset).
@@ -364,6 +412,10 @@ router.get("/", async (req: Request, res: Response) => {
     })
   } catch (error) {
     console.error("[PROPERTIES]", "Properties list error:", error instanceof Error ? error.message : error)
+    if (error instanceof Prisma.PrismaClientValidationError) {
+      res.status(400).json({ error: "Invalid search filter value. Check the search parameters and try again." })
+      return
+    }
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -1120,9 +1172,23 @@ router.post("/suggest-seo", authenticate, async (req: Request, res: Response) =>
 router.get("/cities", async (req: Request, res: Response) => {
   try {
     const { searchParams: cityParams } = new URL(req.url, `http://${req.headers.host}`)
-    const cityType = cityParams.get("type") || ""
-    const citySection = (cityParams.get("section") || "") as "PROPERTIES" | "AIRBNB" | "LAND" | ""
-    const cityPurpose = cityParams.get("purpose") || ""
+    const cityStr = (name: string): string => stripNul(cityParams.get(name) || "")
+    const cityType = cityStr("type").toUpperCase()
+    const citySectionRaw = cityStr("section").toUpperCase()
+    const cityPurpose = cityStr("purpose").toUpperCase()
+    if (cityType && !(PROPERTY_TYPE_VALUES as readonly string[]).includes(cityType)) {
+      res.status(400).json({ error: `Invalid filter "type". Use one of: ${PROPERTY_TYPE_VALUES.join(", ")}.` })
+      return
+    }
+    if (cityPurpose && !(LISTING_PURPOSE_VALUES as readonly string[]).includes(cityPurpose)) {
+      res.status(400).json({ error: `Invalid filter "purpose". Use one of: ${LISTING_PURPOSE_VALUES.join(", ")}.` })
+      return
+    }
+    if (citySectionRaw && !(SECTION_VALUES as readonly string[]).includes(citySectionRaw)) {
+      res.status(400).json({ error: `Invalid filter "section". Use one of: ${SECTION_VALUES.join(", ")}.` })
+      return
+    }
+    const citySection = citySectionRaw as "PROPERTIES" | "AIRBNB" | "LAND" | ""
     const archive = cityParams.get("archive") === "1"
     let archiveLive = false
     if (archive) {
@@ -1161,6 +1227,10 @@ router.get("/cities", async (req: Request, res: Response) => {
     })
   } catch (error) {
     console.error("[PROPERTIES]", "Cities error:", error instanceof Error ? error.message : error)
+    if (error instanceof Prisma.PrismaClientValidationError) {
+      res.status(400).json({ error: "Invalid filter value. Check the query parameters and try again." })
+      return
+    }
     res.status(500).json({ error: "Internal server error" })
   }
 })

@@ -10,9 +10,17 @@ import { createNotification } from "../../services/notification"
 import { sendMemberVerdictEmail } from "../../services/email"
 import { shouldDeliverPaid } from "../../lib/user-notification-prefs"
 import { invalidateCache } from "../../lib/cache-invalidate"
+import {
+  stripNul,
+  PROPERTY_TYPE_VALUES,
+  LISTING_PURPOSE_VALUES,
+  MODERATION_STATUS_VALUES,
+} from "../../lib/property-filters"
 import { getUploadsDir } from "../../lib/uploads"
 import { config } from "../../config"
 import { shareListingToMetaAll } from "../../services/meta-social"
+import { shareListingToTikTok, tiktokReady } from "../../services/tiktok-social"
+import { notifyListingSharedMeta } from "../../lib/listing-notifications"
 
 const router = Router()
 
@@ -128,21 +136,53 @@ async function purgePropertyById(propertyId: string, adminId: string, adminEmail
 
 router.get("/", requireAdmin, requirePermission("properties", "read"), async (req: Request, res: Response) => {
   try {
-    const search = (req.query.search as string) || ""
-    const status = (req.query.status as string) || ""
-    const type = (req.query.type as string) || ""
-    const listingPurpose = (req.query.listingPurpose as string) || ""
-    const city = (req.query.city as string) || ""
-    const page = Math.max(1, parseInt(req.query.page as string) || 1)
-    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20))
+    // Express query values can be arrays or objects (e.g. ?search=a&search=b).
+    // Coerce to a plain string, strip NUL bytes, then validate enum/number values
+    // so malformed input returns 400 instead of a database error (500).
+    const queryText = (value: unknown): string => {
+      const raw = Array.isArray(value) ? value[0] : value
+      return stripNul(raw)
+    }
+    const search = queryText(req.query.search)
+    const status = queryText(req.query.status).toUpperCase()
+    const type = queryText(req.query.type).toUpperCase()
+    const listingPurpose = queryText(req.query.listingPurpose).toUpperCase()
+    const city = queryText(req.query.city)
+    const rawPage = queryText(req.query.page)
+    const rawLimit = queryText(req.query.limit)
 
-    const where: Record<string, unknown> = { deletedAt: (req.query.deleted as string) === "1" ? { not: null } : null }
+    if (status && !(MODERATION_STATUS_VALUES as readonly string[]).includes(status)) {
+      res.status(400).json({ error: `Invalid filter "status". Use one of: ${MODERATION_STATUS_VALUES.join(", ")}.` })
+      return
+    }
+    if (type && !(PROPERTY_TYPE_VALUES as readonly string[]).includes(type)) {
+      res.status(400).json({ error: `Invalid filter "type". Use one of: ${PROPERTY_TYPE_VALUES.join(", ")}.` })
+      return
+    }
+    if (listingPurpose && !(LISTING_PURPOSE_VALUES as readonly string[]).includes(listingPurpose)) {
+      res.status(400).json({ error: `Invalid filter "listingPurpose". Use one of: ${LISTING_PURPOSE_VALUES.join(", ")}.` })
+      return
+    }
+    const pageNum = rawPage ? Number(rawPage) : 1
+    if (!Number.isFinite(pageNum) || !Number.isInteger(pageNum) || pageNum < 1) {
+      res.status(400).json({ error: "Invalid filter \"page\": must be a positive whole number." })
+      return
+    }
+    const limitNum = rawLimit ? Number(rawLimit) : 20
+    if (!Number.isFinite(limitNum) || !Number.isInteger(limitNum) || limitNum < 1) {
+      res.status(400).json({ error: "Invalid filter \"limit\": must be a positive whole number." })
+      return
+    }
+    const page = pageNum
+    const limit = Math.min(100, limitNum)
+
+    const where: Record<string, unknown> = { deletedAt: queryText(req.query.deleted) === "1" ? { not: null } : null }
     if (search) where.OR = [{ title: { contains: search, mode: "insensitive" } }, { description: { contains: search, mode: "insensitive" } }, { address: { contains: search, mode: "insensitive" } }]
     if (status) where.moderationStatus = status
     if (type) where.propertyType = type
     if (listingPurpose) where.listingPurpose = listingPurpose
     if (city) where.city = { equals: city, mode: "insensitive" }
-    const metaStatus = (req.query.metaStatus as string) || ""
+    const metaStatus = queryText(req.query.metaStatus)
     if (metaStatus === "shared") where.metaPosts = { some: {} }
     else if (metaStatus === "unshared") where.metaPosts = { none: {} }
 
@@ -158,6 +198,10 @@ router.get("/", requireAdmin, requirePermission("properties", "read"), async (re
     res.json({ properties, cities: cities.map((c) => c.city).filter(Boolean), pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } })
   } catch (error) {
     console.error("[ADMIN/PROPERTIES]", "Admin properties list error:", error instanceof Error ? error.message : error)
+    if (error instanceof Prisma.PrismaClientValidationError) {
+      res.status(400).json({ error: "Invalid search filter value. Check the search parameters and try again." })
+      return
+    }
     res.status(500).json({ error: "Internal server error" })
   }
 })
