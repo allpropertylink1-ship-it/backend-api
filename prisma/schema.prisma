@@ -1039,6 +1039,31 @@ model MetaPost {
   @@map("meta_posts")
 }
 
+// Meta paid-ad boost requests started from the admin Ads Manager.
+// Kept in the database so status and errors survive restarts and work
+// across multiple backend workers. Failed jobs stay visible until dismissed.
+model AdBoostJob {
+  id                String    @id @default(uuid())
+  propertyId        String
+  propertyTitle     String
+  dailyBudget       Int // cents in the ad account currency
+  durationDays      Int
+  specialAdCategory String    @default("NONE")
+  status            String    @default("QUEUED") // QUEUED | CREATING | DONE | FAILED
+  message           String?
+  error             String?
+  campaignId        String?
+  adminId           String?
+  dismissedAt       DateTime?
+  createdAt         DateTime  @default(now())
+  finishedAt        DateTime?
+
+  @@index([status])
+  @@index([dismissedAt])
+  @@index([createdAt])
+  @@map("ad_boost_jobs")
+}
+
 // ---- WhatsApp delivery truth (mirrors sms_logs) ----
 model WhatsAppLog {
   id              String    @id @default(uuid())

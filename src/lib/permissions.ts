@@ -24,6 +24,7 @@ export const PERMISSION_SECTIONS = {
   reviews: { label: "Reviews", readOnly: false },
   issues: { label: "Issues Queue", readOnly: false },
   blog: { label: "Blog", readOnly: false },
+  ads: { label: "Ads Manager", readOnly: false },
 } as const;
 
 export type PermissionSection = keyof typeof PERMISSION_SECTIONS;
