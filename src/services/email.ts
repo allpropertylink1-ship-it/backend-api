@@ -6,6 +6,7 @@ import {
   emailEyebrow,
   emailTitle,
   emailLead,
+  emailAlertPanel,
   emailButton,
   EMAIL_THEME,
   FRONTEND_URL,
@@ -385,6 +386,36 @@ function footerNote(text: string): string {
   const t = EMAIL_THEME
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0 0"><tr><td style="border-top:1px dashed ${t.cardBorder};font-size:0;line-height:1px">&nbsp;</td></tr></table>`
     + `<p style="margin:14px 0 0;font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:${t.faint}">${text}</p>`
+}/**
+ * Generic branded notification for the listing lifecycle emails
+ * (views, saved, shared on Meta, update reminder).
+ */
+export async function sendListingNotificationEmail(params: {
+  to: string
+  subject: string
+  eyebrow: string
+  heading: string
+  body: string
+  listingTitle: string
+  link: string
+  linkLabel: string
+  waUrl?: string | null
+}): Promise<boolean> {
+  const content =
+    emailEyebrow(params.eyebrow)
+    + emailTitle(esc(params.heading))
+    + emailLead(esc(params.body))
+    + detailPanel({ label: "LISTING", title: params.listingTitle })
+    + emailButton(esc(params.link), params.linkLabel)
+    + (params.waUrl
+      ? emailAlertPanel(
+          "PREFER WHATSAPP?",
+          `Open WhatsApp and tap send. We will reply there with the same details. <a href="${esc(params.waUrl)}" style="color:${EMAIL_THEME.brandMid};font-weight:600;text-decoration:none">Open WhatsApp</a>`,
+        )
+      : "")
+    + footerNote("You get this email because you own this listing on All Property Link. Change how we reach you from your dashboard notification preferences.")
+
+  return sendEmail(params.to, params.subject, baseEmailHtml(content, params.listingTitle + " — " + params.heading))
 }
 
 // Property request emails (match, reply, thread message).

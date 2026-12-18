@@ -21,6 +21,11 @@ const TEMPLATES = {
   apl_check_listing: { bodyParams: 3, urlButton: true, lang: "en" },
   apl_listing_sold: { bodyParams: 3, urlButton: true, lang: "en" },
   apl_inactive_purge_warning: { bodyParams: 2, urlButton: true, lang: "en" },
+  apl_listing_view_milestone: { bodyParams: 2, urlButton: true, lang: "en" },
+  apl_listing_saved: { bodyParams: 3, urlButton: true, lang: "en" },
+  apl_listing_shared_meta: { bodyParams: 1, urlButton: true, lang: "en" },
+  apl_listing_update_reminder: { bodyParams: 1, urlButton: true, lang: "en" },
+
 } as const
 
 export type WhatsappTemplateName = keyof typeof TEMPLATES
@@ -191,3 +196,96 @@ export function verifyWhatsAppSignature(
   }
   return { ok: false, reason: "hmac mismatch" }
 }
+/** Log label for free-form service texts (no Meta template). */
+export const SERVICE_TEXT = "SERVICE_TEXT" as const
+
+/**
+ * The path part of a URL, ready for a Meta dynamic URL button.
+ */
+export function buttonPath(fullUrl: string): string {
+  let rest = fullUrl
+  try {
+    const parsed = new URL(fullUrl)
+    rest = `${parsed.pathname}${parsed.search}${parsed.hash}`
+  } catch {
+    // Not an absolute URL — fall through and treat it as a path.
+  }
+  return rest
+    .replace(/^https?:\/\//, "")
+    .replace(/^\/+/, "")
+    .replace(/ /g, "%20")
+}
+
+/**
+ * Send one free-form text reply. Allowed only inside the 24-hour customer
+ * service window (the user messaged us first). No template, no Meta approval.
+ */
+export async function sendWhatsAppText(
+  to: string,
+  text: string,
+  opts?: { purpose?: string; userId?: string },
+): Promise<WhatsAppResult> {
+  const waId = normalizeE164(to)
+  const parameters = { text }
+  if (!waId) {
+    await persistWhatsAppLog({ waId: to, templateName: SERVICE_TEXT, parameters, purpose: opts?.purpose, userId: opts?.userId, ok: false, code: "BAD_NUMBER", providerMessage: `Unparseable E.164: ${to}` })
+    return { ok: false, code: "BAD_NUMBER", message: "Unparseable recipient number" }
+  }
+
+  const { token, phoneNumberId } = config.whatsapp
+  if (!token || !phoneNumberId) {
+    console.error("[WHATSAPP] WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID not configured — skipping text")
+    await persistWhatsAppLog({ waId: to, templateName: SERVICE_TEXT, parameters, purpose: opts?.purpose, userId: opts?.userId, ok: false, code: "NO_TOKEN", providerMessage: "WHATSAPP_TOKEN not configured" })
+    return { ok: false, code: "NO_TOKEN", message: "WHATSAPP_TOKEN not configured" }
+  }
+
+  const url = `${GRAPH_BASE}/${config.whatsapp.apiVersion}/${phoneNumberId}/messages`
+  const body = {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to: waId,
+    type: "text",
+    text: { preview_url: false, body: text.slice(0, 4096) },
+  }
+
+  try {
+    const controller = new AbortController()
+    const t = setTimeout(() => controller.abort(), 8000)
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    }).finally(() => clearTimeout(t))
+
+    const raw = await res.text()
+    let data: Record<string, unknown>
+    try {
+      data = JSON.parse(raw)
+    } catch {
+      console.error("[WHATSAPP]", "Non-JSON text response:", res.status, raw)
+      await persistWhatsAppLog({ waId: to, templateName: SERVICE_TEXT, parameters, purpose: opts?.purpose, userId: opts?.userId, ok: false, code: "BAD_RESPONSE", providerMessage: `Non-JSON response (HTTP ${res.status})` })
+      return { ok: false, code: "BAD_RESPONSE", message: `Non-JSON response (HTTP ${res.status})` }
+    }
+
+    const error = data?.error as { code?: number; message?: string } | undefined
+    const msgId = (data?.messages as { id?: string }[] | undefined)?.[0]?.id
+    if (!error && msgId) {
+      console.log("[WHATSAPP]", "Sent service text, wamid:", msgId, "to:", waId)
+      await persistWhatsAppLog({ waId: to, templateName: SERVICE_TEXT, parameters, purpose: opts?.purpose, userId: opts?.userId, ok: true, code: "OK", providerMessage: "Sent", messageId: msgId })
+      return { ok: true, code: "OK", message: "Sent", messageId: msgId }
+    }
+
+    const code = String(error?.code ?? res.status)
+    const msg = error?.message ?? raw
+    console.error("[WHATSAPP]", "Rejected text:", code, msg)
+    await persistWhatsAppLog({ waId: to, templateName: SERVICE_TEXT, parameters, purpose: opts?.purpose, userId: opts?.userId, ok: false, code, providerMessage: msg })
+    return { ok: false, code, message: msg }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    console.error("[WHATSAPP]", "Failed to send text:", message)
+    await persistWhatsAppLog({ waId: to, templateName: SERVICE_TEXT, parameters, purpose: opts?.purpose, userId: opts?.userId, ok: false, code: "NETWORK", providerMessage: message })
+    return { ok: false, code: "NETWORK", message }
+  }
+}
+

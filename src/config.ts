@@ -95,6 +95,22 @@ export const config = {
     appSecret: process.env.META_APP_SECRET || "",
     apiVersion: process.env.META_API_VERSION || "v23.0",
   },
+  tiktok: {
+    // Organic posting — TikTok Content Posting API (photo carousel, direct post).
+    clientKey: process.env.TIKTOK_CLIENT_KEY || "",
+    clientSecret: process.env.TIKTOK_CLIENT_SECRET || "",
+    // Must match the redirect URI registered in the TikTok app exactly.
+    redirectUri: process.env.TIKTOK_REDIRECT_URI || "https://api.allpropertylink.co.ke/api/admin/tiktok/callback",
+    // TikTok tokens rotate: the access token lives 24h, the refresh token 1 year.
+    // They are kept in a JSON file outside the web root, not in the env file.
+    tokenFile: process.env.TIKTOK_TOKEN_FILE || "/home/uurpnicr/tiktok-auth.json",
+    // TikTok does not follow redirects, so photos must come from this host
+    // (allpropertylink.com answers with a 308 and www answers with 200).
+    mediaHost: process.env.TIKTOK_MEDIA_HOST || "www.allpropertylink.com",
+    // Unaudited apps may only post privately. "SELF_ONLY" until the audit passes.
+    privacyLevel: process.env.TIKTOK_PRIVACY_LEVEL || "SELF_ONLY",
+    apiBase: "https://open.tiktokapis.com/v2",
+  },
   termsVersion: process.env.TERMS_VERSION || "2026-09-17",
   lifecycleSigningSecret: process.env.LIFECYCLE_SIGNING_SECRET || "",
   isProduction: process.env.NODE_ENV === "production",
