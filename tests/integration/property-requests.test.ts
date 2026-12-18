@@ -741,6 +741,247 @@ describe("Property Request Routes - Integration", () => {
   })
 
   // -------------------------------------------------------------------------
+  // Section F: purge, deletion, reply rules, alert dedupe
+  // -------------------------------------------------------------------------
+  describe("Section F: reply rule - each failing field", () => {
+    async function replyRuleSetup(requestOverrides: Record<string, unknown> = {}) {
+      const requester = await createUser({ primaryUserType: "PROPERTY_OWNER", userTypes: ["PROPERTY_OWNER"] })
+      const responder = await createUser()
+      const req = await createRequest(requester.id, requestOverrides)
+      const listing = await createListing(responder.id)
+      return { requester, responder, req, listing }
+    }
+
+    const reply = (reqId: string, cookie: string, propertyId: string, message?: string) =>
+      request(app)
+        .post(`/api/my/property-requests/${reqId}/responses`)
+        .set("Cookie", [cookie])
+        .send(message === undefined ? { propertyId } : { propertyId, message })
+
+    it("price failure: 409 with fields [price], no reply row, no notice", async () => {
+      const { responder, req, listing } = await replyRuleSetup()
+      const pricey = await createListing(responder.id, { price: 90000 })
+      const before = await testPrisma.propertyRequestResponse.count({ where: { requestId: req.id } })
+      const res = await reply(req.id, memberCookie(responder.id), pricey.id)
+      expect(res.status).toBe(409)
+      expect(res.body.code).toBe("LISTING_DOES_NOT_MATCH")
+      expect(res.body.fields).toContain("price")
+      expect(await testPrisma.propertyRequestResponse.count({ where: { requestId: req.id } })).toBe(before)
+      const notice = await testPrisma.notification.findFirst({
+        where: { userId: req.userId, type: "REQUEST_RESPONSE" },
+      })
+      expect(notice).toBeNull()
+    })
+
+    it("city failure: 409 with fields [city]", async () => {
+      const { responder, req, listing } = await replyRuleSetup()
+      const elsewhere = await createListing(responder.id, { city: "Mombasa" })
+      const res = await reply(req.id, memberCookie(responder.id), elsewhere.id)
+      expect(res.status).toBe(409)
+      expect(res.body.code).toBe("LISTING_DOES_NOT_MATCH")
+      expect(res.body.fields).toContain("city")
+      expect(await testPrisma.propertyRequestResponse.count({ where: { requestId: req.id } })).toBe(0)
+    })
+
+    it("type failure: 409 with fields [type]", async () => {
+      const { responder, req } = await replyRuleSetup()
+      const house = await createListing(responder.id, { propertyType: "HOUSE" })
+      const res = await reply(req.id, memberCookie(responder.id), house.id)
+      expect(res.status).toBe(409)
+      expect(res.body.code).toBe("LISTING_DOES_NOT_MATCH")
+      expect(res.body.fields).toContain("type")
+    })
+
+    it("bedrooms failure: 409 with fields [bedrooms]", async () => {
+      const { responder, req } = await replyRuleSetup()
+      const oneBed = await createListing(responder.id, { bedrooms: 1 })
+      const res = await reply(req.id, memberCookie(responder.id), oneBed.id)
+      expect(res.status).toBe(409)
+      expect(res.body.code).toBe("LISTING_DOES_NOT_MATCH")
+      expect(res.body.fields).toContain("bedrooms")
+    })
+
+    it("size failure: 409 with fields [size]", async () => {
+      const { responder, req } = await replyRuleSetup({
+        plotSize: 500,
+        plotSizeUnit: "SQM",
+      })
+      const tiny = await createListing(responder.id, { plotSize: 10, plotSizeUnit: "SQFT" })
+      const res = await reply(req.id, memberCookie(responder.id), tiny.id)
+      expect(res.status).toBe(409)
+      expect(res.body.code).toBe("LISTING_DOES_NOT_MATCH")
+      expect(res.body.fields).toContain("size")
+    })
+
+    it("matching listing returns 201 and sends REQUEST_RESPONSE notice", async () => {
+      const { requester, responder, req, listing } = await replyRuleSetup()
+      const res = await reply(req.id, memberCookie(responder.id), listing.id, "Available now.")
+      expect(res.status).toBe(201)
+      const notice = await waitFor(() =>
+        testPrisma.notification.findFirst({
+          where: { userId: requester.id, type: "REQUEST_RESPONSE" },
+        }),
+      )
+      expect(notice).not.toBeNull()
+    })
+  })
+
+  describe("Section F: edit request after reply - stillMatches", () => {
+    it("reply stays after request edit; stillMatches is false when facts no longer match", async () => {
+      const requester = await createUser({ primaryUserType: "PROPERTY_OWNER", userTypes: ["PROPERTY_OWNER"] })
+      const responder = await createUser()
+      const req = await createRequest(requester.id, { maxPrice: 60000 })
+      const listing = await createListing(responder.id, { price: 55000 })
+
+      const res = await request(app)
+        .post(`/api/my/property-requests/${req.id}/responses`)
+        .set("Cookie", [memberCookie(responder.id)])
+        .send({ propertyId: listing.id, message: "Available." })
+      expect(res.status).toBe(201)
+      const responseId = res.body.response.id
+
+      // Edit the budget down so the reply no longer matches.
+      const patch = await request(app)
+        .patch(`/api/my/property-requests/${req.id}`)
+        .set("Cookie", [memberCookie(requester.id)])
+        .send({ maxPrice: 45000 })
+      expect(patch.status).toBe(200)
+
+      const list = await request(app)
+        .get(`/api/my/property-requests/${req.id}/responses`)
+        .set("Cookie", [memberCookie(requester.id)])
+      expect(list.status).toBe(200)
+      const replyRow = list.body.responses.find((r: any) => r.id === responseId)
+      expect(replyRow).not.toBeUndefined()
+      expect(replyRow.stillMatches).toBe(false)
+      expect(replyRow.listingTitle).toBe(listing.title)
+    })
+  })
+
+  describe("Section F: alert dedupe - one match alert per user per listing", () => {
+    it("saved search + request match same listing: one alert row, one notification, one email", async () => {
+      const user = await createUser({ primaryUserType: "PROPERTY_OWNER", userTypes: ["PROPERTY_OWNER"] })
+
+      // Saved search matching a Nairobi apartment.
+      await testPrisma.savedSearch.create({
+        data: {
+          userId: user.id,
+          name: "3-bed Nairobi",
+          criteria: { city: "Nairobi", propertyType: "APARTMENT", minPrice: 30000, maxPrice: 60000, bedrooms: 3 },
+          active: true,
+          notifyEmail: true,
+        },
+      })
+
+      // Open request matching the same listing.
+      const req = await createRequest(user.id, {
+        title: "Need 3-bed in Nairobi",
+        maxPrice: 60000,
+        bedrooms: 3,
+      })
+
+      const { runSavedSearchMatch } = await import("../../src/lib/saved-search-matcher")
+      const listing = await createListing(user.id as string, {
+        title: "3 Bedroom Apartment in Kilimani",
+        city: "Nairobi",
+        propertyType: "APARTMENT",
+        price: 55000,
+        bedrooms: 3,
+      })
+
+      await runSavedSearchMatch(listing.id, { source: "user" })
+
+      const alerts = await testPrisma.listingMatchAlert.findMany({
+        where: { propertyId: listing.id, userId: user.id },
+      })
+      expect(alerts).toHaveLength(1)
+
+      const notifications = await testPrisma.notification.findMany({
+        where: { userId: user.id },
+      })
+      expect(notifications).toHaveLength(1)
+
+      const emails = await testPrisma.emailLog.findMany({
+        where: { to: user.email as string },
+      })
+      expect(emails).toHaveLength(1)
+    })
+
+    it("reply to listing requester already got match alert for: REQUEST_RESPONSE sent, no new alert row", async () => {
+      const requester = await createUser({ primaryUserType: "PROPERTY_OWNER", userTypes: ["PROPERTY_OWNER"] })
+      const responder = await createUser()
+
+      // Requester already got a match alert for this listing via saved search.
+      await testPrisma.savedSearch.create({
+        data: {
+          userId: requester.id,
+          name: "3-bed Nairobi",
+          criteria: { city: "Nairobi", propertyType: "APARTMENT", minPrice: 30000, maxPrice: 60000, bedrooms: 3 },
+          active: true,
+          notifyEmail: true,
+        },
+      })
+
+      const req = await createRequest(requester.id, { maxPrice: 60000, bedrooms: 3 })
+      const { runSavedSearchMatch } = await import("../../src/lib/saved-search-matcher")
+      const listing = await createListing(responder.id, {
+        title: "3 Bedroom Apartment in Kilimani",
+        city: "Nairobi",
+        propertyType: "APARTMENT",
+        price: 55000,
+        bedrooms: 3,
+      })
+
+      await runSavedSearchMatch(listing.id, { source: "user" })
+
+      const alertsBefore = await testPrisma.listingMatchAlert.count({
+        where: { propertyId: listing.id, userId: requester.id },
+      })
+      expect(alertsBefore).toBe(1)
+
+      // Responder replies to the request with the same listing.
+      const res = await request(app)
+        .post(`/api/my/property-requests/${req.id}/responses`)
+        .set("Cookie", [memberCookie(responder.id)])
+        .send({ propertyId: listing.id })
+      expect(res.status).toBe(201)
+
+      const notice = await waitFor(() =>
+        testPrisma.notification.findFirst({
+          where: { userId: requester.id, type: "REQUEST_RESPONSE" },
+        }),
+      )
+      expect(notice).not.toBeNull()
+
+      const alertsAfter = await testPrisma.listingMatchAlert.count({
+        where: { propertyId: listing.id, userId: requester.id },
+      })
+      expect(alertsAfter).toBe(1)
+    })
+  })
+
+  describe("Section F: property purge cascade removes ListingMatchAlert rows", () => {
+    it("purging a property removes its ListingMatchAlert rows", async () => {
+      const owner = await createUser()
+      const other = await createUser()
+      const listing = await createListing(owner.id, { title: "To Be Purged" })
+
+      await testPrisma.listingMatchAlert.create({
+        data: { propertyId: listing.id, userId: owner.id, source: "SAVED_SEARCH" },
+      })
+      await testPrisma.listingMatchAlert.create({
+        data: { propertyId: listing.id, userId: other.id, source: "REQUEST" },
+      })
+
+      expect(await testPrisma.listingMatchAlert.count({ where: { propertyId: listing.id } })).toBe(2)
+
+      await testPrisma.property.delete({ where: { id: listing.id } })
+
+      expect(await testPrisma.listingMatchAlert.count({ where: { propertyId: listing.id } })).toBe(0)
+    })
+  })
+
+  // -------------------------------------------------------------------------
   // Report rules
   // -------------------------------------------------------------------------
   describe("report rules", () => {
