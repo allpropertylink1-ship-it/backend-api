@@ -99,6 +99,27 @@ enum NotificationType {
   LISTING_SAVED
   LISTING_SHARED_META
   LISTING_UPDATE_REMINDER
+  REQUEST_MATCH
+  REQUEST_RESPONSE
+  REQUEST_MESSAGE
+}
+
+enum RequestStatus {
+  OPEN
+  CLOSED
+  EXPIRED
+}
+
+enum RequestReportStatus {
+  OPEN
+  REVIEWED
+  DISMISSED
+}
+
+enum ReportTargetType {
+  REQUEST
+  RESPONSE
+  MESSAGE
 }
 
 enum BlogPostStatus {
@@ -197,6 +218,11 @@ model User {
   notifications   Notification[]
   favorites       Favorite[]       @relation("UserFavorites")
   savedSearches   SavedSearch[]
+  propertyRequests         PropertyRequest[]
+  propertyRequestResponses PropertyRequestResponse[] @relation("RequestResponder")
+  propertyRequestMessages  PropertyRequestMessage[]  @relation("RequestMessageSender")
+  propertyRequestReports   PropertyRequestReport[]   @relation("RequestReporter")
+  listingMatchAlerts       ListingMatchAlert[]
   refreshTokens   RefreshToken[]
   kycDocuments    KycDocument[]
   pdfFiles        PdfFile[]
@@ -428,6 +454,9 @@ model Property {
 
   claimListings ClaimListing[]
   metaPosts     MetaPost[]
+
+  propertyRequestResponses PropertyRequestResponse[]
+  listingMatchAlerts       ListingMatchAlert[]
 
   // Tenant ecosystem relations
   leases              Lease[]
@@ -1602,4 +1631,147 @@ model InspectionItem {
 
   @@index([inspectionId])
   @@map("inspection_items")
+}
+
+// ============================================================
+// Property requests: public "looking for" posts, replies, threads,
+// reports, and the shared match-alert dedupe table.
+// ============================================================
+
+model PropertyRequest {
+  id              String          @id @default(uuid())
+  slug            String          @unique
+  userId          String
+  title           String
+  description     String
+  propertyType    PropertyType
+  listingPurpose  ListingPurpose
+  subType         String?
+  pricePeriod     PricePeriod
+  minPrice        Decimal?        @db.Decimal(12, 2)
+  maxPrice        Decimal?        @db.Decimal(12, 2)
+  currency        String          @default("KES")
+  city            String
+  region          String?
+  neighbourhood   String?
+  country         String          @default("Kenya")
+  bedrooms        Int?
+  bathrooms       Int?
+  plotSize        Decimal?        @db.Decimal(12, 2)
+  plotSizeUnit    String          @default("SQFT")
+  features        String[]
+  status          RequestStatus   @default(OPEN)
+  expiresAt       DateTime
+  closedAt        DateTime?
+  lastMatchedAt   DateTime?
+  viewCount       Int             @default(0)
+  hiddenAt        DateTime?
+  hiddenBy        String?
+  hiddenReason    String?
+  notifyEmail     Boolean         @default(true)
+  notifySms       Boolean         @default(false)
+  notifyWhatsApp  Boolean         @default(false)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  user      User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  responses PropertyRequestResponse[]
+  reports   PropertyRequestReport[]
+
+  @@index([status, hiddenAt, expiresAt])
+  @@index([city, propertyType, listingPurpose])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("property_requests")
+}
+
+model PropertyRequestResponse {
+  id               String    @id @default(uuid())
+  requestId        String
+  responderId      String
+  propertyId       String?
+  listingTitle     String
+  listingSlug      String
+  listingCity      String
+  listingPriceText String
+  message          String?   @db.VarChar(500)
+  hiddenAt         DateTime?
+  hiddenBy         String?
+  hiddenReason     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  request   PropertyRequest          @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  responder User                     @relation("RequestResponder", fields: [responderId], references: [id], onDelete: Cascade)
+  property  Property?                @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  messages  PropertyRequestMessage[]
+  reports   PropertyRequestReport[]
+
+  @@unique([requestId, propertyId])
+  @@index([requestId])
+  @@index([responderId])
+  @@index([propertyId])
+  @@map("property_request_responses")
+}
+
+model PropertyRequestMessage {
+  id           String    @id @default(uuid())
+  responseId   String
+  senderId     String
+  body         String    @db.VarChar(2000)
+  readAt       DateTime?
+  hiddenAt     DateTime?
+  hiddenBy     String?
+  hiddenReason String?
+  createdAt    DateTime  @default(now())
+
+  response PropertyRequestResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  sender   User                    @relation("RequestMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  reports  PropertyRequestReport[]
+
+  @@index([responseId, createdAt])
+  @@index([senderId])
+  @@map("property_request_messages")
+}
+
+model PropertyRequestReport {
+  id          String              @id @default(uuid())
+  targetType  ReportTargetType
+  targetId    String
+  requestId   String?
+  responseId  String?
+  messageId   String?
+  reporterId  String?
+  reason      String
+  status      RequestReportStatus @default(OPEN)
+  createdAt   DateTime            @default(now())
+  reviewedBy  String?
+  reviewedAt  DateTime?
+
+  request  PropertyRequest?         @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  response PropertyRequestResponse? @relation(fields: [responseId], references: [id], onDelete: SetNull)
+  message  PropertyRequestMessage?  @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  reporter User?                    @relation("RequestReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+
+  @@unique([reporterId, targetType, targetId])
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+  @@index([requestId])
+  @@map("property_request_reports")
+}
+
+// One match alert per user per listing, across saved searches and requests.
+model ListingMatchAlert {
+  id         String   @id @default(uuid())
+  propertyId String
+  userId     String
+  source     String
+  createdAt  DateTime @default(now())
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([propertyId, userId])
+  @@index([userId, createdAt])
+  @@map("listing_match_alerts")
 }

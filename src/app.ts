@@ -67,6 +67,9 @@ import adminDeliveryRoutes from "./routes/admin/delivery"
 import webhooksRoutes from "./routes/webhooks"
 import favoritesRoutes from "./routes/favorites"
 import savedSearchesRoutes from "./routes/saved-searches"
+import propertyRequestsPublicRoutes from "./routes/property-requests-public"
+import propertyRequestsRoutes from "./routes/property-requests"
+import adminPropertyRequestsRoutes from "./routes/admin/property-requests"
 import statsRoutes from "./routes/stats"
 import tenantsRoutes from "./routes/tenants"
 import tenantInvitesRoutes from "./routes/tenant-invites"
@@ -144,6 +147,11 @@ app.use("/api/unit-videos", unitVideosRoutes)
 app.use("/api/notifications", notificationsRoutes)
 app.use("/api/favorites", favoritesRoutes)
 app.use("/api/saved-searches", savedSearchesRoutes)
+// Property requests: public reads (exact-handler cache inside the public router),
+// member routes under /api/my (never cached), admin routes (never cached).
+app.use("/api/property-requests", propertyRequestsPublicRoutes)
+app.use("/api/my/property-requests", propertyRequestsRoutes)
+app.use("/api/admin/property-requests", adminPropertyRequestsRoutes)
 app.use("/uploads", uploadsRoutes)
 // KYC bytes are rewritten here by .htaccess so Apache can never serve an
 // identity document statically; this handler checks session + ownership.

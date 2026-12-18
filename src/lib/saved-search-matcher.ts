@@ -3,18 +3,25 @@ import { slugifyCity } from "./slug"
 import { createNotification } from "../services/notification"
 import { sendSms } from "../services/sms"
 import { sendWhatsApp } from "../services/whatsapp"
-import { sendSavedSearchMatchEmail } from "../services/email"
+import { sendSavedSearchMatchEmail, sendRequestMatchEmail } from "../services/email"
 import { FANOUT_CAP, isUnderAlertCap } from "./alert-channel"
 import { shouldDeliverPaid } from "./user-notification-prefs"
+import { matchesRequest, type PropertyLike, type RequestLike } from "./request-matcher"
 
 /**
- * Saved-search matcher — the FAQ-advertised "save a search, get alerts".
+ * Shared listing-match matcher — saved searches AND open property requests.
  *
  * FIRES ONLY from user-facing listing-create paths (owner POST + rep POST),
  * NEVER from admin imports/fixtures/migrations (bulk backfills would fan out
  * thousands of alerts). Matches at create-time: Phase 3 publishes on create
  * (moderationStatus APPROVED + isPublished true), so no publish event exists
  * yet. If a draft→publish flow appears, hook this there too.
+ *
+ * Dedupe rule: ONE match alert per user per listing, across saved searches and
+ * requests. The `ListingMatchAlert` row (propertyId, userId) is written before
+ * any send. If it already exists, all channels are skipped for that user.
+ * A reply by an owner/agent (REQUEST_RESPONSE) is a separate event and does
+ * not use this table.
  */
 
 export interface SavedSearchCriteria {
@@ -31,14 +38,32 @@ interface MatchProperty {
   id: string
   title: string
   description: string
+  address?: string | null
   city: string
   region: string
   propertyType: string
   listingPurpose: string | null
+  subType?: string | null
   price: number | null
+  pricePeriod?: string | null
+  currency?: string | null
   bedrooms: number | null
+  bathrooms?: number | null
+  area?: number | null
+  plotSize?: { toString(): string } | number | string | null
+  plotSizeUnit?: string | null
+  features?: string[] | null
   slug: string
-  units?: { bedrooms: number | null; price: number | null }[]
+  units?: {
+    bedrooms: number | null
+    bathrooms?: number | null
+    price: number | null
+    pricePeriod?: string | null
+    listingPurpose?: string | null
+    area?: number | null
+    areaUnit?: string | null
+    status?: string | null
+  }[]
 }
 
 function effectivePrice(p: MatchProperty): number | null {
@@ -62,7 +87,7 @@ function includesInsensitive(haystack: string, needle: string): boolean {
 }
 
 /**
- * Pure AND-semantics matcher. Unit-testable; no DB access.
+ * Pure AND-semantics matcher for saved searches. Unit-testable; no DB access.
  */
 export function matchesCriteria(criteria: SavedSearchCriteria, p: MatchProperty): boolean {
   if (criteria.query) {
@@ -104,26 +129,41 @@ export interface SavedSearchMatchContext {
   source: "user" | "rep"
 }
 
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: string }).code === "P2002"
+}
+
+type PaidChannel = "email" | "sms" | "whatsapp"
+interface AlertUser {
+  id: string
+  email: string | null
+  phone: string | null
+  phoneVerified: boolean
+  primaryUserType: string | null
+  userTypes: string[]
+}
+
 /**
  * Fire-and-forget matcher entry point. NEVER awaited by callers, NEVER throws.
- * Dedupes per user per listing; enforces per-listing channel fan-out caps and
- * per-user daily budgets (SMS 2, WhatsApp 2) + optional email. One in-app
- * SAVED_SEARCH_MATCH notification per matching user.
+ * Handles saved searches and open requests in one pass, with one alert per
+ * user per listing. One in-app notification per matching user.
  */
 export async function runSavedSearchMatch(propertyId: string, _ctx: SavedSearchMatchContext): Promise<void> {
   try {
     const property = await prisma.property.findUnique({
       where: { id: propertyId },
       select: {
-        id: true, title: true, description: true, city: true, region: true,
-        propertyType: true, listingPurpose: true, price: true, bedrooms: true, slug: true,
+        id: true, title: true, description: true, address: true, city: true, region: true,
+        propertyType: true, listingPurpose: true, subType: true, price: true, pricePeriod: true,
+        currency: true, bedrooms: true, bathrooms: true, area: true, plotSize: true, plotSizeUnit: true,
+        features: true, slug: true,
         status: true, deletedAt: true, isPublished: true, moderationStatus: true,
-        units: { select: { bedrooms: true, price: true } },
+        units: { select: { bedrooms: true, bathrooms: true, price: true, pricePeriod: true, listingPurpose: true, area: true, areaUnit: true, status: true } },
       },
     })
     if (!property) return
 
-    // An unavailable listing must never match (or re-match) a saved search.
+    // An unavailable listing must never match (or re-match) a saved search or request.
     if (
       property.deletedAt ||
       property.status !== "AVAILABLE" ||
@@ -133,19 +173,42 @@ export async function runSavedSearchMatch(propertyId: string, _ctx: SavedSearchM
       return
     }
 
-    const searches = await prisma.savedSearch.findMany({ where: { active: true } })
-    if (searches.length === 0) return
+    const now = new Date()
+    const [searches, requests] = await Promise.all([
+      prisma.savedSearch.findMany({ where: { active: true } }),
+      prisma.propertyRequest.findMany({
+        where: { status: "OPEN", hiddenAt: null, expiresAt: { gt: now } },
+      }),
+    ])
+    if (searches.length === 0 && requests.length === 0) return
 
-    // Per-user dedupe: a user's FIRST matching search wins (avoids the same
-    // listing hitting 3 searches of one person with 3 identical alerts).
-    const byUser = new Map<string, typeof searches[number]>()
+    type MatchedRequest = typeof requests[number]
+    interface UserMatch {
+      search?: typeof searches[number]
+      requests: MatchedRequest[]
+    }
+    const byUser = new Map<string, UserMatch>()
     const matchedSearchIds = new Set<string>()
+    const matchedRequestIds = new Set<string>()
+
     for (const s of searches) {
       const crit = (s.criteria ?? {}) as SavedSearchCriteria
-      if (!matchesCriteria(crit, property as MatchProperty)) continue
-      if (!byUser.has(s.userId)) byUser.set(s.userId, s)
+      if (!matchesCriteria(crit, property as unknown as MatchProperty)) continue
       matchedSearchIds.add(s.id)
+      const entry = byUser.get(s.userId) ?? { requests: [] }
+      // Per-user dedupe: a user's FIRST matching search wins.
+      if (!entry.search) entry.search = s
+      byUser.set(s.userId, entry)
     }
+
+    for (const r of requests) {
+      if (!matchesRequest(r as unknown as RequestLike, property as unknown as PropertyLike)) continue
+      matchedRequestIds.add(r.id)
+      const entry = byUser.get(r.userId) ?? { requests: [] }
+      entry.requests.push(r)
+      byUser.set(r.userId, entry)
+    }
+
     if (byUser.size === 0) return
 
     const users = await prisma.user.findMany({
@@ -153,11 +216,8 @@ export async function runSavedSearchMatch(propertyId: string, _ctx: SavedSearchM
       select: { id: true, email: true, phone: true, phoneVerified: true, primaryUserType: true, userTypes: true },
     })
     const userById = new Map(users.map((u) => [u.id, u]))
-    // Admin MASTER policy ANDED with this user's own preferences — the
-    // membership paid-send gate (email/SMS/WhatsApp only; bell never gated).
-    const deliverPaid = (user: { id: string; primaryUserType?: string | null; userTypes?: string[] | null }, channel: "email" | "sms" | "whatsapp") =>
-      shouldDeliverPaid({ userId: user.id, user, group: "SAVED_SEARCH_MATCH", channel })
-    const link = propertyPath(property as MatchProperty)
+
+    const link = propertyPath(property as unknown as MatchProperty)
     const title = property.title
     const city = property.city
     const typeLabel = (property.propertyType || "").toLowerCase().replace(/_/g, " ")
@@ -169,34 +229,75 @@ export async function runSavedSearchMatch(propertyId: string, _ctx: SavedSearchM
     let smsSent = 0
     let whatsappSent = 0
 
-    const notificationRows: {
-      userId: string; type: "SAVED_SEARCH_MATCH"; title: string; message: string; link: string
-    }[] = []
+    for (const [userId, match] of byUser) {
+      const user = userById.get(userId) as AlertUser | undefined
+      if (!user) continue
 
-    for (const [userId, search] of byUser) {
-      notificationRows.push({
+      const matchesSearch = !!match.search
+      const matchesReq = match.requests.length > 0
+      const requestTitle = match.requests[0]?.title ?? ""
+
+      // Dedupe first: one match alert per user per listing. The row is written
+      // before any send. If it exists (P2002), skip all channels for this user.
+      try {
+        await prisma.listingMatchAlert.create({
+          data: { propertyId, userId, source: matchesReq ? "REQUEST" : "SAVED_SEARCH" },
+        })
+      } catch (error) {
+        if (isUniqueViolation(error)) continue
+        console.error("[SAVED-SEARCH]", "Alert dedupe write failed:", error instanceof Error ? error.message : error)
+        continue // fail closed: no alert without a dedupe row
+      }
+
+      // Admin MASTER policy AND the user's own prefs. If both sources matched,
+      // either matching group may allow the channel.
+      const deliverPaid = async (channel: PaidChannel): Promise<boolean> => {
+        if (matchesSearch && await shouldDeliverPaid({ userId: user.id, user, group: "SAVED_SEARCH_MATCH", channel })) return true
+        if (matchesReq && await shouldDeliverPaid({ userId: user.id, user, group: "PROPERTY_REQUESTS", channel })) return true
+        return false
+      }
+
+      const notificationTitle = "New matching property"
+      const notificationMessage = matchesReq
+        ? `${title} (${typeCity}). Matches ${matchesSearch ? "your saved search and your request" : "your request"} "${requestTitle}". Tap to view.`
+        : `${title} (${typeCity}). Tap to view.`
+
+      await createNotification({
         userId,
-        type: "SAVED_SEARCH_MATCH",
-        title: "New matching property",
-        message: `${title} (${typeCity}). Tap to view.`,
+        type: matchesReq ? "REQUEST_MATCH" : "SAVED_SEARCH_MATCH",
+        title: notificationTitle,
+        message: notificationMessage,
         link,
       })
 
-      const user = userById.get(userId)
-      if (!user) continue
+      const emailOn = (matchesSearch && !!match.search?.notifyEmail) || (matchesReq && match.requests.some((r) => r.notifyEmail))
+      const smsOn = (matchesSearch && !!match.search?.notifySms) || (matchesReq && match.requests.some((r) => r.notifySms))
+      const waOn = (matchesSearch && !!match.search?.notifyWhatsApp) || (matchesReq && match.requests.some((r) => r.notifyWhatsApp))
 
       // Email
-      if (search.notifyEmail && user.email && emailSent < FANOUT_CAP.EMAIL && (await deliverPaid(user, "email"))) {
+      if (emailOn && user.email && emailSent < FANOUT_CAP.EMAIL && (await deliverPaid("email"))) {
         emailSent += 1
-        void sendSavedSearchMatchEmail({ to: user.email, property: { title, city: property.city as string, slug: property.slug as string } }).catch(() => {})
+        if (matchesReq) {
+          void sendRequestMatchEmail({
+            to: user.email,
+            property: { title, city: property.city as string, slug: property.slug as string, propertyType: property.propertyType },
+            requestTitle: requestTitle,
+            matchedSavedSearch: matchesSearch,
+          }).catch(() => {})
+        } else {
+          void sendSavedSearchMatchEmail({ to: user.email, property: { title, city: property.city as string, slug: property.slug as string } }).catch(() => {})
+        }
       }
 
       // SMS (+ daily budget + admin/user policy)
-      if (search.notifySms && user.phone && smsSent < FANOUT_CAP.SMS && (await deliverPaid(user, "sms"))) {
+      if (smsOn && user.phone && smsSent < FANOUT_CAP.SMS && (await deliverPaid("sms"))) {
         try {
           if (await isUnderAlertCap(user.id, "SMS")) {
             smsSent += 1
-            void sendSms(user.phone, `${title} (${typeCity}). View on All Property Link: ${link}`, {
+            const smsBody = matchesReq
+              ? `${title} (${typeCity}). Matches your request "${requestTitle}". View on All Property Link: ${link}`
+              : `${title} (${typeCity}). View on All Property Link: ${link}`
+            void sendSms(user.phone, smsBody, {
               purpose: "SAVED_SEARCH_ALERT",
               userId: user.id,
             }).catch(() => {})
@@ -204,10 +305,11 @@ export async function runSavedSearchMatch(propertyId: string, _ctx: SavedSearchM
         } catch { /* budget check failed — skip channel */ }
       }
 
-      // WhatsApp (+ verified phone + daily budget + admin/user policy)
-      if (search.notifyWhatsApp && user.phone && user.phoneVerified && whatsappSent < FANOUT_CAP.WHATSAPP && (await deliverPaid(user, "whatsapp"))) {
+      // WhatsApp (+ verified phone + daily budget + admin/user policy).
+      // Uses the approved listing-match template for both saved searches and requests.
+      if (waOn && user.phone && user.phoneVerified && whatsappSent < FANOUT_CAP.WHATSAPP && (await deliverPaid("whatsapp"))) {
         try {
-          const priceLabel = effectivePrice(property as MatchProperty)
+          const priceLabel = effectivePrice(property as unknown as MatchProperty)
           const priceText = priceLabel !== null ? `KES ${priceLabel.toLocaleString()}` : "Price on request"
           if (await isUnderAlertCap(user.id, "WHATSAPP")) {
             whatsappSent += 1
@@ -222,10 +324,15 @@ export async function runSavedSearchMatch(propertyId: string, _ctx: SavedSearchM
       }
     }
 
-    await prisma.notification.createMany({ data: notificationRows })
     if (matchedSearchIds.size > 0) {
       await prisma.savedSearch.updateMany({
         where: { id: { in: Array.from(matchedSearchIds) } },
+        data: { lastMatchedAt: new Date() },
+      })
+    }
+    if (matchedRequestIds.size > 0) {
+      await prisma.propertyRequest.updateMany({
+        where: { id: { in: Array.from(matchedRequestIds) } },
         data: { lastMatchedAt: new Date() },
       })
     }
@@ -235,7 +342,7 @@ export async function runSavedSearchMatch(propertyId: string, _ctx: SavedSearchM
 }
 
 /**
- * Invalidate a property from future saved-search match results.
+ * Invalidate a property from future match results.
  *
  * The persistent mark is the property's own availability
  * (status/deletedAt/isPublished/moderationStatus), which callers

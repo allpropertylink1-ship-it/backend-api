@@ -18,6 +18,7 @@ const INVALIDATIONS: Record<string, string[]> = {
   "claims:*": ["cache:/api/admin/claims*", "cache:/api/agent/claims*", "cache:/api/claims*"],
   blog: ["cache:/api/blog*"],
   "blog:*": ["cache:/api/admin/blog*"],
+  propertyRequests: ["cache:/api/property-requests*"],
 }
 
 // Shared hosting runs with REDIS_URL unset, so the response cache actually
@@ -39,6 +40,7 @@ const MEM_CACHE_KEYS: Record<string, string[]> = {
   "claims:*": ["/api/admin/claims", "/api/agent/claims", "/api/claims"],
   blog: ["/api/blog", "/api/admin/blog"],
   "blog:*": ["/api/admin/blog"],
+  propertyRequests: ["/api/property-requests"],
 }
 
 export async function invalidateCache(...resources: string[]) {

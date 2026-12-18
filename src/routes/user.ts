@@ -4,6 +4,7 @@ import * as fs from "fs"
 import * as path from "path"
 import { prisma } from "../lib/prisma"
 import { config } from "../config"
+import { invalidateCache } from "../lib/cache-invalidate"
 import { authenticate } from "../middleware/auth"
 import { rejectRep } from "../middleware/persona"
 import { requireAdmin } from "../middleware/admin"
@@ -367,6 +368,13 @@ router.delete("/account", authenticate, rateLimitMiddleware({ max: 3, windowMs: 
       await tx.property.updateMany({ where: { agentId: userId }, data: { deletedAt: now } })
       await tx.serviceListing.updateMany({ where: { userId }, data: { deletedAt: now } })
 
+      // Property requests: close open requests on soft delete. Data stays for
+      // reactivation; hard purge removes it through the foreign-key cascades.
+      await tx.propertyRequest.updateMany({
+        where: { userId, status: "OPEN" },
+        data: { status: "CLOSED", closedAt: now },
+      })
+
       // Models WITHOUT deletedAt — hard-delete
       await tx.reviewResponse.deleteMany({ where: { responderId: userId } })
       await tx.kycDocument.deleteMany({ where: { userId } })
@@ -419,6 +427,8 @@ router.delete("/account", authenticate, rateLimitMiddleware({ max: 3, windowMs: 
         data: { action: "DELETE", entityType: "USER", entityId: userId, newData: { selfDeleted: true } },
       })
     })
+
+    try { await invalidateCache("propertyRequests") } catch {}
 
     // Notify admins
     const admins = await prisma.admin.findMany({ select: { email: true } })

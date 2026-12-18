@@ -20,6 +20,7 @@ export const OUTBOUND_CHANNELS: OutboundChannel[] = [...NOTIFICATION_CHANNELS]
 export type NotificationEventGroup =
   | "PRICE_DROP"
   | "SAVED_SEARCH_MATCH"
+  | "PROPERTY_REQUESTS"
   | "LISTING_LIFECYCLE"
   | "KYC_VERDICT"
   | "REVIEWS"
@@ -28,6 +29,7 @@ export type NotificationEventGroup =
 export const EVENT_GROUPS: NotificationEventGroup[] = [
   "PRICE_DROP",
   "SAVED_SEARCH_MATCH",
+  "PROPERTY_REQUESTS",
   "LISTING_LIFECYCLE",
   "KYC_VERDICT",
   "REVIEWS",
@@ -44,6 +46,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   events: {
     PRICE_DROP: true,
     SAVED_SEARCH_MATCH: true,
+    PROPERTY_REQUESTS: true,
     LISTING_LIFECYCLE: true,
     KYC_VERDICT: true,
     REVIEWS: true,
@@ -57,6 +60,10 @@ export function notificationEventGroup(type: string): NotificationEventGroup {
     case "BLOG_POST_PUBLISHED": return "SYSTEM"
     case "PRICE_DROP": return "PRICE_DROP"
     case "SAVED_SEARCH_MATCH": return "SAVED_SEARCH_MATCH"
+    case "REQUEST_MATCH":
+    case "REQUEST_RESPONSE":
+    case "REQUEST_MESSAGE":
+      return "PROPERTY_REQUESTS"
     case "LISTING_APPROVED":
     case "LISTING_REJECTED":
     case "LISTING_EXPIRING":
@@ -81,6 +88,7 @@ export function normalizeNotificationPrefs(input: unknown): NotificationPrefs {
     events: {
       PRICE_DROP: true,
       SAVED_SEARCH_MATCH: true,
+      PROPERTY_REQUESTS: true,
       LISTING_LIFECYCLE: true,
       KYC_VERDICT: true,
       REVIEWS: true,

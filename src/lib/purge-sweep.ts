@@ -579,9 +579,26 @@ async function expireListingsByDate(now = new Date()): Promise<number> {
   return count
 }
 
-export async function runPurgeSweep(now = new Date()): Promise<{ properties: number; services: number; featuredExpired: number; checksSent: number; archivePurged: number; inactivePurged: number; expiredCount: number }> {
+/**
+ * Mark OPEN property requests whose expiresAt has passed as EXPIRED and clear
+ * the public request cache. Reads also treat expired requests as closed, so a
+ * delayed sweep never shows an expired request.
+ */
+async function expirePropertyRequests(now = new Date()): Promise<number> {
+  const { count } = await prisma.propertyRequest.updateMany({
+    where: { status: "OPEN", expiresAt: { lte: now } },
+    data: { status: "EXPIRED" },
+  })
+  if (count > 0) {
+    console.log(`[PURGE-SWEEP] expired ${count} property request(s)`)
+    try { await invalidateCache("propertyRequests") } catch {}
+  }
+  return count
+}
+
+export async function runPurgeSweep(now = new Date()): Promise<{ properties: number; services: number; featuredExpired: number; checksSent: number; archivePurged: number; inactivePurged: number; expiredCount: number; expiredRequests: number }> {
   const cutoff = new Date(now.getTime() - PURGE_RETENTION_MS)
-  const [properties, services, featuredExpired, checksSent, archivePurged, inactivePurged, expiredCount] = await Promise.all([
+  const [properties, services, featuredExpired, checksSent, archivePurged, inactivePurged, expiredCount, expiredRequests] = await Promise.all([
     sweepProperties(cutoff),
     sweepServices(cutoff),
     expireFeatured(now),
@@ -589,14 +606,15 @@ export async function runPurgeSweep(now = new Date()): Promise<{ properties: num
     sweepSoldArchive(now),
     sweepInactive(now),
     expireListingsByDate(now),
+    expirePropertyRequests(now),
   ])
   if (properties > 0 || services > 0) {
     console.log(`[PURGE-SWEEP] auto-purged ${properties} properties, ${services} services`)
   }
-  if (checksSent > 0 || archivePurged > 0 || inactivePurged > 0 || expiredCount > 0) {
-    console.log(`[PURGE-SWEEP] checks sent: ${checksSent}, archive purged: ${archivePurged}, inactive purged: ${inactivePurged}, expired: ${expiredCount}`)
+  if (checksSent > 0 || archivePurged > 0 || inactivePurged > 0 || expiredCount > 0 || expiredRequests > 0) {
+    console.log(`[PURGE-SWEEP] checks sent: ${checksSent}, archive purged: ${archivePurged}, inactive purged: ${inactivePurged}, expired: ${expiredCount}, requests expired: ${expiredRequests}`)
   }
-  return { properties, services, featuredExpired, checksSent, archivePurged, inactivePurged, expiredCount }
+  return { properties, services, featuredExpired, checksSent, archivePurged, inactivePurged, expiredCount, expiredRequests }
 }
 
 export function startPurgeScheduler(intervalMs = 6 * 60 * 60 * 1000): NodeJS.Timeout {

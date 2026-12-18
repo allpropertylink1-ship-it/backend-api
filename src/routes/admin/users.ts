@@ -6,6 +6,7 @@ import { normalizeProviderTypes } from "../../lib/provider-types"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { getUploadsDir } from "../../lib/uploads"
+import { invalidateCache } from "../../lib/cache-invalidate"
 
 const router = Router()
 
@@ -290,6 +291,13 @@ router.delete("/:id", requireAdmin, requirePermission("users", "write"), async (
 
       await tx.auditLog.updateMany({ where: { userId }, data: { userId: null } })
 
+      // Close the user's open property requests on soft delete. Hard purge
+      // removes the rows through the foreign-key cascades.
+      await tx.propertyRequest.updateMany({
+        where: { userId, status: "OPEN" },
+        data: { status: "CLOSED", closedAt: new Date() },
+      })
+
       await tx.user.update({
         where: { id: userId },
         data: {
@@ -323,6 +331,7 @@ router.delete("/:id", requireAdmin, requirePermission("users", "write"), async (
     })
 
     await prisma.auditLog.create({ data: { action: "DELETE", entityType: "USER", entityId: userId, newData: { deletedBy: req.adminId, deletedByEmail: req.adminEmail } } })
+    try { await invalidateCache("propertyRequests") } catch {}
     res.json({ success: true })
   } catch (error) {
     console.error("[ADMIN/USERS]", "User delete error:", error instanceof Error ? error.message : error)
@@ -417,6 +426,10 @@ router.post("/bulk", requireAdmin, requirePermission("users", "write"), async (r
           where: { id: { in: ids }, deletedAt: null },
           data: { deletedAt: new Date(), email: null, phone: null, passwordHash: null },
         })
+        await prisma.propertyRequest.updateMany({
+          where: { userId: { in: ids }, status: "OPEN" },
+          data: { status: "CLOSED", closedAt: new Date() },
+        })
         break
       case "suspend":
         await prisma.user.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { accountStatus: "SUSPENDED", lockedUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) } })
@@ -428,6 +441,7 @@ router.post("/bulk", requireAdmin, requirePermission("users", "write"), async (r
         res.status(400).json({ error: `Unknown action: ${action}` }); return
     }
 
+    try { await invalidateCache("propertyRequests") } catch {}
     res.json({ success: true, affected: ids.length })
   } catch (error) {
     console.error("[ADMIN/USERS]", "Bulk action error:", error instanceof Error ? error.message : error)

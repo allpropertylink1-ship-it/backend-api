@@ -9,3 +9,6 @@ uploads/
 compress-local.js
 server-fix-*.js
 review-fixtures.cjs
+
+# embedded test postgres data dirs
+.tmp-pg-*/

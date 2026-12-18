@@ -39,3 +39,31 @@ export function rateLimitMiddleware(config: RateLimitConfig) {
     next()
   }
 }
+
+/**
+ * Per-user limiter. Must run after `authenticate` and `rejectRep`.
+ * Keys on the user id, not the IP, so many users behind one IP are separate.
+ */
+export function rateLimitUser(config: RateLimitConfig) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (!req.user?.userId) {
+      res.status(401).json({ error: "Authentication required" })
+      return
+    }
+    const identifier = `user:${req.user.userId}`
+    const { allowed, remaining } = await rateLimitFn(identifier, {
+      max: config.max,
+      windowMs: config.windowMs,
+      key: config.name,
+    })
+
+    res.setHeader("X-RateLimit-Remaining", remaining)
+
+    if (!allowed) {
+      res.status(429).json({ error: "Too many requests. Please try again later." })
+      return
+    }
+
+    next()
+  }
+}

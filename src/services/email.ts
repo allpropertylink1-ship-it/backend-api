@@ -1,5 +1,15 @@
-﻿import { config } from "../config"
+import { config } from "../config"
 import { prisma } from "../lib/prisma"
+import { escapeHtml, safeSubject } from "../lib/escape-html"
+import {
+  baseEmailHtml,
+  emailEyebrow,
+  emailTitle,
+  emailLead,
+  emailButton,
+  EMAIL_THEME,
+  FRONTEND_URL,
+} from "../routes/auth/common"
 
 const BREVO_API = "https://api.brevo.com/v3/smtp/email"
 
@@ -78,7 +88,7 @@ export async function sendEmail(to: string, subject: string, html: string): Prom
 }
 
 function esc(s: string): string {
-  return s.replace(/&/g, "&").replace(/</g, "<").replace(/>/g, ">").replace(/"/g, '"')
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 }
 
 export async function sendKycSubmittedAdminEmail(params: {
@@ -356,4 +366,103 @@ export async function sendBlogPublishedEmail(params: {
     </div>
   `
   return sendEmail(params.to, `New blog post: ${esc(params.title)}`, html)
+}
+
+/** Gold-ruled panel for the subject of the email (listing, property, story). */
+function detailPanel(params: { label: string; title: string; meta?: string }): string {
+  const t = EMAIL_THEME
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px">`
+    + `<tr><td style="background:${t.panelBg};border:1px solid ${t.panelBorder};border-left:3px solid ${t.gold};border-radius:0 10px 10px 0;padding:18px 20px">`
+    + `<p style="margin:0 0 6px;font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;font-size:10.5px;font-weight:700;letter-spacing:2px;color:${t.goldDeep}">${esc(params.label)}</p>`
+    + `<p style="margin:0;font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;font-size:18px;font-weight:700;line-height:1.35;color:${t.brand}">${esc(params.title)}</p>`
+    + (params.meta
+      ? `<p style="margin:6px 0 0;font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;font-size:12.5px;letter-spacing:0.6px;text-transform:uppercase;color:${t.muted}">${esc(params.meta)}</p>`
+      : "")
+    + `</td></tr></table>`
+}
+
+function footerNote(text: string): string {
+  const t = EMAIL_THEME
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:24px 0 0"><tr><td style="border-top:1px dashed ${t.cardBorder};font-size:0;line-height:1px">&nbsp;</td></tr></table>`
+    + `<p style="margin:14px 0 0;font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:${t.faint}">${text}</p>`
+}
+
+// Property request emails (match, reply, thread message).
+// Every member-written value goes through escapeHtml; subjects go through
+// safeSubject; links are built from ids/slugs, never from user text.
+// ---------------------------------------------------------------------------
+
+export async function sendRequestMatchEmail(params: {
+  to: string
+  property: { title: string; city: string; slug: string; propertyType?: string | null }
+  requestTitle?: string
+  matchedSavedSearch?: boolean
+}): Promise<boolean> {
+  const isLand = (params.property.propertyType || "").toUpperCase() === "LAND"
+  const base = isLand ? "/land" : "/properties"
+  const listingUrl = FRONTEND_URL + base + "/" + encodeURIComponent(params.property.city.toLowerCase()) + "/" + encodeURIComponent(params.property.slug)
+  const hasRequest = !!params.requestTitle
+  const what = hasRequest
+    ? (params.matchedSavedSearch ? "your saved search and your request" : "your request")
+    : "your saved search"
+  const lead = hasRequest
+    ? `We found a new property that matches ${what}: "${params.requestTitle}". It may not stay on the market for long.`
+    : "We found a new property that matches one of your saved searches. It may not stay on the market for long."
+  const content =
+    emailEyebrow(hasRequest ? "PROPERTY REQUEST MATCH" : "SAVED SEARCH MATCH")
+    + emailTitle(hasRequest ? "A new property matches your request" : "New matching property")
+    + emailLead(escapeHtml(lead))
+    + detailPanel({ label: isLand ? "LAND" : "PROPERTY", title: params.property.title, meta: params.property.city })
+    + emailButton(escapeHtml(listingUrl), "View Property")
+    + footerNote("You get this email because a new listing matches your property request. Change or stop these alerts from your dashboard notification settings.")
+
+  const subject = safeSubject((hasRequest ? "New match for your request: " : "New matching property: ") + params.property.title)
+  return sendEmail(params.to, subject, baseEmailHtml(content, escapeHtml(subject)))
+}
+
+export async function sendRequestResponseEmail(params: {
+  to: string
+  firstName?: string | null
+  requestTitle: string
+  responderName: string
+  propertyTitle: string
+  note?: string | null
+  link: string
+}): Promise<boolean> {
+  const greeting = params.firstName ? `Hi ${escapeHtml(params.firstName)}, ` : "Hi, "
+  const note = (params.note ?? "").trim()
+  const notePreview = note.length > 500 ? note.slice(0, 500) + "..." : note
+  const content =
+    emailEyebrow("NEW REPLY TO YOUR REQUEST")
+    + emailTitle("Someone replied to your request")
+    + emailLead(`${greeting}${escapeHtml(params.responderName)} replied to your request with a listing.`)
+    + detailPanel({ label: "REPLY", title: params.propertyTitle, meta: params.requestTitle })
+    + (notePreview
+      ? `<p style="margin:0 0 22px;font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;font-size:14px;line-height:1.65;color:${EMAIL_THEME.muted}">${escapeHtml(notePreview)}</p>`
+      : "")
+    + emailButton(escapeHtml(params.link), "View reply")
+    + footerNote("You get this email because someone replied to your property request. Manage your notification preferences from your dashboard.")
+
+  return sendEmail(params.to, safeSubject("New reply to your request: " + params.requestTitle), baseEmailHtml(content, escapeHtml(params.requestTitle)))
+}
+
+export async function sendRequestMessageEmail(params: {
+  to: string
+  firstName?: string | null
+  senderName: string
+  requestTitle: string
+  message: string
+  link: string
+}): Promise<boolean> {
+  const greeting = params.firstName ? `Hi ${escapeHtml(params.firstName)}, ` : "Hi, "
+  const preview = params.message.length > 280 ? params.message.slice(0, 280) + "..." : params.message
+  const content =
+    emailEyebrow("NEW MESSAGE ON YOUR REQUEST")
+    + emailTitle("You have a new message")
+    + emailLead(`${greeting}${escapeHtml(params.senderName)} sent you a message about your request "${escapeHtml(params.requestTitle)}".`)
+    + `<p style="margin:0 0 22px;font-family:'Noto Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,Helvetica,sans-serif;font-size:14px;line-height:1.65;color:${EMAIL_THEME.muted}">${escapeHtml(preview)}</p>`
+    + emailButton(escapeHtml(params.link), "Open thread")
+    + footerNote("You get this email because you are part of this request thread. Reply in the app. Manage your notification preferences from your dashboard.")
+
+  return sendEmail(params.to, safeSubject("New message about your request: " + params.requestTitle), baseEmailHtml(content, escapeHtml(params.requestTitle)))
 }

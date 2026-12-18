@@ -54,6 +54,9 @@ check("strips unknown keys and coerces non-booleans", () => {
 check("event-group mapping covers every notification type", () => {
   assert.equal(notificationEventGroup("PRICE_DROP"), "PRICE_DROP")
   assert.equal(notificationEventGroup("SAVED_SEARCH_MATCH"), "SAVED_SEARCH_MATCH")
+  assert.equal(notificationEventGroup("REQUEST_MATCH"), "PROPERTY_REQUESTS")
+  assert.equal(notificationEventGroup("REQUEST_RESPONSE"), "PROPERTY_REQUESTS")
+  assert.equal(notificationEventGroup("REQUEST_MESSAGE"), "PROPERTY_REQUESTS")
   assert.equal(notificationEventGroup("LISTING_APPROVED"), "LISTING_LIFECYCLE")
   assert.equal(notificationEventGroup("LISTING_REJECTED"), "LISTING_LIFECYCLE")
   assert.equal(notificationEventGroup("LISTING_EXPIRING"), "LISTING_LIFECYCLE")
@@ -82,7 +85,7 @@ check("unknown channel is allowed", () => {
 // ---- constants sanity ----
 check("OUTBOUND_CHANNELS matches the three paid channels", () => {
   assert.deepEqual([...OUTBOUND_CHANNELS].sort(), ["email", "sms", "whatsapp"])
-  for (const g of ["PRICE_DROP", "SAVED_SEARCH_MATCH", "LISTING_LIFECYCLE", "KYC_VERDICT", "REVIEWS", "SYSTEM"]) {
+  for (const g of ["PRICE_DROP", "SAVED_SEARCH_MATCH", "PROPERTY_REQUESTS", "LISTING_LIFECYCLE", "KYC_VERDICT", "REVIEWS", "SYSTEM"]) {
     assert.ok(EVENT_GROUPS.includes(g as (typeof EVENT_GROUPS)[number]))
   }
 })
