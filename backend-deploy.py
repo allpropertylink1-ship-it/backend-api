@@ -174,8 +174,8 @@ x_unzip_path.write_text(x_unzip_php, encoding="utf-8")
 
 sftp_upload_batch = TMP_DIR / "_deploy_sftp_upload.txt"
 sftp_upload_batch.write_text(
-    f'put "{zip_path}" {DOCROOT}/_deploy.zip\n'
-    f'put "{x_unzip_path}" {DOCROOT}/x-unzip.php\n',
+    f'put "{str(zip_path).replace(chr(92), chr(47))}" {DOCROOT}/_deploy.zip\n'
+    f'put "{str(x_unzip_path).replace(chr(92), chr(47))}" {DOCROOT}/x-unzip.php\n',
     encoding="utf-8"
 )
 ok(STEP)
@@ -201,7 +201,7 @@ ok(STEP)
 STEP = "restart"
 sftp_restart_batch = TMP_DIR / "_deploy_sftp_restart.txt"
 sftp_restart_batch.write_text(
-    f'put "{restart_txt}" {DOCROOT}/tmp/restart.txt\n',
+    f'put "{str(restart_txt).replace(chr(92), chr(47))}" {DOCROOT}/tmp/restart.txt\n',
     encoding="utf-8"
 )
 if not run_sftp(sftp_restart_batch.read_text(encoding="utf-8").splitlines()):
@@ -223,6 +223,57 @@ if not health_ok:
     fail(STEP, "App did not come back healthy after 90+ seconds")
 
 ok(STEP, "Health 200")
+
+# Forced bootstrap runs `prisma db push`, which regenerates the Prisma client
+# AFTER the app already booted with the old client. A schema change then fails
+# queries until the app loads the new client, so wait for the bootstrap to
+# finish and restart once more.
+if not SKIP_FORCE:
+    STEP = "bootstrap-wait"
+    log_local = TMP_DIR / "remote-bootstrap.log"
+    log_remote = f"{DOCROOT}/logs/bootstrap.log"
+
+    def fetch_bootstrap_log() -> str:
+        try:
+            if log_local.exists():
+                log_local.unlink()
+            batch = TMP_DIR / "_deploy_sftp_log.txt"
+            batch.write_text(f'get {log_remote} "{str(log_local).replace(chr(92), chr(47))}"\n', encoding="utf-8")
+            run_sftp(batch.read_text(encoding="utf-8").splitlines())
+            return log_local.read_text(encoding="utf-8", errors="replace") if log_local.exists() else ""
+        except Exception:
+            return ""
+
+    before_log = fetch_bootstrap_log()
+    done_before = before_log.count("bootstrap completed")
+    print("   Waiting for bootstrap (db push, seed, prisma generate)...")
+    finished = False
+    for attempt in range(24):
+        time.sleep(10)
+        current = fetch_bootstrap_log()
+        if current.count("bootstrap completed") > done_before:
+            finished = True
+            break
+        if "STEP FAILED" in current[-(2000):] and current.count("bootstrap completed") == done_before:
+            print(f"   [WARN] bootstrap may have failed (poll {attempt+1})")
+    if not finished:
+        print("   [WARN] bootstrap did not report completion in 4 minutes; restarting anyway")
+    else:
+        ok(STEP, "Bootstrap completed")
+
+    STEP = "restart-reload"
+    if not run_sftp(sftp_restart_batch.read_text(encoding="utf-8").splitlines()):
+        fail(STEP, "Could not touch restart.txt for reload")
+    time.sleep(12)
+    reload_ok = False
+    for attempt in range(6):
+        if curl_status(f"{API_BASE}/api/health") == 200:
+            reload_ok = True
+            break
+        time.sleep(10)
+    if not reload_ok:
+        fail(STEP, "App did not come back healthy after reload restart")
+    ok(STEP, "Health 200 with the new Prisma client")
 
 # ── Step 7: Post-deploy verification ─────────────────────────────────────────
 STEP = "verify"

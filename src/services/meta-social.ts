@@ -720,6 +720,7 @@ export interface MetaHealth {
   checkedAt: string
   expiresAt: number | null
   expiresInDays: number | null
+  missingScopes?: string[]
   facebook: { ok: boolean; message: string }
   instagram: { ok: boolean; message: string }
   warning: string | null
@@ -762,6 +763,17 @@ export async function checkMetaHealth(): Promise<MetaHealth> {
       health.expiresAt = data.expires_at
       health.expiresInDays = Math.max(0, Math.floor((data.expires_at * 1000 - Date.now()) / (24 * 60 * 60 * 1000)))
     }
+    // Report missing posting scopes so the fix is clear in the admin banner.
+    const granted = Array.isArray((data as { scopes?: unknown }).scopes)
+      ? ((data as { scopes?: string[] }).scopes ?? [])
+      : null
+    if (granted) {
+      const required = ["pages_manage_posts", "pages_read_engagement", "instagram_basic", "instagram_content_publish"]
+      const missing = required.filter((scope) => !granted.includes(scope))
+      if (missing.length > 0) {
+        health.missingScopes = missing
+      }
+    }
     if (data.is_valid === false) {
       health.facebook = { ok: false, message: "Page access token is not valid" }
       health.instagram = { ok: false, message: "Page access token is not valid" }
@@ -790,7 +802,13 @@ export async function checkMetaHealth(): Promise<MetaHealth> {
       health.instagram = { ok: true, message: `Connected as @${String(igRes.data.username ?? instagramBusinessAccountId)}` }
     } else {
       const detail = (igRes.data?.error as { message?: string } | undefined)?.message
-      health.instagram = { ok: false, message: detail ?? `Instagram check failed (HTTP ${igRes.status})` }
+      const noAccess = /unsupported get request|missing permissions|does not exist/i.test(detail ?? "") || igRes.status === 400
+      health.instagram = {
+        ok: false,
+        message: noAccess
+          ? "The Page token cannot read the Instagram account. Reconnect the Facebook Page and grant instagram_basic and instagram_content_publish, and make sure the Instagram Business account is linked to the Page."
+          : detail ?? `Instagram check failed (HTTP ${igRes.status})`,
+      }
     }
   } else {
     health.instagram = { ok: false, message: "INSTAGRAM_BUSINESS_ACCOUNT_ID is not set" }
@@ -799,6 +817,9 @@ export async function checkMetaHealth(): Promise<MetaHealth> {
   health.ok = health.facebook.ok && health.instagram.ok
 
   const warnings: string[] = []
+  if (health.missingScopes && health.missingScopes.length > 0) {
+    warnings.push(`Meta token is missing permissions: ${health.missingScopes.join(", ")}. Reconnect the Facebook Page in Meta and grant them.`)
+  }
   if (!health.facebook.ok) warnings.push(`Facebook: ${health.facebook.message}`)
   if (!health.instagram.ok) warnings.push(`Instagram: ${health.instagram.message}`)
   if (health.expiresInDays !== null && health.expiresInDays <= 7) {
