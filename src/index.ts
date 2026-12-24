@@ -3,6 +3,8 @@ import { config } from "./config"
 import { prisma } from "./lib/prisma"
 import { getRedis, closeRedis } from "./lib/redis"
 import { startPurgeScheduler, runPurgeSweep } from "./lib/purge-sweep"
+import { startMetaQueue } from "./services/meta-queue"
+import { startMetaHealthCheck } from "./services/meta-social"
 import { requireAdmin } from "./middleware/admin"
 
 async function main() {
@@ -69,6 +71,21 @@ async function main() {
     console.log("Purge scheduler started (3-day retention, 6h interval)")
   } catch {
     console.warn("Purge scheduler failed to start — manual purge endpoints unaffected")
+  }
+
+  // Organic social share queue (Facebook, Instagram, TikTok), one post at a time.
+  try {
+    startMetaQueue()
+    console.log("Social share queue started")
+  } catch {
+    console.warn("Social share queue failed to start — sharing still works on demand")
+  }
+
+  // Token and account health check every 6 hours.
+  try {
+    startMetaHealthCheck()
+  } catch {
+    console.warn("Meta health check failed to start")
   }
 }
 

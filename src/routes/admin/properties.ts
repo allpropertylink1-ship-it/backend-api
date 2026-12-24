@@ -18,9 +18,19 @@ import {
 } from "../../lib/property-filters"
 import { getUploadsDir } from "../../lib/uploads"
 import { config } from "../../config"
-import { shareListingToMetaAll } from "../../services/meta-social"
-import { shareListingToTikTok, tiktokReady } from "../../services/tiktok-social"
-import { notifyListingSharedMeta } from "../../lib/listing-notifications"
+import {
+  autoShareApprovedProperties,
+  defaultSharePlatforms,
+  drainQueue,
+  enqueueShareJob,
+  parsePlatforms,
+  platformLabel,
+  removeMetaPostsForProperty,
+  syncMetaAfterPropertyEdit,
+  type SocialPlatform,
+} from "../../services/meta-queue"
+import { getMetaHealth } from "../../services/meta-social"
+import { tiktokReady } from "../../services/tiktok-social"
 
 const router = Router()
 
@@ -94,6 +104,9 @@ async function unlinkAdminFileIfOrphan(fileUrl: string | null | undefined, exclu
 async function purgePropertyById(propertyId: string, adminId: string, adminEmail: string | undefined, ip: string | undefined): Promise<{ title: string; agentId: string | null; city: string }> {
   const existing = await prisma.property.findUnique({ where: { id: propertyId } })
   if (!existing) throw Object.assign(new Error("Property not found"), { status: 404 })
+
+  // Remove Facebook/Instagram posts before the row (and its meta_posts) go away.
+  await removeMetaPostsForProperty(propertyId)
 
   const images = (Array.isArray(existing.images) ? (existing.images as unknown as string[]) : []) || []
   const coverImage = (existing as unknown as { coverImage: string | null }).coverImage ?? null
@@ -189,7 +202,7 @@ router.get("/", requireAdmin, requirePermission("properties", "read"), async (re
     const [properties, total, cities] = await Promise.all([
       prisma.property.findMany({
         where: where as any, orderBy: { createdAt: "desc" }, skip: (page - 1) * limit, take: limit,
-        select: { id: true, slug: true, title: true, description: true, price: true, currency: true, pricePeriod: true, propertyType: true, listingPurpose: true, subType: true, status: true, moderationStatus: true, address: true, city: true, region: true, country: true, bedrooms: true, bathrooms: true, area: true, plotSize: true, plotSizeUnit: true, features: true, isPublished: true, isFeatured: true, viewCount: true, createdAt: true, updatedAt: true, publishedAt: true, deletedAt: true, images: true, coverImage: true, hasMultipleUnits: true, unitMixDescription: true, units: { select: { id: true, configuration: true, label: true, bedrooms: true, bathrooms: true, area: true, price: true, pricePeriod: true, listingPurpose: true, availableUnits: true, status: true } }, agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true } }, metaPosts: { select: { id: true, platform: true, postId: true, postUrl: true, createdAt: true }, orderBy: { createdAt: "desc" } } },
+        select: { id: true, slug: true, title: true, description: true, price: true, currency: true, pricePeriod: true, propertyType: true, listingPurpose: true, subType: true, status: true, moderationStatus: true, address: true, city: true, region: true, country: true, bedrooms: true, bathrooms: true, area: true, plotSize: true, plotSizeUnit: true, features: true, isPublished: true, isFeatured: true, viewCount: true, createdAt: true, updatedAt: true, publishedAt: true, deletedAt: true, images: true, coverImage: true, hasMultipleUnits: true, unitMixDescription: true, units: { select: { id: true, configuration: true, label: true, bedrooms: true, bathrooms: true, area: true, price: true, pricePeriod: true, listingPurpose: true, availableUnits: true, status: true } }, agent: { select: { id: true, firstName: true, lastName: true, email: true, phone: true, avatar: true } }, metaPosts: { select: { id: true, platform: true, postId: true, postUrl: true, createdAt: true }, orderBy: { createdAt: "desc" } }, metaShareJobs: { select: { id: true, status: true, message: true, platforms: true, results: true, createdAt: true, finishedAt: true }, orderBy: { createdAt: "desc" }, take: 1 } },
       }),
       prisma.property.count({ where: where as any }),
       prisma.property.findMany({ where: { deletedAt: null }, select: { city: true }, distinct: ["city"], orderBy: { city: "asc" } }),
@@ -202,6 +215,37 @@ router.get("/", requireAdmin, requirePermission("properties", "read"), async (re
       res.status(400).json({ error: "Invalid search filter value. Check the search parameters and try again." })
       return
     }
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+/** Token and account health for Facebook/Instagram posting. Cached for 10 minutes. */
+router.get("/meta-health", requireAdmin, requirePermission("properties", "read"), async (_req: Request, res: Response) => {
+  try {
+    const health = await getMetaHealth()
+    res.json({ ...health, tiktokConnected: tiktokReady() })
+  } catch (error) {
+    console.error("[ADMIN/PROPERTIES]", "Meta health error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Could not check Meta connection" })
+  }
+})
+
+/** Recent organic social share jobs (newest first) for the admin panel. */
+router.get("/meta-jobs", requireAdmin, requirePermission("properties", "read"), async (req: Request, res: Response) => {
+  try {
+    const id = typeof req.query.propertyId === "string" ? req.query.propertyId : undefined
+    const active = req.query.active === "1"
+    const jobs = await prisma.metaShareJob.findMany({
+      where: {
+        ...(id ? { propertyId: id } : {}),
+        ...(active ? { status: { in: ["QUEUED", "POSTING"] } } : {}),
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    })
+    res.json({ jobs })
+  } catch (error) {
+    console.error("[ADMIN/PROPERTIES]", "Meta jobs list error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })
@@ -262,6 +306,23 @@ router.patch("/:id", requireAdmin, requirePermission("properties", "write"), asy
       await createNotification({ userId: property.agentId, title: "Property Approved", message: `Your listing "${property.title}" has been approved and published.`, type: "LISTING_APPROVED", link: "/dashboard/listings" })
       await emailListingVerdict(property, true)
     }
+
+    // Social sync: auto-post on a new approval, update posts after an edit,
+    // and remove posts when the listing is unpublished or rejected.
+    if (req.body.moderationStatus === "APPROVED" && property.moderationStatus !== "APPROVED") {
+      await autoShareApprovedProperties([{ id: property.id, title: property.title }])
+    }
+    if (req.body.isPublished === false || req.body.moderationStatus === "REJECTED") {
+      await removeMetaPostsForProperty(property.id)
+      // Remove any job still waiting for this listing.
+      await prisma.metaShareJob.updateMany({
+        where: { propertyId: property.id, status: { in: ["QUEUED", "POSTING"] } },
+        data: { status: "FAILED", message: "Listing was unpublished or rejected before sharing", finishedAt: new Date() },
+      })
+    }
+    if (req.body.coverImage !== undefined || req.body.images !== undefined) {
+      void syncMetaAfterPropertyEdit(property.id)
+    }
     if (property.agentId && req.body.moderationStatus === "REJECTED") {
       await createNotification({ userId: property.agentId, title: "Property Rejected", message: `Your listing "${property.title}" was rejected. Reason: ${req.body.rejectionReason || "N/A"}`, type: "LISTING_REJECTED", link: "/dashboard/listings" })
       await emailListingVerdict(property, false, req.body.rejectionReason ?? null)
@@ -282,6 +343,7 @@ router.post("/bulk", requireAdmin, requirePermission("properties", "write"), asy
     switch (action) {
       case "delete":
         await prisma.property.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: { deletedAt: new Date() } })
+        for (const id of ids) await removeMetaPostsForProperty(id)
         break
       case "restore":
         await prisma.property.updateMany({ where: { id: { in: ids }, deletedAt: { not: null } }, data: { deletedAt: null } })
@@ -312,17 +374,60 @@ router.post("/bulk", requireAdmin, requirePermission("properties", "write"), asy
         res.json({ success: true, affected: purged })
         return
       }
-      case "approve":
+      case "approve": {
+        const newlyApproved = await prisma.property.findMany({
+          where: { id: { in: ids }, deletedAt: null, moderationStatus: { not: "APPROVED" } },
+          select: { id: true, title: true },
+        })
         await prisma.property.updateMany({ where: { id: { in: ids } }, data: { moderationStatus: "APPROVED", isPublished: true, reviewedAt: new Date() } })
+        await autoShareApprovedProperties(newlyApproved)
         break
+      }
       case "reject":
         await prisma.property.updateMany({ where: { id: { in: ids } }, data: { moderationStatus: "REJECTED", reviewedAt: new Date() } })
+        for (const id of ids) await removeMetaPostsForProperty(id)
         break
+      case "share-meta": {
+        // Queue many listings at once. The worker posts them one by one and
+        // keeps the Instagram daily limit safe. Already-posted platforms are
+        // skipped unless force is true.
+        const force = (req.body as { force?: boolean }).force === true
+        const requested = parsePlatforms((req.body as { platforms?: unknown }).platforms)
+        const platforms: SocialPlatform[] = requested && requested.length > 0
+          ? requested
+          : defaultSharePlatforms()
+        const rows = await prisma.property.findMany({
+          where: { id: { in: ids }, deletedAt: null },
+          select: { id: true, title: true },
+        })
+        let queued = 0
+        let alreadyQueued = 0
+        let alreadyShared = 0
+        for (const row of rows) {
+          const r = await enqueueShareJob(row, platforms, force)
+          if (r.queued) queued += 1
+          else if (r.reason === "already_queued") alreadyQueued += 1
+          else if (r.reason === "already_shared") alreadyShared += 1
+        }
+        if (queued > 0) void drainQueue()
+        res.json({
+          success: true,
+          queued,
+          alreadyQueued,
+          alreadyShared,
+          affected: queued,
+          message: `${queued} listing${queued === 1 ? "" : "s"} queued for sharing` +
+            (alreadyQueued ? `, ${alreadyQueued} already queued` : "") +
+            (alreadyShared ? `, ${alreadyShared} already shared` : "") + ".",
+        })
+        return
+      }
       case "publish":
         await prisma.property.updateMany({ where: { id: { in: ids } }, data: { isPublished: true } })
         break
       case "unpublish":
         await prisma.property.updateMany({ where: { id: { in: ids } }, data: { isPublished: false } })
+        for (const id of ids) await removeMetaPostsForProperty(id)
         break
       default:
         res.status(400).json({ error: `Unknown action: ${action}` }); return
@@ -374,59 +479,87 @@ router.post("/:id/purge", requireAdmin, requirePermission("properties", "write")
   }
 })
 
-/** Best-effort organic Meta share (Facebook + Instagram) for a property. Never fails the admin flow. */
+/**
+ * Remove old Facebook/Instagram posts for a listing on demand.
+ * The local meta_posts rows are removed only after Meta accepts the delete.
+ */
+router.delete("/:id/share-meta", requireAdmin, requirePermission("properties", "write"), async (req: Request, res: Response) => {
+  try {
+    const propertyId = String(req.params.id)
+    const property = await prisma.property.findUnique({ where: { id: propertyId }, select: { id: true } })
+    if (!property) { res.status(404).json({ error: "Property not found" }); return }
+    const where = { propertyId, platform: { in: ["FACEBOOK", "INSTAGRAM"] } }
+    const before = await prisma.metaPost.count({ where })
+    await removeMetaPostsForProperty(propertyId)
+    const remaining = await prisma.metaPost.count({ where })
+    const removed = Math.max(0, before - remaining)
+    res.json({
+      success: true,
+      removed,
+      remaining,
+      message: remaining === 0 ? `Removed ${removed} social post${removed === 1 ? "" : "s"}.` : `Removed ${removed}. ${remaining} post record(s) still stored because Meta did not accept the delete.`,
+    })
+  } catch (error) {
+    console.error("[ADMIN/PROPERTIES]", "Remove share-meta error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+/**
+ * Queue an organic social share (Facebook + Instagram, plus TikTok when
+ * connected). Always answers at once; the queue worker does the posting.
+ * The per-platform duplicate guard lets a partially posted listing fill in
+ * the missing platform without force.
+ */
 router.post("/:id/share-meta", requireAdmin, requirePermission("properties", "write"), async (req: Request, res: Response) => {
   try {
     const property = await prisma.property.findUnique({
       where: { id: String(req.params.id) },
-      select: { id: true, title: true, description: true, city: true, slug: true, coverImage: true, images: true, listingPurpose: true },
+      select: { id: true, title: true },
     })
     if (!property) { res.status(404).json({ error: "Property not found" }); return }
 
-    // Duplicate guard: refuse a repeat post unless the caller explicitly forces
-    // it (the admin "Re-share to Meta" action sends force: true).
-    const force = (req.body as { force?: boolean } | undefined)?.force === true
-    if (!force) {
+    const body = (req.body ?? {}) as { force?: boolean; platforms?: unknown }
+    const force = body.force === true
+    const requested = parsePlatforms(body.platforms)
+    const platforms: SocialPlatform[] = requested && requested.length > 0
+      ? requested
+      : defaultSharePlatforms()
+
+    const result = await enqueueShareJob(property, platforms, force)
+
+    if (!result.queued) {
+      if (result.reason === "already_queued") {
+        res.status(202).json({
+          success: true,
+          queued: true,
+          jobId: result.jobId,
+          message: "This listing is already queued for sharing. It will post shortly.",
+        })
+        return
+      }
       const existing = await prisma.metaPost.findFirst({
         where: { propertyId: property.id },
         orderBy: { createdAt: "desc" },
         select: { platform: true, postUrl: true, createdAt: true },
       })
-      if (existing) {
-        res.status(409).json({
-          error: "This listing was already shared to Meta. Re-share explicitly to post again.",
-          alreadyShared: true,
-          platform: existing.platform,
-          postUrl: existing.postUrl,
-          createdAt: existing.createdAt,
-        })
-        return
-      }
+      res.status(409).json({
+        error: "This listing was already shared to Meta. Re-share explicitly to post again.",
+        alreadyShared: true,
+        platform: existing?.platform,
+        postUrl: existing?.postUrl,
+        createdAt: existing?.createdAt,
+      })
+      return
     }
 
-    const results = await shareListingToMetaAll(property as {
-      id: string
-      title: string
-      description: string
-      city: string
-      slug: string
-      coverImage?: string | null
-      images?: string | string[] | null
-      listingPurpose?: string | null
-    })
+    void drainQueue()
 
-    for (const r of results) {
-      console.log("[META]", "share result:", r.platform, r.ok ? "ok" : "failed", r.code, r.message, r.postUrl ?? "")
-    }
-    const posted = results.filter((r) => r.ok)
-    const platformLabel = (p: string) => (p === "FACEBOOK" ? "Facebook" : p === "INSTAGRAM" ? "Instagram" : p)
-    res.json({
+    res.status(202).json({
       success: true,
-      message: posted.length
-        ? `Shared to ${posted.map((r) => platformLabel(r.platform)).join(" + ")}.`
-        : "Share to Meta attempted — nothing was posted. " +
-          results.filter((r) => !r.ok).map((r) => `${r.platform}: ${r.code} ${r.message}`).join("; "),
-      results,
+      queued: true,
+      jobId: result.jobId,
+      message: `Queued for ${result.platforms.map(platformLabel).join(" + ")}. The list will show the result when it finishes.`,
     })
   } catch (error) {
     console.error("[ADMIN/PROPERTIES]", "Share-meta error:", error instanceof Error ? error.message : error)

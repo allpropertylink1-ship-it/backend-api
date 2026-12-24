@@ -21,6 +21,7 @@ import { getUploadsDir } from "../lib/uploads"
 import { runSavedSearchMatch, invalidateSavedSearchMatchesForProperty } from "../lib/saved-search-matcher"
 import { notifyPriceDropForFavorites, notifyRemovalForFavorites } from "../lib/saved-alerts"
 import { notifyViewMilestone, isViewMilestone } from "../lib/listing-notifications"
+import { removeMetaPostsForProperty, syncMetaAfterPropertyEdit } from "../services/meta-queue"
 import { featureFlagStore } from "../lib/feature-flags"
 import { rotateHomepage, propertyWhere, type HomepageSection } from "../lib/homepage-rotation"
 import * as crypto from "crypto"
@@ -773,6 +774,14 @@ router.patch("/:id", authenticate, rateLimitMiddleware({ max: 40, windowMs: 60 *
       try { await invalidateCache("properties", "properties:*") } catch {}
     }
 
+    // Keep old social posts in line with the edit: Facebook text is updated in
+    // place; Instagram captions cannot be edited, so the old post is removed
+    // and a fresh one is queued. Best-effort, never slows the edit response.
+    const socialFields = ["title", "description", "price", "currency", "bedrooms", "bathrooms", "coverImage", "images", "city", "listingPurpose"]
+    if (socialFields.some((key) => data[key] !== undefined) || unitsPatch !== null) {
+      void syncMetaAfterPropertyEdit(propertyId)
+    }
+
     // Favorites alerts: compare the pre-edit DECIMAL snapshot against the
     // FINAL headline price after the commit (unit edits recompute headline =
     // min unit price), so a drop from a unit change is caught too.
@@ -849,6 +858,9 @@ router.delete("/:id", authenticate, async (req: Request, res: Response) => {
       where: { id: propertyId },
       data: { deletedAt: new Date() },
     })
+
+    // Remove the listing's Facebook/Instagram posts from Meta too.
+    await removeMetaPostsForProperty(propertyId)
 
     try { await invalidateCache("properties", "properties:*") } catch {}
 
@@ -1076,6 +1088,11 @@ router.patch("/:id/status", authenticate, async (req: Request, res: Response) =>
 
     // Reset the availability ladder on any explicit status change
     await resetAvailabilityLadder(propertyId)
+
+    // Sold, rented or deactivated listings should not stay live on Meta.
+    if (["SOLD", "RENTED", "DEACTIVATE"].includes(normalizedAction)) {
+      await removeMetaPostsForProperty(propertyId)
+    }
 
     res.json({ success: true })
   } catch (error) {

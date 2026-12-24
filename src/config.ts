@@ -94,9 +94,14 @@ export const config = {
     appId: process.env.META_APP_ID || "",
     appSecret: process.env.META_APP_SECRET || "",
     apiVersion: process.env.META_API_VERSION || "v23.0",
+    // Organic post queue controls.
+    // Instagram allows 25 media publishes per rolling 24 hours.
+    instagramDailyLimit: Number(process.env.INSTAGRAM_DAILY_POST_LIMIT || 25),
+    // Wait between queued listings so Meta rate limits are not hit.
+    postIntervalMs: Number(process.env.META_POST_INTERVAL_MS || 30000),
   },
   tiktok: {
-    // Organic posting — TikTok Content Posting API (photo carousel, direct post).
+    // Organic posting â€” TikTok Content Posting API (photo carousel, direct post).
     clientKey: process.env.TIKTOK_CLIENT_KEY || "",
     clientSecret: process.env.TIKTOK_CLIENT_SECRET || "",
     // Must match the redirect URI registered in the TikTok app exactly.

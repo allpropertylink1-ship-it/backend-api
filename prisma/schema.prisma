@@ -454,6 +454,7 @@ model Property {
 
   claimListings ClaimListing[]
   metaPosts     MetaPost[]
+  metaShareJobs MetaShareJob[]
 
   propertyRequestResponses PropertyRequestResponse[]
   listingMatchAlerts       ListingMatchAlert[]
@@ -1066,6 +1067,29 @@ model MetaPost {
   @@index([propertyId])
   @@index([platform])
   @@map("meta_posts")
+}
+
+// One row per organic social share request (single listing or bulk).
+// The queue worker reads QUEUED rows, posts one listing at a time with rate
+// limits, and stores the per-platform result so failures stay visible.
+model MetaShareJob {
+  id            String    @id @default(uuid())
+  propertyId    String
+  property      Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  propertyTitle String
+  platforms     String    // comma list: FACEBOOK,INSTAGRAM,TIKTOK
+  force         Boolean   @default(false)
+  status        String    @default("QUEUED") // QUEUED | POSTING | DONE | PARTIAL | FAILED
+  message       String?
+  results       Json?
+  createdAt     DateTime  @default(now())
+  startedAt     DateTime?
+  finishedAt    DateTime?
+
+  @@index([propertyId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("meta_share_jobs")
 }
 
 // Meta paid-ad boost requests started from the admin Ads Manager.

@@ -1,5 +1,11 @@
+import * as fs from "fs"
+import * as path from "path"
 import { config } from "../config"
 import { prisma } from "../lib/prisma"
+import { getUploadsDir } from "../lib/uploads"
+
+let sharp: any = null
+try { sharp = require("sharp") } catch {}
 
 /**
  * Meta organic posting — free, via the Graph API.
@@ -26,6 +32,22 @@ export interface MetaPostResult {
   postUrl?: string
 }
 
+export interface MetaListing {
+  id: string
+  title: string
+  description: string
+  city: string
+  slug: string
+  coverImage?: string | null
+  images?: string | string[] | null
+  price?: number | string | null
+  currency?: string | null
+  listingPurpose?: string | null
+  bedrooms?: number | null
+  bathrooms?: number | null
+  propertyType?: string | null
+}
+
 /**
  * Meta rejects relative media paths ("picture should represent a valid URL"),
  * but listing cover images are stored as "/uploads/...". Resolve them against
@@ -46,23 +68,120 @@ function listingUrl(property: { city: string; slug: string }): string {
     .replace(/\s+/g, "-")}/${property.slug}`
 }
 
+/** Price + room facts shared by the Facebook and Instagram captions. */
+function listingFacts(property: MetaListing): string {
+  const parts: string[] = []
+  const rawPrice = property.price == null ? NaN : Number(property.price)
+  if (Number.isFinite(rawPrice) && rawPrice > 0) {
+    try {
+      const amount = new Intl.NumberFormat("en-KE", {
+        style: "currency",
+        currency: (property.currency || "KES").toUpperCase(),
+        maximumFractionDigits: 0,
+      }).format(rawPrice)
+      const suffix =
+        property.listingPurpose === "FOR_RENT_SHORT_TERM"
+          ? "/night"
+          : property.listingPurpose === "FOR_RENT_LONG_TERM"
+            ? "/month"
+            : ""
+      parts.push(`${amount}${suffix}`)
+    } catch {
+      parts.push(`${property.currency || "KES"} ${rawPrice}`)
+    }
+  }
+  if (property.bedrooms != null && Number(property.bedrooms) > 0) {
+    parts.push(`${property.bedrooms} bed${Number(property.bedrooms) === 1 ? "" : "s"}`)
+  }
+  if (property.bathrooms != null && Number(property.bathrooms) > 0) {
+    parts.push(`${property.bathrooms} bath${Number(property.bathrooms) === 1 ? "" : "s"}`)
+  }
+  if (property.city) parts.push(property.city)
+  return parts.join(" · ")
+}
+
+/** Facebook allows text with a clickable link, so use a longer version. */
+function facebookCaption(property: MetaListing): string {
+  const facts = listingFacts(property)
+  const desc = property.description || ""
+  return [
+    property.title,
+    facts,
+    `${desc.slice(0, 400)}${desc.length > 400 ? "…" : ""}`,
+    `View listing: ${listingUrl(property)}`,
+  ]
+    .filter((part) => part && part.trim().length > 0)
+    .join("\n\n")
+}
+
+/**
+ * Instagram captions are short and have no clickable link. The direct listing
+ * link goes in the first comment; the profile bio link should point to the site.
+ */
+function instagramCaption(property: MetaListing): string {
+  const facts = listingFacts(property)
+  const desc = property.description || ""
+  const cityTag = `#${String(property.city || "Kenya").replace(/[^a-zA-Z0-9]/g, "")}`
+  return [
+    property.title,
+    facts,
+    `${desc.slice(0, 180)}${desc.length > 180 ? "…" : ""}`,
+    "Full details: link in bio (direct link in first comment)",
+    `#AllPropertyLink #Kenya ${cityTag}`,
+  ]
+    .filter((part) => part && part.trim().length > 0)
+    .join("\n\n")
+}
+
 async function postJson(
   path: string,
   accessToken: string,
   body: Record<string, unknown>,
 ): Promise<{ ok: boolean; data?: Record<string, unknown>; status: number }> {
-  const controller = new AbortController()
-  const t = setTimeout(() => controller.abort(), 10000)
   // The Graph API needs the credential on every call; without it the request
   // goes out unauthenticated and fails with "An access token is required".
   const url = `${GRAPH_BASE}${path}${path.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(accessToken)}`
+  // One retry for transient failures (network error, HTTP 5xx). Meta sometimes
+  // resets a connection during a photo upload; retrying saves the whole post.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = new AbortController()
+    const t = setTimeout(() => controller.abort(), 20000)
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      })
+      const text = await res.text()
+      let data: Record<string, unknown>
+      try {
+        data = JSON.parse(text)
+      } catch {
+        if (res.status >= 500 && attempt === 0) continue
+        return { ok: false, status: res.status }
+      }
+      if (res.status >= 500 && attempt === 0) continue
+      return { ok: res.ok && !data.error, data, status: res.status }
+    } catch {
+      if (attempt === 0) continue
+      return { ok: false, status: 0 }
+    } finally {
+      clearTimeout(t)
+    }
+  }
+  return { ok: false, status: 0 }
+}
+
+async function getJson(
+  path: string,
+  accessToken: string,
+): Promise<{ ok: boolean; data?: Record<string, unknown>; status: number }> {
+  const url = `${GRAPH_BASE}${path}${path.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(accessToken)}`
+  const controller = new AbortController()
+  const t = setTimeout(() => controller.abort(), 10000)
   try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    })
+    const res = await fetch(url, { method: "GET", signal: controller.signal })
     const text = await res.text()
     let data: Record<string, unknown>
     try {
@@ -98,15 +217,110 @@ async function persistMetaPost(entry: {
   }
 }
 
-async function postToFacebook(property: {
-  id: string
-  title: string
-  description: string
-  city: string
-  slug: string
-  coverImage?: string | null
-  images?: string | string[] | null
-}): Promise<MetaPostResult> {
+// ---------------------------------------------------------------------------
+// Instagram image validation
+// Rules from Meta: JPEG only, aspect ratio 4:5 (0.8) to 1.91:1, under 8 MB.
+// ---------------------------------------------------------------------------
+
+const IG_MAX_BYTES = 8 * 1024 * 1024
+const IG_MIN_RATIO = 4 / 5
+const IG_MAX_RATIO = 1.91
+
+function localPathForUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url)
+    if (!parsed.pathname.startsWith("/uploads/")) return null
+    const relative = parsed.pathname.replace(/^\/uploads\//, "")
+    const uploadsDir = getUploadsDir()
+    const resolved = path.resolve(path.join(uploadsDir, relative))
+    if (!resolved.startsWith(path.resolve(uploadsDir))) return null
+    return resolved
+  } catch {
+    return null
+  }
+}
+
+async function checkInstagramImage(url: string): Promise<{ ok: boolean; reason?: string }> {
+  const local = localPathForUrl(url)
+  if (local) {
+    if (!fs.existsSync(local)) return { ok: false, reason: "file is missing on the server" }
+    try {
+      const stat = fs.statSync(local)
+      if (stat.size > IG_MAX_BYTES) return { ok: false, reason: "file is larger than 8 MB" }
+    } catch {
+      return { ok: false, reason: "file cannot be read" }
+    }
+    if (sharp) {
+      try {
+        const meta = await sharp(local).metadata()
+        const format = String(meta.format || "").toLowerCase()
+        if (format !== "jpeg" && format !== "jpg") {
+          return { ok: false, reason: `must be JPEG (found ${format || "unknown"})` }
+        }
+        if (meta.width && meta.height) {
+          const ratio = meta.width / meta.height
+          if (ratio < IG_MIN_RATIO - 0.001 || ratio > IG_MAX_RATIO + 0.001) {
+            return {
+              ok: false,
+              reason: `aspect ratio ${ratio.toFixed(2)}:1 is outside 4:5 to 1.91:1 (${meta.width}x${meta.height})`,
+            }
+          }
+        }
+        return { ok: true }
+      } catch {
+        return { ok: false, reason: "image format could not be read" }
+      }
+    }
+    const ext = path.extname(local).toLowerCase()
+    if (ext !== ".jpg" && ext !== ".jpeg") return { ok: false, reason: `must be JPEG (found ${ext || "unknown"})` }
+    return { ok: true }
+  }
+
+  // Remote image: check type and size with a HEAD request. Dimensions are unknown.
+  const controller = new AbortController()
+  const t = setTimeout(() => controller.abort(), 8000)
+  try {
+    const res = await fetch(url, { method: "HEAD", signal: controller.signal })
+    if (!res.ok) return { ok: true } // let Meta report the real error
+    const type = (res.headers.get("content-type") || "").toLowerCase()
+    if (type && !type.includes("image/jpeg") && !type.includes("image/jpg")) {
+      return { ok: false, reason: `must be JPEG (server reports ${type})` }
+    }
+    const length = Number(res.headers.get("content-length") || 0)
+    if (length > IG_MAX_BYTES) return { ok: false, reason: "file is larger than 8 MB" }
+    return { ok: true }
+  } catch {
+    return { ok: true }
+  } finally {
+    clearTimeout(t)
+  }
+}
+
+async function validateInstagramImages(
+  urls: string[],
+): Promise<{ valid: string[]; skipped: Array<{ url: string; reason: string }> }> {
+  const valid: string[] = []
+  const skipped: Array<{ url: string; reason: string }> = []
+  for (const url of urls) {
+    const check = await checkInstagramImage(url)
+    if (check.ok) valid.push(url)
+    else skipped.push({ url, reason: check.reason || "failed Instagram image rules" })
+  }
+  return { valid, skipped }
+}
+
+/** Post the direct listing link as the first comment (best-effort). */
+async function commentOnInstagram(mediaId: string, message: string): Promise<void> {
+  const { pageAccessToken, apiVersion } = config.meta
+  if (!pageAccessToken) return
+  const res = await postJson(`/${apiVersion}/${mediaId}/comments`, pageAccessToken, { message })
+  if (!res.ok) {
+    const detail = (res.data?.error as { message?: string } | undefined)?.message
+    console.warn("[META]", "Instagram first comment failed:", res.status, detail ?? "no detail")
+  }
+}
+
+async function postToFacebook(property: MetaListing): Promise<MetaPostResult> {
   const { pageAccessToken, pageId, apiVersion } = config.meta
   if (!pageAccessToken || !pageId) {
     return {
@@ -117,13 +331,13 @@ async function postToFacebook(property: {
     }
   }
 
-  const message = `${property.title}\n\n${property.description.slice(0, 200)}${property.description.length > 200 ? "…" : ""}\n\nView listing: ${listingUrl(property)}`
+  const message = facebookCaption(property)
 
   // Collect all image URLs: coverImage first, then additional images
   const allImages: string[] = []
   const coverUrl = absoluteMediaUrl(property.coverImage)
   if (coverUrl) allImages.push(coverUrl)
-  
+
   const additionalImages = Array.isArray(property.images) ? property.images : []
   for (const img of additionalImages) {
     const url = absoluteMediaUrl(img)
@@ -204,15 +418,7 @@ async function postToFacebook(property: {
   return { platform: "FACEBOOK", ok: true, code: "OK", message: "Posted to Facebook", postId, postUrl }
 }
 
-async function postToInstagram(property: {
-  id: string
-  title: string
-  description: string
-  city: string
-  slug: string
-  coverImage?: string | null
-  images?: string | string[] | null
-}): Promise<MetaPostResult> {
+async function postToInstagram(property: MetaListing): Promise<MetaPostResult> {
   const {
     pageAccessToken,
     instagramBusinessAccountId,
@@ -231,7 +437,7 @@ async function postToInstagram(property: {
   const allImages: string[] = []
   const coverUrl = absoluteMediaUrl(property.coverImage)
   if (coverUrl) allImages.push(coverUrl)
-  
+
   const additionalImages = Array.isArray(property.images) ? property.images : []
   for (const img of additionalImages) {
     const url = absoluteMediaUrl(img)
@@ -247,15 +453,32 @@ async function postToInstagram(property: {
     }
   }
 
-  const caption = `${property.title}\n\n${property.description.slice(0, 180)}${property.description.length > 180 ? "…" : ""}\n\nLink in bio: ${listingUrl(property)}`
+  // Validate each image: JPEG, 4:5 to 1.91:1, under 8 MB.
+  const checked = await validateInstagramImages(allImages)
+  for (const skip of checked.skipped) {
+    console.warn("[META]", "Instagram image skipped:", skip.url, "-", skip.reason)
+  }
+  if (checked.valid.length === 0) {
+    return {
+      platform: "INSTAGRAM",
+      ok: false,
+      code: "NO_VALID_IMAGE",
+      message: `No Instagram-ready photo (needs JPEG, 4:5 to 1.91:1, under 8 MB). ${checked.skipped[0]?.reason ?? ""}`.trim(),
+    }
+  }
+
+  // Instagram carousels allow at most 10 items. Extra photos are dropped.
+  const igImages = checked.valid.slice(0, 10)
+  const caption = instagramCaption(property)
+  const listingLink = listingUrl(property)
 
   // For single image, use simple flow
-  if (allImages.length === 1) {
+  if (igImages.length === 1) {
     const container = await postJson(
       `/${apiVersion}/${instagramBusinessAccountId}/media`,
       pageAccessToken,
       {
-        image_url: allImages[0],
+        image_url: igImages[0],
         caption,
       },
     )
@@ -285,6 +508,7 @@ async function postToInstagram(property: {
 
     const postId = String(published.data.id)
     const postUrl = `https://www.instagram.com/p/${postId}`
+    await commentOnInstagram(postId, `View listing: ${listingLink}`)
     await persistMetaPost({ propertyId: property.id, platform: "INSTAGRAM", postId, postUrl })
     console.log("[META]", "Posted to Instagram (single):", postId)
     return { platform: "INSTAGRAM", ok: true, code: "OK", message: "Posted to Instagram", postId, postUrl }
@@ -293,7 +517,7 @@ async function postToInstagram(property: {
   // For multiple images: create carousel
   // Step 1: create child containers for each image
   const childIds: string[] = []
-  for (const imageUrl of allImages) {
+  for (const imageUrl of igImages) {
     const child = await postJson(
       `/${apiVersion}/${instagramBusinessAccountId}/media`,
       pageAccessToken,
@@ -358,6 +582,7 @@ async function postToInstagram(property: {
 
   const postId = String(published.data.id)
   const postUrl = `https://www.instagram.com/p/${postId}`
+  await commentOnInstagram(postId, `View listing: ${listingLink}`)
   await persistMetaPost({ propertyId: property.id, platform: "INSTAGRAM", postId, postUrl })
   console.log("[META]", "Posted to Instagram (carousel):", postId, `(${childIds.length} images)`)
   return { platform: "INSTAGRAM", ok: true, code: "OK", message: "Posted to Instagram", postId, postUrl }
@@ -368,15 +593,7 @@ async function postToInstagram(property: {
  * Fire-and-safe: never throws; results are returned so callers can log them.
  */
 export async function shareListingToMeta(
-  property: {
-    id: string
-    title: string
-    description: string
-    city: string
-    slug: string
-    coverImage?: string | null
-    images?: string | string[] | null
-  },
+  property: MetaListing,
   platforms: ("FACEBOOK" | "INSTAGRAM")[],
 ): Promise<MetaPostResult[]> {
   if (platforms.length === 0) return []
@@ -397,16 +614,228 @@ export async function shareListingToMeta(
  * Post a listing organically to both Facebook and Instagram (best-effort).
  * Returns the combined results.
  */
-export async function shareListingToMetaAll(
-  property: {
-    id: string
-    title: string
-    description: string
-    city: string
-    slug: string
-    coverImage?: string | null
-    images?: string | string[] | null
-  },
-): Promise<MetaPostResult[]> {
+export async function shareListingToMetaAll(property: MetaListing): Promise<MetaPostResult[]> {
   return shareListingToMeta(property, ["FACEBOOK", "INSTAGRAM"])
+}
+
+// ---------------------------------------------------------------------------
+// Removing and updating old posts
+// ---------------------------------------------------------------------------
+
+/**
+ * Delete stored Facebook/Instagram posts for a listing from Meta and from the
+ * local meta_posts table. Best-effort: rows are removed only after Meta accepts
+ * the delete or reports the post is already gone. TikTok posts are left alone.
+ */
+export async function deleteMetaPostsForProperty(
+  propertyId: string,
+  platforms: string[] = ["FACEBOOK", "INSTAGRAM"],
+): Promise<{ removed: number; failed: number }> {
+  const { pageAccessToken, apiVersion } = config.meta
+  let removed = 0
+  let failed = 0
+  let posts: Array<{ id: string; platform: string; postId: string }> = []
+  try {
+    posts = await prisma.metaPost.findMany({
+      where: { propertyId, platform: { in: platforms.filter((p) => p === "FACEBOOK" || p === "INSTAGRAM") } },
+      select: { id: true, platform: true, postId: true },
+    })
+  } catch (error) {
+    console.error("[META]", "Load posts to delete failed:", error instanceof Error ? error.message : error)
+    return { removed: 0, failed: 0 }
+  }
+  for (const post of posts) {
+    let gone = false
+    if (!pageAccessToken) {
+      // Nothing can be removed at Meta without a token; keep the row.
+      failed += 1
+      continue
+    }
+    const controller = new AbortController()
+    const t = setTimeout(() => controller.abort(), 15000)
+    try {
+      const url = `${GRAPH_BASE}/${apiVersion}/${encodeURIComponent(post.postId)}?access_token=${encodeURIComponent(pageAccessToken)}`
+      const res = await fetch(url, { method: "DELETE", signal: controller.signal })
+      const text = await res.text()
+      let data: Record<string, unknown> = {}
+      try { data = JSON.parse(text) } catch {}
+      const err = data.error as { code?: number; message?: string } | undefined
+      // 100/803 (object does not exist) means the post is already gone.
+      if (res.ok && !err) gone = true
+      else if (err && (err.code === 100 || err.code === 803)) gone = true
+      else console.warn("[META]", "Delete post failed:", post.platform, post.postId, res.status, err?.message ?? "no detail")
+    } catch (error) {
+      console.warn("[META]", "Delete post error:", post.platform, post.postId, error instanceof Error ? error.message : error)
+    } finally {
+      clearTimeout(t)
+    }
+    if (gone) {
+      try {
+        await prisma.metaPost.delete({ where: { id: post.id } })
+        removed += 1
+      } catch {
+        failed += 1
+      }
+    } else {
+      failed += 1
+    }
+  }
+  return { removed, failed }
+}
+
+/**
+ * Facebook Page post text can be edited in place. Instagram captions cannot be
+ * edited through the API, so only Facebook is updated here.
+ */
+export async function updateFacebookPostMessage(propertyId: string, property: MetaListing): Promise<void> {
+  const { pageAccessToken, apiVersion } = config.meta
+  if (!pageAccessToken) return
+  let posts: Array<{ postId: string }> = []
+  try {
+    posts = await prisma.metaPost.findMany({
+      where: { propertyId, platform: "FACEBOOK" },
+      select: { postId: true },
+    })
+  } catch {
+    return
+  }
+  if (posts.length === 0) return
+  const message = facebookCaption(property)
+  for (const post of posts) {
+    const res = await postJson(`/${apiVersion}/${encodeURIComponent(post.postId)}`, pageAccessToken, { message })
+    if (!res.ok) {
+      const detail = (res.data?.error as { message?: string } | undefined)?.message
+      console.warn("[META]", "Facebook post update failed:", post.postId, res.status, detail ?? "no detail")
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Token health check
+// ---------------------------------------------------------------------------
+
+export interface MetaHealth {
+  configured: boolean
+  ok: boolean
+  checkedAt: string
+  expiresAt: number | null
+  expiresInDays: number | null
+  facebook: { ok: boolean; message: string }
+  instagram: { ok: boolean; message: string }
+  warning: string | null
+}
+
+let cachedHealth: MetaHealth | null = null
+
+export function getCachedMetaHealth(): MetaHealth | null {
+  return cachedHealth
+}
+
+/** Check token validity and both account IDs against the Graph API. */
+export async function checkMetaHealth(): Promise<MetaHealth> {
+  const { pageAccessToken, pageId, instagramBusinessAccountId, apiVersion, appId, appSecret } = config.meta
+  const checkedAt = new Date().toISOString()
+  const health: MetaHealth = {
+    configured: Boolean(pageAccessToken && pageId),
+    ok: false,
+    checkedAt,
+    expiresAt: null,
+    expiresInDays: null,
+    facebook: { ok: false, message: "Not configured" },
+    instagram: { ok: false, message: "Not configured" },
+    warning: null,
+  }
+  if (!pageAccessToken || !pageId) {
+    health.warning = "Facebook/Instagram posting is not configured (missing token or Page ID)."
+    cachedHealth = health
+    return health
+  }
+
+  // Token expiry via debug_token (needs app id + secret).
+  if (appId && appSecret) {
+    const res = await getJson(
+      `/${apiVersion}/debug_token?input_token=${encodeURIComponent(pageAccessToken)}`,
+      `${appId}|${appSecret}`,
+    )
+    const data = (res.data?.data as { is_valid?: boolean; expires_at?: number } | undefined) ?? {}
+    if (data.expires_at) {
+      health.expiresAt = data.expires_at
+      health.expiresInDays = Math.max(0, Math.floor((data.expires_at * 1000 - Date.now()) / (24 * 60 * 60 * 1000)))
+    }
+    if (data.is_valid === false) {
+      health.facebook = { ok: false, message: "Page access token is not valid" }
+      health.instagram = { ok: false, message: "Page access token is not valid" }
+      health.warning = "Meta Page access token is no longer valid. Reconnect the Page token."
+      cachedHealth = health
+      return health
+    }
+  }
+
+  // Facebook Page access.
+  const pageRes = await getJson(`/${apiVersion}/${encodeURIComponent(pageId)}?fields=id,name`, pageAccessToken)
+  if (pageRes.ok && pageRes.data) {
+    health.facebook = { ok: true, message: `Connected to ${String(pageRes.data.name ?? pageId)}` }
+  } else {
+    const detail = (pageRes.data?.error as { message?: string } | undefined)?.message
+    health.facebook = { ok: false, message: detail ?? `Page check failed (HTTP ${pageRes.status})` }
+  }
+
+  // Instagram business account access.
+  if (instagramBusinessAccountId) {
+    const igRes = await getJson(
+      `/${apiVersion}/${encodeURIComponent(instagramBusinessAccountId)}?fields=id,username`,
+      pageAccessToken,
+    )
+    if (igRes.ok && igRes.data) {
+      health.instagram = { ok: true, message: `Connected as @${String(igRes.data.username ?? instagramBusinessAccountId)}` }
+    } else {
+      const detail = (igRes.data?.error as { message?: string } | undefined)?.message
+      health.instagram = { ok: false, message: detail ?? `Instagram check failed (HTTP ${igRes.status})` }
+    }
+  } else {
+    health.instagram = { ok: false, message: "INSTAGRAM_BUSINESS_ACCOUNT_ID is not set" }
+  }
+
+  health.ok = health.facebook.ok && health.instagram.ok
+
+  const warnings: string[] = []
+  if (!health.facebook.ok) warnings.push(`Facebook: ${health.facebook.message}`)
+  if (!health.instagram.ok) warnings.push(`Instagram: ${health.instagram.message}`)
+  if (health.expiresInDays !== null && health.expiresInDays <= 7) {
+    warnings.push(
+      health.expiresInDays <= 0
+        ? "Meta Page access token expires today."
+        : `Meta Page access token expires in ${health.expiresInDays} day${health.expiresInDays === 1 ? "" : "s"}.`,
+    )
+  }
+  health.warning = warnings.length > 0 ? warnings.join(" ") : null
+  cachedHealth = health
+  return health
+}
+
+/** Return the cached result when it is fresh (10 minutes), else run a check. */
+export async function getMetaHealth(maxAgeMs = 10 * 60 * 1000): Promise<MetaHealth> {
+  if (cachedHealth && Date.now() - new Date(cachedHealth.checkedAt).getTime() < maxAgeMs) {
+    return cachedHealth
+  }
+  return checkMetaHealth()
+}
+
+let healthTimer: NodeJS.Timeout | null = null
+
+/** Periodic token check every 6 hours; logs a warning when it fails. */
+export function startMetaHealthCheck(): void {
+  if (healthTimer) return
+  const run = () => {
+    void checkMetaHealth()
+      .then((health) => {
+        if (health.warning) console.warn("[META/HEALTH]", health.warning)
+        else console.log("[META/HEALTH]", "Token and accounts OK")
+      })
+      .catch((error) => console.error("[META/HEALTH]", "Check failed:", error instanceof Error ? error.message : error))
+  }
+  const initial = setTimeout(run, 60000)
+  initial.unref?.()
+  healthTimer = setInterval(run, 6 * 60 * 60 * 1000)
+  healthTimer.unref?.()
 }
