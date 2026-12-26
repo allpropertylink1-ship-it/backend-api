@@ -197,6 +197,88 @@ async function getJson(
   }
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+type GraphErr = {
+  message?: string
+  code?: number
+  error_subcode?: number
+  error_user_msg?: string
+  error_user_title?: string
+}
+
+/** Readable Meta error detail, e.g. "Media not ready · code 9007/2207027". */
+function describeGraphError(res: { status: number; data?: Record<string, unknown> }): string {
+  const err = res.data?.error as GraphErr | undefined
+  if (!err) return res.status ? `HTTP ${res.status}` : "network error"
+  const parts: string[] = []
+  if (err.message) parts.push(err.message)
+  if (err.error_user_msg && err.error_user_msg !== err.message) parts.push(err.error_user_msg)
+  const code = [err.code, err.error_subcode].filter((v) => v != null).join("/")
+  if (code) parts.push(`code ${code}`)
+  return parts.join(" · ") || `HTTP ${res.status}`
+}
+
+/** True when Meta says the media container is not ready to publish yet. */
+function isNotReadyError(res: { status: number; data?: Record<string, unknown> }): boolean {
+  const err = res.data?.error as GraphErr | undefined
+  if (!err) return false
+  if (err.code === 9007 || err.error_subcode === 2207027) return true
+  const text = `${err.message ?? ""} ${err.error_user_msg ?? ""}`
+  return /not available|not ready|in progress|being processed|try again/i.test(text)
+}
+
+/**
+ * Instagram processes media containers in the background. Publishing before
+ * the container is FINISHED fails with "Media ID is not available" (code 9007).
+ * Poll the container status until Meta says it is ready.
+ */
+async function waitForInstagramContainer(
+  containerId: string,
+  accessToken: string,
+  label: string,
+  timeoutMs = 90_000,
+): Promise<{ ok: boolean; detail?: string }> {
+  const { apiVersion } = config.meta
+  const deadline = Date.now() + timeoutMs
+  let last = ""
+  while (Date.now() < deadline) {
+    const res = await getJson(`/${apiVersion}/${containerId}?fields=status_code,status`, accessToken)
+    const code = String(res.data?.status_code ?? "").toUpperCase()
+    const status = String(res.data?.status ?? "")
+    if (status) last = status
+    if (code === "FINISHED" || code === "PUBLISHED") return { ok: true }
+    if (code === "ERROR" || code === "EXPIRED") {
+      return { ok: false, detail: status || code }
+    }
+    await sleep(2000)
+  }
+  return { ok: false, detail: last || `${label} was not ready after ${Math.round(timeoutMs / 1000)}s` }
+}
+
+/** Publish a ready container. Retries briefly if Meta says the media is not ready yet. */
+async function publishInstagramContainer(
+  instagramBusinessAccountId: string,
+  creationId: string,
+  accessToken: string,
+  label: string,
+): Promise<{ ok: boolean; postId?: string; detail?: string }> {
+  const { apiVersion } = config.meta
+  let detail = ""
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const res = await postJson(`/${apiVersion}/${instagramBusinessAccountId}/media_publish`, accessToken, {
+      creation_id: creationId,
+    })
+    if (res.ok && res.data?.id) {
+      return { ok: true, postId: String(res.data.id) }
+    }
+    detail = describeGraphError(res)
+    if (!isNotReadyError(res) || attempt === 3) break
+    await sleep(4000 * (attempt + 1))
+  }
+  return { ok: false, detail: detail || `${label} publish failed` }
+}
+
 async function persistMetaPost(entry: {
   propertyId: string
   platform: "FACEBOOK" | "INSTAGRAM"
@@ -418,6 +500,60 @@ async function postToFacebook(property: MetaListing): Promise<MetaPostResult> {
   return { platform: "FACEBOOK", ok: true, code: "OK", message: "Posted to Facebook", postId, postUrl }
 }
 
+async function publishSingleInstagramPhoto(
+  instagramBusinessAccountId: string,
+  accessToken: string,
+  imageUrl: string,
+  caption: string,
+  listingLink: string,
+  property: MetaListing,
+): Promise<MetaPostResult> {
+  const { apiVersion } = config.meta
+  const container = await postJson(`/${apiVersion}/${instagramBusinessAccountId}/media`, accessToken, {
+    image_url: imageUrl,
+    caption,
+  })
+  if (!container.ok || !container.data?.id) {
+    const detail = describeGraphError(container)
+    console.error("[META]", "Instagram media container creation failed:", container.status, detail)
+    return {
+      platform: "INSTAGRAM",
+      ok: false,
+      code: `HTTP_${container.status}`,
+      message: `Instagram photo preparation failed: ${detail}`,
+    }
+  }
+
+  const creationId = String(container.data.id)
+  const ready = await waitForInstagramContainer(creationId, accessToken, "Instagram photo")
+  if (!ready.ok) {
+    return {
+      platform: "INSTAGRAM",
+      ok: false,
+      code: "MEDIA_NOT_READY",
+      message: `Instagram photo was not ready to publish: ${ready.detail ?? "not ready"}`,
+    }
+  }
+
+  const published = await publishInstagramContainer(instagramBusinessAccountId, creationId, accessToken, "Instagram photo")
+  if (!published.ok || !published.postId) {
+    console.error("[META]", "Instagram photo publish failed:", published.detail ?? "no detail")
+    return {
+      platform: "INSTAGRAM",
+      ok: false,
+      code: "PUBLISH_FAILED",
+      message: `Instagram publish failed: ${published.detail ?? "unknown error"}`,
+    }
+  }
+
+  const postId = published.postId
+  const postUrl = `https://www.instagram.com/p/${postId}`
+  await commentOnInstagram(postId, `View listing: ${listingLink}`)
+  await persistMetaPost({ propertyId: property.id, platform: "INSTAGRAM", postId, postUrl })
+  console.log("[META]", "Posted to Instagram (single):", postId)
+  return { platform: "INSTAGRAM", ok: true, code: "OK", message: "Posted to Instagram", postId, postUrl }
+}
+
 async function postToInstagram(property: MetaListing): Promise<MetaPostResult> {
   const {
     pageAccessToken,
@@ -472,115 +608,97 @@ async function postToInstagram(property: MetaListing): Promise<MetaPostResult> {
   const caption = instagramCaption(property)
   const listingLink = listingUrl(property)
 
-  // For single image, use simple flow
+  // Single photo: one container, wait until ready, then publish.
   if (igImages.length === 1) {
-    const container = await postJson(
-      `/${apiVersion}/${instagramBusinessAccountId}/media`,
-      pageAccessToken,
-      {
-        image_url: igImages[0],
-        caption,
-      },
-    )
-    if (!container.ok || !container.data) {
-      return {
-        platform: "INSTAGRAM",
-        ok: false,
-        code: `HTTP_${container.status}`,
-        message: "Instagram media container creation failed",
-      }
-    }
-
-    const creationId = String(container.data.id)
-    const published = await postJson(
-      `/${apiVersion}/${instagramBusinessAccountId}/media_publish`,
-      pageAccessToken,
-      { creation_id: creationId },
-    )
-    if (!published.ok || !published.data) {
-      return {
-        platform: "INSTAGRAM",
-        ok: false,
-        code: `HTTP_${published.status}`,
-        message: "Instagram media publish failed",
-      }
-    }
-
-    const postId = String(published.data.id)
-    const postUrl = `https://www.instagram.com/p/${postId}`
-    await commentOnInstagram(postId, `View listing: ${listingLink}`)
-    await persistMetaPost({ propertyId: property.id, platform: "INSTAGRAM", postId, postUrl })
-    console.log("[META]", "Posted to Instagram (single):", postId)
-    return { platform: "INSTAGRAM", ok: true, code: "OK", message: "Posted to Instagram", postId, postUrl }
+    return publishSingleInstagramPhoto(instagramBusinessAccountId, pageAccessToken, igImages[0], caption, listingLink, property)
   }
 
-  // For multiple images: create carousel
-  // Step 1: create child containers for each image
-  const childIds: string[] = []
+  // Multiple photos: create one child container per photo.
+  const accepted: Array<{ id: string; url: string }> = []
+  const childErrors: string[] = []
   for (const imageUrl of igImages) {
-    const child = await postJson(
-      `/${apiVersion}/${instagramBusinessAccountId}/media`,
-      pageAccessToken,
-      {
-        image_url: imageUrl,
-        is_carousel_item: true,
-      },
-    )
-    if (!child.ok || !child.data) {
-      const detail = (child.data?.error as { message?: string } | undefined)?.message
-      console.error("[META]", "Instagram carousel item creation failed:", child.status, detail ?? "no error detail")
-      // Continue with other images
+    const child = await postJson(`/${apiVersion}/${instagramBusinessAccountId}/media`, pageAccessToken, {
+      image_url: imageUrl,
+      is_carousel_item: true,
+    })
+    if (!child.ok || !child.data?.id) {
+      const detail = describeGraphError(child)
+      console.error("[META]", "Instagram carousel item creation failed:", child.status, detail)
+      childErrors.push(detail)
       continue
     }
-    childIds.push(String(child.data.id))
+    accepted.push({ id: String(child.data.id), url: imageUrl })
   }
 
-  if (childIds.length === 0) {
+  if (accepted.length === 0) {
     return {
       platform: "INSTAGRAM",
       ok: false,
       code: "NO_CAROUSEL_ITEMS",
-      message: "Failed to create any carousel items for Instagram",
+      message: `Instagram could not accept any photo: ${childErrors[0] ?? "no detail"}`,
     }
   }
 
-  // Step 2: create parent carousel container
-  const parent = await postJson(
-    `/${apiVersion}/${instagramBusinessAccountId}/media`,
-    pageAccessToken,
-    {
-      media_type: "CAROUSEL",
-      children: childIds,
-      caption,
-    },
-  )
-  if (!parent.ok || !parent.data) {
+  // A carousel needs at least two items. If only one photo was accepted, post it alone.
+  if (accepted.length === 1) {
+    return publishSingleInstagramPhoto(instagramBusinessAccountId, pageAccessToken, accepted[0].url, caption, listingLink, property)
+  }
+
+  // Wait until Meta finishes processing every carousel item.
+  for (const item of accepted) {
+    const ready = await waitForInstagramContainer(item.id, pageAccessToken, "Instagram carousel item")
+    if (!ready.ok) {
+      return {
+        platform: "INSTAGRAM",
+        ok: false,
+        code: "CAROUSEL_ITEM_NOT_READY",
+        message: `Instagram could not process a carousel photo: ${ready.detail ?? "not ready"}`,
+      }
+    }
+  }
+
+  const childIds = accepted.map((item) => item.id)
+
+  // Parent carousel container.
+  const parent = await postJson(`/${apiVersion}/${instagramBusinessAccountId}/media`, pageAccessToken, {
+    media_type: "CAROUSEL",
+    children: childIds,
+    caption,
+  })
+  if (!parent.ok || !parent.data?.id) {
+    const detail = describeGraphError(parent)
+    console.error("[META]", "Instagram carousel container creation failed:", parent.status, detail)
     return {
       platform: "INSTAGRAM",
       ok: false,
       code: `HTTP_${parent.status}`,
-      message: "Instagram carousel container creation failed",
+      message: `Instagram carousel preparation failed: ${detail}`,
     }
   }
 
   const creationId = String(parent.data.id)
-
-  // Step 3: publish the carousel
-  const published = await postJson(
-    `/${apiVersion}/${instagramBusinessAccountId}/media_publish`,
-    pageAccessToken,
-    { creation_id: creationId },
-  )
-  if (!published.ok || !published.data) {
+  const parentReady = await waitForInstagramContainer(creationId, pageAccessToken, "Instagram carousel")
+  if (!parentReady.ok) {
     return {
       platform: "INSTAGRAM",
       ok: false,
-      code: `HTTP_${published.status}`,
-      message: "Instagram carousel publish failed",
+      code: "CAROUSEL_NOT_READY",
+      message: `Instagram carousel was not ready to publish: ${parentReady.detail ?? "not ready"}`,
     }
   }
 
-  const postId = String(published.data.id)
+  const published = await publishInstagramContainer(instagramBusinessAccountId, creationId, pageAccessToken, "Instagram carousel")
+  if (!published.ok || !published.postId) {
+    console.error("[META]", "Instagram carousel publish failed:", published.detail ?? "no detail")
+    return {
+      platform: "INSTAGRAM",
+      ok: false,
+      code: "PUBLISH_FAILED",
+      message: `Instagram carousel publish failed: ${published.detail ?? "unknown error"}`,
+    }
+  }
+
+  const postId = published.postId
   const postUrl = `https://www.instagram.com/p/${postId}`
   await commentOnInstagram(postId, `View listing: ${listingLink}`)
   await persistMetaPost({ propertyId: property.id, platform: "INSTAGRAM", postId, postUrl })
