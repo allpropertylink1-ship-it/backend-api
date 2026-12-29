@@ -22,7 +22,7 @@ import { prisma } from "../lib/prisma"
 
 const TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/"
 const AUTHORIZE_URL = "https://www.tiktok.com/v2/auth/authorize/"
-const SCOPES = "user.info.basic,video.publish"
+const SCOPES = "user.info.basic,video.publish,video.list"
 
 export interface TikTokPostResult {
   platform: "TIKTOK"
@@ -371,4 +371,62 @@ export async function shareListingToTikTok(property: {
 /** True when TikTok keys exist, so the share endpoint can include it. */
 export function tiktokReady(): boolean {
   return Boolean(config.tiktok.clientKey && config.tiktok.clientSecret && readTokenState())
+}
+
+export interface TikTokPostStats {
+  likes: number | null
+  comments: number | null
+  shares: number | null
+  reach: number | null
+  saves: number | null
+}
+
+/**
+ * Read stats for posted TikTok videos (Video Query API, scope `video.list`).
+ * TikTok does not return saves or reach, so those stay null.
+ * Batches up to 20 IDs per request. Never throws.
+ */
+export async function getTikTokPostStats(videoIds: string[]): Promise<{
+  ok: boolean
+  stats: Record<string, TikTokPostStats>
+  error?: string
+}> {
+  const stats: Record<string, TikTokPostStats> = {}
+  const ids = videoIds.filter(Boolean)
+  if (ids.length === 0) return { ok: true, stats }
+  const accessToken = await getAccessToken()
+  if (!accessToken) return { ok: false, stats, error: "TikTok account is not connected" }
+
+  let error = ""
+  for (let i = 0; i < ids.length; i += 20) {
+    const chunk = ids.slice(i, i + 20)
+    const res = await apiPost(
+      "/video/query/?fields=id,like_count,comment_count,share_count,view_count",
+      accessToken,
+      { filters: { video_ids: chunk } },
+    )
+    if (!res.ok) {
+      const detail = res.data.error as { code?: string; message?: string } | undefined
+      error = detail?.message || detail?.code || `TikTok video query failed (HTTP ${res.status})`
+      continue
+    }
+    const videos = ((res.data.data as { videos?: Array<Record<string, unknown>> } | undefined)?.videos) || []
+    for (const video of videos) {
+      const id = String(video.id ?? "")
+      if (!id) continue
+      const read = (v: unknown): number | null => {
+        if (v == null) return null
+        const n = Number(v)
+        return Number.isFinite(n) ? Math.round(n) : null
+      }
+      stats[id] = {
+        likes: read(video.like_count),
+        comments: read(video.comment_count),
+        shares: read(video.share_count),
+        reach: null,
+        saves: null,
+      }
+    }
+  }
+  return { ok: !error, stats, error: error || undefined }
 }

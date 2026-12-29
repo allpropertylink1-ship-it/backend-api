@@ -1252,6 +1252,53 @@ router.get("/cities", async (req: Request, res: Response) => {
   }
 })
 
+const PROPERTY_CLICK_TYPES = ["PHONE", "WHATSAPP", "EMAIL", "CONTACT", "DETAIL"] as const
+
+/**
+ * POST /api/properties/:id/click
+ * Public click beacon for the listing contact buttons (Call, WhatsApp, ...).
+ * Best-effort analytics: only live, approved listings are counted.
+ */
+router.post(
+  "/:id/click",
+  rateLimitMiddleware({ max: 120, windowMs: 60 * 1000, name: "property-click" }),
+  async (req: Request, res: Response) => {
+    try {
+      const clickType = String((req.body as { clickType?: unknown } | undefined)?.clickType || "").toUpperCase()
+      if (!(PROPERTY_CLICK_TYPES as readonly string[]).includes(clickType)) {
+        res.status(400).json({ error: `Invalid clickType. Use one of: ${PROPERTY_CLICK_TYPES.join(", ")}` })
+        return
+      }
+      const property = await prisma.property.findFirst({
+        where: {
+          id: String(req.params.id),
+          deletedAt: null,
+          moderationStatus: "APPROVED",
+          isPublished: true,
+        },
+        select: { id: true },
+      })
+      if (!property) {
+        res.status(404).json({ error: "Property not found" })
+        return
+      }
+      await prisma.clickLog.create({
+        data: {
+          targetType: "PROPERTY",
+          targetId: property.id,
+          clickType,
+          ipAddress: req.ip || req.socket.remoteAddress || null,
+          userAgent: req.get("user-agent") || null,
+        },
+      })
+      res.status(204).end()
+    } catch (error) {
+      console.error("[PROPERTIES]", "Click log error:", error instanceof Error ? error.message : error)
+      res.status(500).json({ error: "Internal server error" })
+    }
+  },
+)
+
 router.get("/:slug", async (req: Request, res: Response) => {
   try {
     const property = await prisma.property.findUnique({

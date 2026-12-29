@@ -5,6 +5,7 @@ import { getRedis, closeRedis } from "./lib/redis"
 import { startPurgeScheduler, runPurgeSweep } from "./lib/purge-sweep"
 import { startMetaQueue } from "./services/meta-queue"
 import { startMetaHealthCheck } from "./services/meta-social"
+import { startSocialInsightsScheduler } from "./services/social-insights"
 import { requireAdmin } from "./middleware/admin"
 
 async function main() {
@@ -86,6 +87,14 @@ async function main() {
     startMetaHealthCheck()
   } catch {
     console.warn("Meta health check failed to start")
+  }
+
+  // Daily organic social insight snapshots (likes, comments, shares, saves, reach).
+  try {
+    startSocialInsightsScheduler()
+    console.log("Social insights scheduler started")
+  } catch {
+    console.warn("Social insights scheduler failed to start — manual refresh still works")
   }
 }
 

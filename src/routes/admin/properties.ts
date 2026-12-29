@@ -208,7 +208,32 @@ router.get("/", requireAdmin, requirePermission("properties", "read"), async (re
       prisma.property.findMany({ where: { deletedAt: null }, select: { city: true }, distinct: ["city"], orderBy: { city: "asc" } }),
     ])
 
-    res.json({ properties, cities: cities.map((c) => c.city).filter(Boolean), pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } })
+    // Contact-button clicks per listing (Call / WhatsApp) for this page.
+    const ids = properties.map((p) => p.id)
+    const clickRows = ids.length
+      ? await prisma.clickLog.groupBy({
+          by: ["targetId", "clickType"],
+          where: {
+            targetType: "PROPERTY",
+            targetId: { in: ids },
+            clickType: { in: ["PHONE", "WHATSAPP"] },
+          },
+          _count: { _all: true },
+        })
+      : []
+    const clicksByTarget = new Map<string, { phone: number; whatsapp: number }>()
+    for (const row of clickRows) {
+      const entry = clicksByTarget.get(row.targetId) ?? { phone: 0, whatsapp: 0 }
+      if (row.clickType === "PHONE") entry.phone = row._count._all
+      if (row.clickType === "WHATSAPP") entry.whatsapp = row._count._all
+      clicksByTarget.set(row.targetId, entry)
+    }
+    const propertiesWithClicks = properties.map((p) => ({
+      ...p,
+      clickCounts: clicksByTarget.get(p.id) ?? { phone: 0, whatsapp: 0 },
+    }))
+
+    res.json({ properties: propertiesWithClicks, cities: cities.map((c) => c.city).filter(Boolean), pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } })
   } catch (error) {
     console.error("[ADMIN/PROPERTIES]", "Admin properties list error:", error instanceof Error ? error.message : error)
     if (error instanceof Prisma.PrismaClientValidationError) {

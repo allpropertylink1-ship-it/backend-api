@@ -18,6 +18,7 @@ import adminDashboardRoutes from "./routes/admin/dashboard"
 import adminUsersRoutes from "./routes/admin/users"
 import adminPropertiesRoutes from "./routes/admin/properties"
 import adminAdsRoutes from "./routes/admin/ads"
+import adminSocialInsightsRoutes from "./routes/admin/social-insights"
 import adminKycRoutes from "./routes/admin/kyc"
 import adminAgentsRoutes from "./routes/admin/agents"
 import adminAuditRoutes from "./routes/admin/audit"
@@ -164,6 +165,7 @@ app.use("/api/admin/dashboard", adminDashboardRoutes)
 app.use("/api/admin/users", adminUsersRoutes)
 app.use("/api/admin/properties", adminPropertiesRoutes)
 app.use("/api/admin/ads", adminAdsRoutes)
+app.use("/api/admin/social-insights", adminSocialInsightsRoutes)
 app.use("/api/admin/kyc", adminKycRoutes)
 app.use("/api/admin/agents", adminAgentsRoutes)
 app.use("/api/admin/audit", adminAuditRoutes)

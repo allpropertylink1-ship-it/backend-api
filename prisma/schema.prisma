@@ -1063,10 +1063,33 @@ model MetaPost {
   postId     String // Meta post ID returned by the Graph API
   postUrl    String? // Link to the published post
   createdAt  DateTime @default(now())
+  insights   SocialInsightSnapshot[]
 
   @@index([propertyId])
   @@index([platform])
   @@map("meta_posts")
+}
+
+// One daily snapshot of an organic post's stats (likes, comments, shares,
+// saves, reach). A post gets one row per day in Africa/Nairobi time; later
+// runs on the same day update that row. Counts are cumulative totals from the
+// platform, not daily deltas. Null means the platform did not provide it.
+model SocialInsightSnapshot {
+  id           String   @id @default(uuid())
+  metaPostId   String
+  metaPost     MetaPost @relation(fields: [metaPostId], references: [id], onDelete: Cascade)
+  snapshotDate String   // YYYY-MM-DD (Africa/Nairobi)
+  likes        Int?
+  comments     Int?
+  shares       Int?
+  saves        Int?
+  reach        Int?
+  error        String?
+  fetchedAt    DateTime @default(now())
+
+  @@unique([metaPostId, snapshotDate])
+  @@index([snapshotDate])
+  @@map("social_insight_snapshots")
 }
 
 // One row per organic social share request (single listing or bulk).
