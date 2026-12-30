@@ -71,6 +71,9 @@ router.get("/", requireAdmin, requirePermission("socialInsights", "read"), async
         property: {
           select: { id: true, title: true, city: true, slug: true, coverImage: true },
         },
+        socialPost: {
+          select: { id: true, label: true, body: true, images: true },
+        },
       },
     })
 
@@ -117,6 +120,9 @@ router.get("/", requireAdmin, requirePermission("socialInsights", "read"), async
         postUrl: p.postUrl,
         createdAt: p.createdAt.toISOString(),
         property: p.property,
+        socialPost: p.socialPost
+          ? { id: p.socialPost.id, label: p.socialPost.label, coverImage: p.socialPost.images[0] ?? null }
+          : null,
         latest,
         history,
       }

@@ -544,14 +544,29 @@ router.post("/:id/share-meta", requireAdmin, requirePermission("properties", "wr
     })
     if (!property) { res.status(404).json({ error: "Property not found" }); return }
 
-    const body = (req.body ?? {}) as { force?: boolean; platforms?: unknown }
+    const body = (req.body ?? {}) as { force?: boolean; platforms?: unknown; scheduledAt?: unknown; caption?: unknown }
     const force = body.force === true
     const requested = parsePlatforms(body.platforms)
     const platforms: SocialPlatform[] = requested && requested.length > 0
       ? requested
       : defaultSharePlatforms()
 
-    const result = await enqueueShareJob(property, platforms, force)
+    // Optional start time. Empty or missing = post now.
+    let scheduledAt: Date | null = null
+    if (typeof body.scheduledAt === "string" && body.scheduledAt.trim()) {
+      const when = new Date(body.scheduledAt)
+      if (Number.isNaN(when.getTime())) {
+        res.status(400).json({ error: "Invalid schedule time" })
+        return
+      }
+      scheduledAt = when
+    }
+    const caption = typeof body.caption === "string" ? body.caption.trim().slice(0, 4000) : ""
+
+    const result = await enqueueShareJob(property, platforms, force, {
+      scheduledAt,
+      captionOverride: caption || null,
+    })
 
     if (!result.queued) {
       if (result.reason === "already_queued") {
@@ -584,7 +599,10 @@ router.post("/:id/share-meta", requireAdmin, requirePermission("properties", "wr
       success: true,
       queued: true,
       jobId: result.jobId,
-      message: `Queued for ${result.platforms.map(platformLabel).join(" + ")}. The list will show the result when it finishes.`,
+      scheduledAt: scheduledAt ? scheduledAt.toISOString() : null,
+      message: scheduledAt
+        ? `Scheduled for ${result.platforms.map(platformLabel).join(" + ")} at ${scheduledAt.toLocaleString("en-GB", { timeZone: "Africa/Nairobi" })} (Kenya time).`
+        : `Queued for ${result.platforms.map(platformLabel).join(" + ")}. The list will show the result when it finishes.`,
     })
   } catch (error) {
     console.error("[ADMIN/PROPERTIES]", "Share-meta error:", error instanceof Error ? error.message : error)
