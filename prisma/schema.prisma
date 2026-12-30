@@ -1056,18 +1056,42 @@ model SavedSearch {
 // Paid ads live in Meta's ad account (not stored here) — this table is for
 // organic Graph API posts only.
 model MetaPost {
-  id         String   @id @default(uuid())
-  propertyId String
-  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  platform   String // "FACEBOOK" | "INSTAGRAM"
-  postId     String // Meta post ID returned by the Graph API
-  postUrl    String? // Link to the published post
-  createdAt  DateTime @default(now())
-  insights   SocialInsightSnapshot[]
+  id           String      @id @default(uuid())
+  // A post belongs to a listing OR a free social post.
+  propertyId   String?
+  property     Property?   @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  socialPostId String?
+  socialPost   SocialPost? @relation(fields: [socialPostId], references: [id], onDelete: Cascade)
+  platform     String // "FACEBOOK" | "INSTAGRAM" | "TIKTOK"
+  postId       String // Post ID returned by the platform API
+  postUrl      String? // Link to the published post
+  createdAt    DateTime @default(now())
+  // Soft delete: set when the post is removed from the platform (unpublish,
+  // delete, or an Instagram re-share after an edit). The row and its insight
+  // snapshots stay so history is not lost. Null = live post.
+  deletedAt    DateTime?
+  insights     SocialInsightSnapshot[]
 
   @@index([propertyId])
+  @@index([socialPostId])
   @@index([platform])
   @@map("meta_posts")
+}
+
+// Free social post written in the admin panel (not tied to a listing).
+model SocialPost {
+  id        String   @id @default(uuid())
+  label     String? // internal name shown in the admin list
+  body      String
+  images    String[] @default([])
+  link      String?
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  metaPosts MetaPost[]
+  shareJobs MetaShareJob[]
+
+  @@map("social_posts")
 }
 
 // One daily snapshot of an organic post's stats (likes, comments, shares,
@@ -1096,21 +1120,29 @@ model SocialInsightSnapshot {
 // The queue worker reads QUEUED rows, posts one listing at a time with rate
 // limits, and stores the per-platform result so failures stay visible.
 model MetaShareJob {
-  id            String    @id @default(uuid())
-  propertyId    String
-  property      Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  propertyTitle String
-  platforms     String    // comma list: FACEBOOK,INSTAGRAM,TIKTOK
-  force         Boolean   @default(false)
-  status        String    @default("QUEUED") // QUEUED | POSTING | DONE | PARTIAL | FAILED
-  message       String?
-  results       Json?
-  createdAt     DateTime  @default(now())
-  startedAt     DateTime?
-  finishedAt    DateTime?
+  id              String      @id @default(uuid())
+  // A job is for a listing OR a free social post.
+  propertyId      String?
+  property        Property?   @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  socialPostId    String?
+  socialPost      SocialPost? @relation(fields: [socialPostId], references: [id], onDelete: Cascade)
+  propertyTitle   String // listing title or free-post label, shown in the admin list
+  platforms       String // comma list: FACEBOOK,INSTAGRAM,TIKTOK
+  force           Boolean     @default(false)
+  // Wait until this time (UTC) before posting. Null = post now.
+  scheduledAt     DateTime?
+  // Optional admin-written caption. Null = build the caption from the listing.
+  captionOverride String?
+  status          String      @default("QUEUED") // QUEUED | POSTING | DONE | PARTIAL | FAILED | CANCELLED
+  message         String?
+  results         Json?
+  createdAt       DateTime    @default(now())
+  startedAt       DateTime?
+  finishedAt      DateTime?
 
   @@index([propertyId])
-  @@index([status])
+  @@index([socialPostId])
+  @@index([status, scheduledAt])
   @@index([createdAt])
   @@map("meta_share_jobs")
 }
