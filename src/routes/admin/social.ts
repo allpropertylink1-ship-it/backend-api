@@ -21,6 +21,7 @@ import {
   type SocialPlatform,
 } from "../../services/meta-queue"
 import { generateSocialDraft, getAiDraftConfig } from "../../services/social-draft"
+import { deleteMetaPostRecord } from "../../services/meta-social"
 
 /**
  * Social account connections.
@@ -388,6 +389,38 @@ router.post(
       res.json({ text: result.text })
     } catch (error) {
       console.error("[ADMIN/SOCIAL]", "Draft error:", error instanceof Error ? error.message : error)
+      res.status(500).json({ error: "Internal server error" })
+    }
+  },
+)
+
+/** DELETE /api/admin/social/meta-posts/:id — remove one posted item from its platform. */
+router.delete(
+  "/meta-posts/:id",
+  requireAdmin,
+  requirePermission("socialInsights", "write"),
+  async (req: Request, res: Response) => {
+    try {
+      const result = await deleteMetaPostRecord(String(req.params.id))
+      if (result.code === "NOT_FOUND") {
+        res.status(404).json({ error: "Post not found" })
+        return
+      }
+      if (!result.ok) {
+        res.status(502).json({ error: result.message || "Could not remove the post from the platform" })
+        return
+      }
+      await prisma.auditLog.create({
+        data: {
+          action: "DELETE_SOCIAL_POST",
+          entityType: "META_POST",
+          entityId: String(req.params.id),
+          newData: { adminId: req.adminId, adminEmail: req.adminEmail, message: result.message },
+        },
+      })
+      res.json({ success: true, message: result.message })
+    } catch (error) {
+      console.error("[ADMIN/SOCIAL]", "Delete post error:", error instanceof Error ? error.message : error)
       res.status(500).json({ error: "Internal server error" })
     }
   },

@@ -18,6 +18,9 @@ export const META_SCOPES = [
   "instagram_content_publish",
   "instagram_manage_insights",
   "business_management",
+  // Paid ads (Ads Manager and posting boosts).
+  "ads_read",
+  "ads_management",
 ].join(",")
 
 export interface MetaAccountStatus {
@@ -34,6 +37,8 @@ interface MetaExtra {
   pageName?: string
   igId?: string
   igUsername?: string
+  /** Long-lived user token with ads permissions, saved by the connect flow. */
+  userToken?: string | null
 }
 
 /** Load the saved Meta Page token into runtime config. Env values stay as fallback. */
@@ -46,6 +51,8 @@ export async function applySavedMetaAccount(): Promise<MetaAccountStatus | null>
       if (row.accountId) config.meta.pageId = row.accountId
       const extra = (row.extra ?? {}) as MetaExtra
       if (extra.igId) config.meta.instagramBusinessAccountId = extra.igId
+      // A user token with ads_read / ads_management replaces the env ads token.
+      if (extra.userToken) config.meta.systemUserAccessToken = extra.userToken
     }
     return {
       connected: Boolean(row.accessToken && row.accountId),
@@ -184,20 +191,22 @@ export async function exchangeMetaCode(code: string): Promise<{
       accountName: page.name ?? null,
       accessToken: pageToken,
       scopes: META_SCOPES,
-      extra: { pageName: page.name ?? null, igId: igId || null, igUsername: igUsername || null },
+      extra: { pageName: page.name ?? null, igId: igId || null, igUsername: igUsername || null, userToken },
     },
     update: {
       accountId: page.id,
       accountName: page.name ?? null,
       accessToken: pageToken,
       scopes: META_SCOPES,
-      extra: { pageName: page.name ?? null, igId: igId || null, igUsername: igUsername || null },
+      extra: { pageName: page.name ?? null, igId: igId || null, igUsername: igUsername || null, userToken },
     },
   })
 
   config.meta.pageAccessToken = pageToken
   config.meta.pageId = page.id
   if (igId) config.meta.instagramBusinessAccountId = igId
+  // The user token carries ads_read / ads_management for the Ads Manager.
+  if (userToken) config.meta.systemUserAccessToken = userToken
 
   return { ok: true, pageName: page.name, instagramUsername: igUsername || undefined }
 }

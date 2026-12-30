@@ -3,6 +3,8 @@ import * as path from "path"
 import { config } from "../config"
 import { prisma } from "../lib/prisma"
 import { getUploadsDir } from "../lib/uploads"
+import { sendSocialAlert } from "./social-alerts"
+import { deleteTikTokPost } from "./tiktok-social"
 
 let sharp: any = null
 try { sharp = require("sharp") } catch {}
@@ -940,9 +942,10 @@ export async function shareListingToMetaAll(property: MetaListing): Promise<Meta
 // ---------------------------------------------------------------------------
 
 /**
- * Delete stored Facebook/Instagram posts for a listing from Meta and from the
- * local meta_posts table. Best-effort: rows are removed only after Meta accepts
- * the delete or reports the post is already gone. TikTok posts are left alone.
+ * Delete stored Facebook/Instagram posts for a listing from Meta. Best-effort:
+ * a row is marked removed (deletedAt) only after Meta accepts the delete or
+ * reports the post is already gone, so its insight snapshots stay. TikTok posts
+ * are left alone.
  */
 export async function deleteMetaPostsForProperty(
   propertyId: string,
@@ -954,7 +957,7 @@ export async function deleteMetaPostsForProperty(
   let posts: Array<{ id: string; platform: string; postId: string }> = []
   try {
     posts = await prisma.metaPost.findMany({
-      where: { propertyId, platform: { in: platforms.filter((p) => p === "FACEBOOK" || p === "INSTAGRAM") } },
+      where: { propertyId, deletedAt: null, platform: { in: platforms.filter((p) => p === "FACEBOOK" || p === "INSTAGRAM") } },
       select: { id: true, platform: true, postId: true },
     })
   } catch (error) {
@@ -988,7 +991,7 @@ export async function deleteMetaPostsForProperty(
     }
     if (gone) {
       try {
-        await prisma.metaPost.delete({ where: { id: post.id } })
+        await prisma.metaPost.update({ where: { id: post.id }, data: { deletedAt: new Date() } })
         removed += 1
       } catch {
         failed += 1
@@ -1001,6 +1004,47 @@ export async function deleteMetaPostsForProperty(
 }
 
 /**
+ * Delete one stored post from its platform and mark it removed. Used to take
+ * back a single wrong post without touching the other posts of the listing.
+ */
+export async function deleteMetaPostRecord(id: string): Promise<{ ok: boolean; gone?: boolean; code?: string; message?: string }> {
+  const post = await prisma.metaPost.findUnique({
+    where: { id },
+    select: { id: true, platform: true, postId: true, deletedAt: true },
+  })
+  if (!post) return { ok: false, code: "NOT_FOUND", message: "Post not found" }
+  if (post.deletedAt) return { ok: true, gone: true, message: "Post was already removed" }
+
+  if (post.platform === "TIKTOK") {
+    const result = await deleteTikTokPost(post.postId)
+    if (!result.gone) return { ok: false, gone: false, message: result.message || "TikTok delete failed" }
+  } else {
+    const { pageAccessToken, apiVersion } = config.meta
+    if (!pageAccessToken) return { ok: false, message: "Meta token is not configured" }
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 15000)
+    try {
+      const url = `${GRAPH_BASE}/${apiVersion}/${encodeURIComponent(post.postId)}?access_token=${encodeURIComponent(pageAccessToken)}`
+      const res = await fetch(url, { method: "DELETE", signal: controller.signal })
+      const text = await res.text()
+      let data: Record<string, unknown> = {}
+      try { data = JSON.parse(text) } catch {}
+      const err = data.error as { code?: number; message?: string } | undefined
+      // 100/803 (object does not exist) means the post is already gone.
+      const gone = res.ok && !err ? true : Boolean(err && (err.code === 100 || err.code === 803))
+      if (!gone) return { ok: false, gone: false, message: err?.message || `Meta delete failed (HTTP ${res.status})` }
+    } catch (error) {
+      return { ok: false, gone: false, message: error instanceof Error ? error.message : "Meta delete failed" }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  await prisma.metaPost.update({ where: { id: post.id }, data: { deletedAt: new Date() } })
+  return { ok: true, gone: true, message: "Removed from the platform" }
+}
+
+/**
  * Facebook Page post text can be edited in place. Instagram captions cannot be
  * edited through the API, so only Facebook is updated here.
  */
@@ -1010,7 +1054,7 @@ export async function updateFacebookPostMessage(propertyId: string, property: Me
   let posts: Array<{ postId: string }> = []
   try {
     posts = await prisma.metaPost.findMany({
-      where: { propertyId, platform: "FACEBOOK" },
+      where: { propertyId, platform: "FACEBOOK", deletedAt: null },
       select: { postId: true },
     })
   } catch {
@@ -1167,8 +1211,15 @@ export function startMetaHealthCheck(): void {
   const run = () => {
     void checkMetaHealth()
       .then((health) => {
-        if (health.warning) console.warn("[META/HEALTH]", health.warning)
-        else console.log("[META/HEALTH]", "Token and accounts OK")
+        if (health.warning) {
+          console.warn("[META/HEALTH]", health.warning)
+          void sendSocialAlert({
+            key: "meta_health",
+            subject: "Meta connection warning",
+            lines: [health.warning],
+            cooldownMs: 12 * 60 * 60 * 1000,
+          })
+        } else console.log("[META/HEALTH]", "Token and accounts OK")
       })
       .catch((error) => console.error("[META/HEALTH]", "Check failed:", error instanceof Error ? error.message : error))
   }

@@ -391,7 +391,7 @@ export async function createListingAd(
   const specialCategory = normalizeSpecialAdCategory(opts?.specialAdCategory)
   const listingUrl = `${config.frontendUrl.replace(/\/+$/, "")}/properties/${String(property.city)
     .toLowerCase()
-    .replace(/\s+/g, "-")}/${property.slug}`
+    .replace(/\s+/g, "-")}/${property.slug}?utm_source=facebook&utm_medium=paid&utm_campaign=boost`
 
   // Campaign name carries the listing slug so the Ads Manager page can link
   // the Meta campaign back to the listing without a new database table.
@@ -514,6 +514,139 @@ export async function createListingAd(
     message: active
       ? "Meta ad created and active"
       : "Meta ad created (PAUSED — activate in Ads Manager)",
+    campaignId,
+    adSetId,
+    adId,
+    adCreativeId,
+  }
+}
+
+/**
+ * Boost an existing Facebook Page post or Instagram post with Meta ads.
+ * Facebook uses object_story_id (pageId_postId). Instagram uses the linked
+ * Instagram business account plus the media ID.
+ */
+export async function createPostAd(
+  post: { id: string; platform: string; postId: string; title: string },
+  opts?: {
+    dailyBudget?: number // cents
+    durationDays?: number
+    specialAdCategory?: SpecialAdCategory
+    active?: boolean
+  },
+): Promise<MetaAdsResult> {
+  const { systemUserAccessToken, apiVersion, pageId, instagramBusinessAccountId } = config.meta
+  if (!metaAdsStatus().configured) {
+    return { ok: false, code: "NO_TOKEN", message: metaAdsStatus().message }
+  }
+  const platform = String(post.platform || "").toUpperCase()
+  if (platform !== "FACEBOOK" && platform !== "INSTAGRAM") {
+    return { ok: false, code: "UNSUPPORTED", message: "Only Facebook and Instagram posts can be boosted with Meta ads." }
+  }
+  if (platform === "FACEBOOK" && !pageId) {
+    return { ok: false, code: "NO_PAGE", message: "META_PAGE_ID is not set" }
+  }
+  if (platform === "INSTAGRAM" && !instagramBusinessAccountId) {
+    return { ok: false, code: "NO_IG", message: "INSTAGRAM_BUSINESS_ACCOUNT_ID is not set" }
+  }
+
+  const active = opts?.active === true
+  const startStatus = active ? "ACTIVE" : "PAUSED"
+  const specialCategory = normalizeSpecialAdCategory(opts?.specialAdCategory)
+  const title = (post.title || "Social post").trim().slice(0, 100)
+  const campaignName = `APL Post Boost: ${title}`
+
+  // --- Step 1: Campaign (post engagement) ---
+  const campaignResult = await postJson(`/${apiVersion}/${adAccountPath()}/campaigns`, systemUserAccessToken, {
+    name: campaignName,
+    objective: "OUTCOME_ENGAGEMENT",
+    status: startStatus,
+    special_ad_categories: [specialCategory],
+  })
+  if (!campaignResult.ok || !campaignResult.data) {
+    return {
+      ok: false,
+      code: `HTTP_${campaignResult.status}`,
+      message: `Meta campaign creation failed${errorDetail(campaignResult.data) ? `: ${errorDetail(campaignResult.data)}` : ""}`,
+    }
+  }
+  const campaignId = String(campaignResult.data.id)
+
+  // --- Step 2: Ad Set ---
+  const adSetBody: Record<string, unknown> = {
+    name: `APL Post Ad Set: ${title}`,
+    campaign_id: campaignId,
+    daily_budget: opts?.dailyBudget ?? 500,
+    billing_event: "IMPRESSIONS",
+    optimization_goal: "POST_ENGAGEMENT",
+    bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+    targeting: { geo_locations: { countries: ["KE"] } },
+    status: startStatus,
+    start_time: new Date().toISOString(),
+  }
+  if (opts?.durationDays && opts.durationDays > 0) {
+    adSetBody.end_time = new Date(Date.now() + opts.durationDays * 24 * 60 * 60 * 1000).toISOString()
+  }
+  const adSetResult = await postJson(`/${apiVersion}/ad_sets`, systemUserAccessToken, adSetBody)
+  if (!adSetResult.ok || !adSetResult.data) {
+    await deleteJson(`/${apiVersion}/${campaignId}`, systemUserAccessToken)
+    return {
+      ok: false,
+      code: `HTTP_${adSetResult.status}`,
+      message: `Meta ad set creation failed${errorDetail(adSetResult.data) ? `: ${errorDetail(adSetResult.data)}` : ""}`,
+      campaignId,
+    }
+  }
+  const adSetId = String(adSetResult.data.id)
+
+  // --- Step 3: Ad Creative for the existing post ---
+  const creativeBody: Record<string, unknown> = {
+    name: `APL Post Creative: ${title}`,
+  }
+  if (platform === "FACEBOOK") {
+    creativeBody.object_story_id = post.postId.includes("_") ? post.postId : `${pageId}_${post.postId}`
+  } else {
+    creativeBody.instagram_actor_id = instagramBusinessAccountId
+    creativeBody.source_instagram_media_id = post.postId
+  }
+  const creativeResult = await postJson(`/${apiVersion}/ad_creatives`, systemUserAccessToken, creativeBody)
+  if (!creativeResult.ok || !creativeResult.data) {
+    await deleteJson(`/${apiVersion}/${campaignId}`, systemUserAccessToken)
+    return {
+      ok: false,
+      code: `HTTP_${creativeResult.status}`,
+      message: `Meta ad creative creation failed${errorDetail(creativeResult.data) ? `: ${errorDetail(creativeResult.data)}` : ""}`,
+      campaignId,
+      adSetId,
+    }
+  }
+  const adCreativeId = String(creativeResult.data.id)
+
+  // --- Step 4: Ad ---
+  const adResult = await postJson(`/${apiVersion}/ads`, systemUserAccessToken, {
+    name: `APL Post Ad: ${title}`,
+    adset_id: adSetId,
+    creative: { creative_id: adCreativeId },
+    status: startStatus,
+  })
+  if (!adResult.ok || !adResult.data) {
+    await deleteJson(`/${apiVersion}/${campaignId}`, systemUserAccessToken)
+    return {
+      ok: false,
+      code: `HTTP_${adResult.status}`,
+      message: `Meta ad creation failed${errorDetail(adResult.data) ? `: ${errorDetail(adResult.data)}` : ""}`,
+      campaignId,
+      adSetId,
+      adCreativeId,
+    }
+  }
+
+  const adId = String(adResult.data.id)
+  console.log("[META ADS]", "Created post ad:", adId, "for", platform, "post", post.id, active ? "(ACTIVE)" : "(PAUSED)")
+  return {
+    ok: true,
+    code: "OK",
+    message: active ? "Meta post boost created and active" : "Meta post boost created (PAUSED)",
     campaignId,
     adSetId,
     adId,

@@ -1152,7 +1152,11 @@ model MetaShareJob {
 // across multiple backend workers. Failed jobs stay visible until dismissed.
 model AdBoostJob {
   id                String    @id @default(uuid())
-  propertyId        String
+  // A job boosts a listing OR one existing social post.
+  propertyId        String?
+  metaPostId        String?
+  postPlatform      String?
+  sourcePostId      String?
   propertyTitle     String
   dailyBudget       Int // cents in the ad account currency
   durationDays      Int
@@ -1163,11 +1167,14 @@ model AdBoostJob {
   campaignId        String?
   adminId           String?
   dismissedAt       DateTime?
+  startedAt         DateTime?
+  attempts          Int       @default(0)
   createdAt         DateTime  @default(now())
   finishedAt        DateTime?
 
   @@index([status])
   @@index([dismissedAt])
+  @@index([metaPostId])
   @@index([createdAt])
   @@map("ad_boost_jobs")
 }
@@ -1338,15 +1345,43 @@ model ClickLog {
   id         String   @id @default(uuid())
   targetType String // "PROPERTY" or "SERVICE"
   targetId   String
-  clickType  String // "CONTACT", "WHATSAPP", "PHONE", "DETAIL"
+  clickType  String // "CONTACT", "WHATSAPP", "PHONE", "DETAIL", "EMAIL"
   userId     String?
   ipAddress  String?
   userAgent  String?
+  // One-way key for the same IP + browser, so a person can be counted once
+  // per listing per button per day and still be counted after the IP is removed.
+  visitorKey String?
+  // YYYY-MM-DD in Kenya time. Dedupe is per clickDate.
+  clickDate  String?
+  // Where the click came from, e.g. FACEBOOK_ORGANIC, FACEBOOK_PAID, DIRECT.
+  source     String?
   createdAt  DateTime @default(now())
 
+  @@unique([targetType, targetId, clickType, visitorKey, clickDate])
   @@index([targetType, targetId])
   @@index([createdAt])
   @@map("click_logs")
+}
+
+// One connected social account and its tokens. Replaces hand-set tokens where
+// the platform offers a connect flow. FACEBOOK holds the Page token and the
+// linked Instagram business account; TIKTOK holds the rotating TikTok pair.
+model SocialAccount {
+  id               String    @id @default(uuid())
+  platform         String    @unique // "FACEBOOK" | "TIKTOK"
+  accountId        String?
+  accountName      String?
+  accessToken      String?
+  refreshToken     String?
+  accessExpiresAt  DateTime?
+  refreshExpiresAt DateTime?
+  scopes           String?
+  extra            Json?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@map("social_accounts")
 }
 
 model HomepageImpression {

@@ -3,8 +3,9 @@ import { prisma } from "../../lib/prisma"
 import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { auditLogStore } from "../../lib/audit"
+import { config } from "../../config"
+import { drainAdQueue } from "../../services/ad-queue"
 import {
-  createListingAd,
   getAdAccountInfo,
   getCampaignDailyInsights,
   listCampaigns,
@@ -20,7 +21,9 @@ const router = Router()
 
 interface BoostJobRow {
   id: string
-  propertyId: string
+  propertyId: string | null
+  metaPostId?: string | null
+  postPlatform?: string | null
   propertyTitle: string
   status: string
   message: string | null
@@ -32,7 +35,9 @@ interface BoostJobRow {
 
 interface BoostJobView {
   id: string
-  propertyId: string
+  propertyId: string | null
+  metaPostId?: string
+  postPlatform?: string
   propertyTitle: string
   status: "queued" | "creating" | "done" | "failed"
   message?: string
@@ -46,6 +51,8 @@ function serializeJob(j: BoostJobRow): BoostJobView {
   return {
     id: j.id,
     propertyId: j.propertyId,
+    metaPostId: j.metaPostId ?? undefined,
+    postPlatform: j.postPlatform ?? undefined,
     propertyTitle: j.propertyTitle,
     status: j.status.toLowerCase() as BoostJobView["status"],
     message: j.message ?? undefined,
@@ -54,6 +61,32 @@ function serializeJob(j: BoostJobRow): BoostJobView {
     createdAt: j.createdAt.toISOString(),
     finishedAt: j.finishedAt ? j.finishedAt.toISOString() : undefined,
   }
+}
+
+const BOOST_LIMITS = () => ({
+  maxDailyBudgetCents: config.meta.adsMaxDailyBudgetCents,
+  maxActiveDailyCents: config.meta.adsMaxActiveDailyCents,
+})
+
+/** Daily budget already committed to live or queued boosts. */
+async function activeDailyCommitmentCents(): Promise<number> {
+  const now = Date.now()
+  const jobs = await prisma.adBoostJob.findMany({
+    where: {
+      dismissedAt: null,
+      OR: [{ status: { in: ["QUEUED", "CREATING"] } }, { status: "DONE" }],
+    },
+    select: { status: true, dailyBudget: true, durationDays: true, createdAt: true, finishedAt: true },
+  })
+  let total = 0
+  for (const job of jobs) {
+    if (job.status === "DONE") {
+      const end = (job.finishedAt ?? job.createdAt).getTime() + job.durationDays * 24 * 60 * 60 * 1000
+      if (end <= now) continue
+    }
+    total += job.dailyBudget
+  }
+  return total
 }
 
 function slugFromCampaignName(name: string): string | null {
@@ -122,14 +155,6 @@ async function loadJobs(): Promise<BoostJobView[]> {
   }
 }
 
-async function updateJob(id: string, data: Record<string, unknown>): Promise<void> {
-  try {
-    await prisma.adBoostJob.update({ where: { id }, data: data as never })
-  } catch (error) {
-    console.error("[ADMIN/ADS]", "Updating boost job failed:", id, error instanceof Error ? error.message : error)
-  }
-}
-
 /**
  * GET /api/admin/ads?datePreset=last_7d
  * Ad account info, all campaigns with insights for the period, recent boost
@@ -148,6 +173,7 @@ router.get("/", requireAdmin, requirePermission("ads", "read"), async (req: Requ
       campaigns: [],
       summary: summarize([]),
       jobs: await loadJobs(),
+      limits: BOOST_LIMITS(),
     })
     return
   }
@@ -166,6 +192,7 @@ router.get("/", requireAdmin, requirePermission("ads", "read"), async (req: Requ
         campaigns: [],
         summary: summarize([]),
         jobs,
+        limits: BOOST_LIMITS(),
         error: campaignsRes.error || "Could not load Meta campaigns",
       })
       return
@@ -268,6 +295,28 @@ router.delete("/jobs/:id", requireAdmin, requirePermission("ads", "write"), asyn
 })
 
 /**
+ * GET /api/admin/ads/boost-config — spend caps and account currency for the
+ * boost dialogs (Ads Manager and Social Insights).
+ */
+router.get("/boost-config", requireAdmin, requirePermission("ads", "read"), async (_req: Request, res: Response) => {
+  const status = metaAdsStatus()
+  let currency: string | null = null
+  let accountError: string | undefined
+  if (status.configured) {
+    const acc = await getAdAccountInfo()
+    currency = acc.account?.currency ?? null
+    if (!acc.ok) accountError = acc.error
+  }
+  res.json({
+    configured: status.configured,
+    message: status.message,
+    limits: BOOST_LIMITS(),
+    currency,
+    error: accountError,
+  })
+})
+
+/**
  * GET /api/admin/ads/:campaignId/insights?datePreset=last_7d
  * Daily performance series for one campaign (chart data).
  */
@@ -293,8 +342,9 @@ router.get("/:campaignId/insights", requireAdmin, requirePermission("ads", "read
 
 /**
  * POST /api/admin/ads/boost
- * Body: { propertyId, dailyBudget (cents), durationDays?, specialAdCategory? }
- * Answers 202 at once and creates the campaign in the background.
+ * Body: { propertyId } to boost a listing, or { metaPostId } to boost an
+ * existing Facebook / Instagram post. Also dailyBudget (cents), durationDays,
+ * specialAdCategory. Answers 202 at once and creates the ad in the background.
  * The job row in `ad_boost_jobs` carries the status and any error.
  */
 router.post("/boost", requireAdmin, requirePermission("ads", "write"), async (req: Request, res: Response) => {
@@ -306,13 +356,15 @@ router.post("/boost", requireAdmin, requirePermission("ads", "write"), async (re
     }
     const body = req.body as {
       propertyId?: string
+      metaPostId?: string
       dailyBudget?: number
       durationDays?: number
       specialAdCategory?: string
     }
     const propertyId = String(body.propertyId || "")
-    if (!propertyId) {
-      res.status(400).json({ error: "propertyId is required" })
+    const metaPostId = String(body.metaPostId || "")
+    if (!propertyId && !metaPostId) {
+      res.status(400).json({ error: "Pick a listing or a post to boost" })
       return
     }
     const dailyBudget = Math.round(Number(body.dailyBudget))
@@ -331,30 +383,87 @@ router.post("/boost", requireAdmin, requirePermission("ads", "write"), async (re
     }
     const specialAdCategory = normalizeSpecialAdCategory(body.specialAdCategory)
 
-    const property = await prisma.property.findUnique({
-      where: { id: propertyId },
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        city: true,
-        slug: true,
-        coverImage: true,
-        price: true,
-        currency: true,
-        listingPurpose: true,
-        deletedAt: true,
-      },
-    })
-    if (!property || property.deletedAt) {
-      res.status(404).json({ error: "Property not found" })
+    // Spend safety limits. These stop an admin from starting a boost that is
+    // too large, or from stacking boosts beyond the daily cap.
+    const limits = BOOST_LIMITS()
+    if (dailyBudget > limits.maxDailyBudgetCents) {
+      res.status(400).json({
+        error: `Daily budget is above the cap of ${(limits.maxDailyBudgetCents / 100).toFixed(2)} per day. Lower the budget or raise ADS_MAX_DAILY_BUDGET_CENTS on the server.`,
+      })
       return
+    }
+    const committed = await activeDailyCommitmentCents()
+    if (committed + dailyBudget > limits.maxActiveDailyCents) {
+      const remaining = Math.max(0, limits.maxActiveDailyCents - committed)
+      res.status(400).json({
+        error: `This boost would pass the active daily spend cap of ${(limits.maxActiveDailyCents / 100).toFixed(2)} per day. Remaining room: ${(remaining / 100).toFixed(2)} per day. Pause or wait for a boost to end first.`,
+      })
+      return
+    }
+
+    let jobData: {
+      propertyId: string | null
+      metaPostId?: string
+      postPlatform?: string
+      sourcePostId?: string
+      propertyTitle: string
+    }
+    if (metaPostId) {
+      const post = await prisma.metaPost.findUnique({
+        where: { id: metaPostId },
+        select: {
+          id: true,
+          platform: true,
+          postId: true,
+          deletedAt: true,
+          property: { select: { title: true } },
+          socialPost: { select: { label: true, body: true } },
+        },
+      })
+      if (!post || post.deletedAt) {
+        res.status(404).json({ error: "Post not found or already removed" })
+        return
+      }
+      if (post.platform !== "FACEBOOK" && post.platform !== "INSTAGRAM") {
+        res.status(400).json({ error: "Only Facebook and Instagram posts can be boosted with Meta ads" })
+        return
+      }
+      const label = (post.property?.title || post.socialPost?.label || post.socialPost?.body || "Social post")
+        .split("\n")[0]
+        .trim()
+      jobData = {
+        propertyId: null,
+        metaPostId: post.id,
+        postPlatform: post.platform,
+        sourcePostId: post.postId,
+        propertyTitle: label,
+      }
+    } else {
+      const property = await prisma.property.findUnique({
+        where: { id: propertyId },
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          city: true,
+          slug: true,
+          coverImage: true,
+          price: true,
+          currency: true,
+          listingPurpose: true,
+          deletedAt: true,
+        },
+      })
+      if (!property || property.deletedAt) {
+        res.status(404).json({ error: "Property not found" })
+        return
+      }
+      jobData = { propertyId: property.id, propertyTitle: property.title }
     }
 
     const job = await prisma.adBoostJob.create({
       data: {
-        propertyId: property.id,
-        propertyTitle: property.title,
+        ...jobData,
         dailyBudget,
         durationDays: rawDays,
         specialAdCategory,
@@ -367,81 +476,10 @@ router.post("/boost", requireAdmin, requirePermission("ads", "write"), async (re
     res.status(202).json({
       queued: true,
       jobId: job.id,
-      message: `Boost for "${property.title}" queued. It starts in a few seconds at ${(dailyBudget / 100).toFixed(2)}/day for ${rawDays} day${rawDays === 1 ? "" : "s"}.`,
+      message: `Boost for "${jobData.propertyTitle}" queued. It starts in a few seconds at ${(dailyBudget / 100).toFixed(2)}/day for ${rawDays} day${rawDays === 1 ? "" : "s"}.`,
     })
 
-    void (async () => {
-      await updateJob(job.id, { status: "CREATING" })
-      let finalStatus: "DONE" | "FAILED" = "FAILED"
-      let finalMessage: string | null = null
-      let finalError: string | null = null
-      let campaignId: string | null = null
-      try {
-        const result = await createListingAd(
-          {
-            id: property.id,
-            title: property.title,
-            description: property.description,
-            city: property.city,
-            slug: property.slug,
-            coverImage: property.coverImage,
-            price: property.price != null ? Number(property.price) : null,
-            currency: property.currency,
-            listingPurpose: property.listingPurpose ?? undefined,
-          },
-          {
-            dailyBudget,
-            durationDays: rawDays,
-            specialAdCategory,
-            active: true,
-          },
-        )
-        if (result.ok) {
-          finalStatus = "DONE"
-          finalMessage = result.message
-          campaignId = result.campaignId ?? null
-        } else {
-          finalStatus = "FAILED"
-          finalError = result.message || "Meta rejected the boost request"
-          campaignId = result.campaignId ?? null
-        }
-      } catch (error) {
-        finalStatus = "FAILED"
-        finalError = error instanceof Error ? error.message : "Boost failed"
-      }
-
-      await updateJob(job.id, {
-        status: finalStatus,
-        message: finalMessage,
-        error: finalError,
-        campaignId,
-        finishedAt: new Date(),
-      })
-
-      try {
-        await auditLogStore.create({
-          action: "BOOST_LISTING",
-          entityType: "PROPERTY",
-          entityId: property.id,
-          newData: {
-            jobId: job.id,
-            propertyTitle: property.title,
-            dailyBudget,
-            durationDays: rawDays,
-            specialAdCategory,
-            status: finalStatus,
-            campaignId,
-            error: finalError ?? undefined,
-            adminId: req.adminId,
-          },
-          adminId: req.adminId,
-          ipAddress: req.ip,
-        })
-      } catch {
-        // audit must never affect the result
-      }
-      console.log("[ADMIN/ADS]", "Boost job", job.id, "for", property.id, "->", finalStatus, finalError ?? finalMessage ?? "")
-    })()
+    void drainAdQueue()
   } catch (error) {
     console.error("[ADMIN/ADS]", "Boost error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Could not create boost request" })
