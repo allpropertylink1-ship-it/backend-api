@@ -3,6 +3,7 @@ import { prisma } from "../lib/prisma"
 import { config } from "../config"
 import {
   deleteMetaPostsForProperty,
+  shareContentPostToMeta,
   shareListingToMeta,
   updateFacebookPostMessage,
   type MetaListing,
@@ -16,7 +17,7 @@ type SocialResult = {
   postId?: string
   postUrl?: string
 }
-import { shareListingToTikTok, tiktokReady } from "./tiktok-social"
+import { shareContentPostToTikTok, shareListingToTikTok, tiktokReady } from "./tiktok-social"
 import { notifyListingSharedMeta } from "../lib/listing-notifications"
 
 /**
@@ -65,10 +66,18 @@ export interface EnqueueResult {
  * Create a QUEUED job for one listing. Does not run it.
  * The caller starts the worker with drainQueue() (or waits for the timer).
  */
+export interface ShareJobOptions {
+  /** Wait until this time (UTC) before posting. Null or missing = post now. */
+  scheduledAt?: Date | null
+  /** Admin-written caption. Null = build from the listing. */
+  captionOverride?: string | null
+}
+
 export async function enqueueShareJob(
   property: { id: string; title: string },
   platforms: SocialPlatform[],
   force: boolean,
+  opts?: ShareJobOptions,
 ): Promise<EnqueueResult> {
   const active = await prisma.metaShareJob.findFirst({
     where: { propertyId: property.id, status: { in: ["QUEUED", "POSTING"] } },
@@ -98,10 +107,67 @@ export async function enqueueShareJob(
       platforms: targets.join(","),
       force,
       status: "QUEUED",
+      scheduledAt: opts?.scheduledAt ?? null,
+      captionOverride: opts?.captionOverride?.trim() ? opts.captionOverride.trim() : null,
     },
     select: { id: true },
   })
   return { queued: true, jobId: job.id, platforms: targets }
+}
+
+/** Create a QUEUED job for a free social post. Does not run it. */
+export async function enqueueContentShareJob(
+  post: { id: string; label: string },
+  platforms: SocialPlatform[],
+  opts?: ShareJobOptions,
+): Promise<EnqueueResult> {
+  const active = await prisma.metaShareJob.findFirst({
+    where: { socialPostId: post.id, status: { in: ["QUEUED", "POSTING"] } },
+    select: { id: true },
+  })
+  if (active) {
+    return { queued: false, jobId: active.id, reason: "already_queued", platforms }
+  }
+  const existing = await prisma.metaPost.findMany({
+    where: { socialPostId: post.id, deletedAt: null, platform: { in: platforms } },
+    select: { platform: true },
+  })
+  const posted = new Set(existing.map((p) => p.platform))
+  const targets = platforms.filter((p) => !posted.has(p))
+  if (targets.length === 0) {
+    return { queued: false, reason: "already_shared", platforms: [] }
+  }
+  const job = await prisma.metaShareJob.create({
+    data: {
+      socialPostId: post.id,
+      propertyTitle: post.label,
+      platforms: targets.join(","),
+      force: false,
+      status: "QUEUED",
+      scheduledAt: opts?.scheduledAt ?? null,
+    },
+    select: { id: true },
+  })
+  return { queued: true, jobId: job.id, platforms: targets }
+}
+
+/** Cancel a job that is still waiting to post. */
+export async function cancelShareJob(jobId: string, reason = "Cancelled by an admin"): Promise<boolean> {
+  const res = await prisma.metaShareJob.updateMany({
+    where: { id: jobId, status: "QUEUED" },
+    data: { status: "CANCELLED", message: reason, finishedAt: new Date() },
+  })
+  return res.count > 0
+}
+
+/** Change the start time of a queued job. Null = post as soon as possible. */
+export async function rescheduleShareJob(jobId: string, scheduledAt: Date | null): Promise<boolean> {
+  const res = await prisma.metaShareJob.updateMany({
+    where: { id: jobId, status: "QUEUED" },
+    data: { scheduledAt },
+  })
+  if (res.count > 0) void drainQueue()
+  return res.count > 0
 }
 
 /** True when the admin setting "Auto-post on approval" is on. */
@@ -237,7 +303,7 @@ export async function drainQueue(): Promise<void> {
   try {
     for (;;) {
       const next = await prisma.metaShareJob.findFirst({
-        where: { status: "QUEUED" },
+        where: { status: "QUEUED", OR: [{ scheduledAt: null }, { scheduledAt: { lte: new Date() } }] },
         orderBy: { createdAt: "asc" },
         select: { id: true },
       })
@@ -256,6 +322,18 @@ export async function drainQueue(): Promise<void> {
   }
 }
 
+/** Earliest time a new Instagram post can go out after today's limit is full. */
+async function instagramNextFreeSlot(): Promise<Date> {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000)
+  const oldest = await prisma.metaPost.findFirst({
+    where: { platform: "INSTAGRAM", createdAt: { gte: since } },
+    orderBy: { createdAt: "asc" },
+    select: { createdAt: true },
+  })
+  if (!oldest) return new Date(Date.now() + 60 * 1000)
+  return new Date(oldest.createdAt.getTime() + 24 * 60 * 60 * 1000 + 2 * 60 * 1000)
+}
+
 async function processJob(jobId: string): Promise<void> {
   const claimed = await prisma.metaShareJob.updateMany({
     where: { id: jobId, status: "QUEUED" },
@@ -266,37 +344,96 @@ async function processJob(jobId: string): Promise<void> {
   const job = await prisma.metaShareJob.findUnique({ where: { id: jobId } })
   if (!job) return
 
-      const results: SocialResult[] = []
+  const results: SocialResult[] = []
   try {
-    const property = await prisma.property.findUnique({
-      where: { id: job.propertyId },
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        city: true,
-        slug: true,
-        agentId: true,
-        coverImage: true,
-        images: true,
-        listingPurpose: true,
-        price: true,
-        currency: true,
-        bedrooms: true,
-        bathrooms: true,
-        propertyType: true,
-        agent: { select: { id: true, email: true, phone: true, userTypes: true, primaryUserType: true } },
-      },
-    })
-    if (!property) {
+    const platforms = parsePlatforms(job.platforms.split(",")) ?? []
+
+    let property: {
+      id: string
+      title: string
+      description: string
+      city: string
+      slug: string
+      agentId: string | null
+      coverImage: string | null
+      images: unknown
+      listingPurpose: string | null
+      price: unknown
+      currency: string
+      bedrooms: number | null
+      bathrooms: number | null
+      propertyType: string
+    } | null = null
+    let content: { id: string; body: string; images: string[]; link: string | null } | null = null
+
+    if (job.socialPostId) {
+      content = await prisma.socialPost.findUnique({
+        where: { id: job.socialPostId },
+        select: { id: true, body: true, images: true, link: true },
+      })
+      if (!content) {
+        await prisma.metaShareJob.update({
+          where: { id: job.id },
+          data: { status: "FAILED", message: "Post no longer exists", finishedAt: new Date() },
+        })
+        return
+      }
+    } else if (job.propertyId) {
+      property = await prisma.property.findUnique({
+        where: { id: job.propertyId },
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          city: true,
+          slug: true,
+          agentId: true,
+          coverImage: true,
+          images: true,
+          listingPurpose: true,
+          price: true,
+          currency: true,
+          bedrooms: true,
+          bathrooms: true,
+          propertyType: true,
+        },
+      })
+      if (!property) {
+        await prisma.metaShareJob.update({
+          where: { id: job.id },
+          data: { status: "FAILED", message: "Listing no longer exists", finishedAt: new Date() },
+        })
+        return
+      }
+    } else {
       await prisma.metaShareJob.update({
         where: { id: job.id },
-        data: { status: "FAILED", message: "Listing no longer exists", finishedAt: new Date() },
+        data: { status: "FAILED", message: "Job has no listing or post", finishedAt: new Date() },
       })
       return
     }
 
-    const platforms = parsePlatforms(job.platforms.split(",")) ?? []
+    // A scheduled Instagram-only job waits for the next free slot when the
+    // rolling 24-hour limit is full. Immediate posts still fail with a clear
+    // reason, so the admin can choose a time.
+    if (job.scheduledAt && platforms.length === 1 && platforms[0] === "INSTAGRAM") {
+      const used = await instagramPostsLast24h()
+      if (used >= config.meta.instagramDailyLimit) {
+        const next = await instagramNextFreeSlot()
+        await prisma.metaShareJob.update({
+          where: { id: job.id },
+          data: {
+            status: "QUEUED",
+            scheduledAt: next,
+            startedAt: null,
+            message: `Moved to the next free time because the Instagram daily limit is full. New time: ${next.toISOString()}.`,
+          },
+        })
+        console.log("[SOCIAL/QUEUE]", "Deferred Instagram job", job.id, "to", next.toISOString())
+        return
+      }
+    }
+
     const propertyInput = property as unknown as MetaListing
 
     for (const platform of platforms) {
@@ -305,15 +442,19 @@ async function processJob(jobId: string): Promise<void> {
           results.push({ platform: "TIKTOK", ok: false, code: "NOT_CONNECTED", message: "TikTok is not connected — skipped" })
           continue
         }
-        results.push(await shareListingToTikTok(propertyInput as Parameters<typeof shareListingToTikTok>[0]))
+        if (content) {
+          results.push(await shareContentPostToTikTok(content))
+        } else {
+          results.push(await shareListingToTikTok(propertyInput as Parameters<typeof shareListingToTikTok>[0], job.captionOverride))
+        }
         continue
       }
 
-      // Per-platform duplicate guard: a listing that already went to Facebook
-      // can still go to Instagram, and the reverse.
-      if (!job.force) {
+      // Per-platform duplicate guard (listings only): a listing that already
+      // went to Facebook can still go to Instagram, and the reverse.
+      if (!job.force && property) {
         const already = await prisma.metaPost.findFirst({
-          where: { propertyId: property.id, platform },
+          where: { propertyId: property.id, platform, deletedAt: null },
           select: { postUrl: true, createdAt: true },
         })
         if (already) {
@@ -341,7 +482,9 @@ async function processJob(jobId: string): Promise<void> {
         }
       }
 
-      const posted = await shareListingToMeta(propertyInput, [platform])
+      const posted = content
+        ? await shareContentPostToMeta(content, [platform])
+        : await shareListingToMeta(propertyInput, [platform], job.captionOverride)
       results.push(...posted)
     }
 
@@ -366,7 +509,7 @@ async function processJob(jobId: string): Promise<void> {
       },
     })
 
-    if (published.length > 0 && property.agentId) {
+    if (published.length > 0 && property && property.agentId) {
       const owner = await prisma.user.findUnique({
         where: { id: property.agentId },
         select: { email: true, phone: true, primaryUserType: true, userTypes: true },

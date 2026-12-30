@@ -62,10 +62,12 @@ function absoluteMediaUrl(value: string | null | undefined): string | null {
   return `${config.frontendUrl.replace(/\/+$/, "")}/${raw.replace(/^\/+/, "")}`
 }
 
-function listingUrl(property: { city: string; slug: string }): string {
-  return `${config.frontendUrl.replace(/\/+$/, "")}/properties/${String(property.city)
+function listingUrl(property: { city: string; slug: string }, platform: "facebook" | "instagram"): string {
+  const base = `${config.frontendUrl.replace(/\/+$/, "")}/properties/${String(property.city)
     .toLowerCase()
     .replace(/\s+/g, "-")}/${property.slug}`
+  // UTM tags show which platform and post type each click came from.
+  return `${base}?utm_source=${platform}&utm_medium=organic_social&utm_campaign=listing`
 }
 
 /** Price + room facts shared by the Facebook and Instagram captions. */
@@ -101,14 +103,18 @@ function listingFacts(property: MetaListing): string {
 }
 
 /** Facebook allows text with a clickable link, so use a longer version. */
-function facebookCaption(property: MetaListing): string {
+function facebookCaption(property: MetaListing, override?: string | null): string {
+  const custom = (override || "").trim()
+  if (custom) {
+    return `${custom}\n\nView listing: ${listingUrl(property, "facebook")}`
+  }
   const facts = listingFacts(property)
   const desc = property.description || ""
   return [
     property.title,
     facts,
     `${desc.slice(0, 400)}${desc.length > 400 ? "…" : ""}`,
-    `View listing: ${listingUrl(property)}`,
+    `View listing: ${listingUrl(property, "facebook")}`,
   ]
     .filter((part) => part && part.trim().length > 0)
     .join("\n\n")
@@ -118,7 +124,9 @@ function facebookCaption(property: MetaListing): string {
  * Instagram captions are short and have no clickable link. The direct listing
  * link goes in the first comment; the profile bio link should point to the site.
  */
-function instagramCaption(property: MetaListing): string {
+function instagramCaption(property: MetaListing, override?: string | null): string {
+  const custom = (override || "").trim()
+  if (custom) return custom
   const facts = listingFacts(property)
   const desc = property.description || ""
   const cityTag = `#${String(property.city || "Kenya").replace(/[^a-zA-Z0-9]/g, "")}`
@@ -280,7 +288,8 @@ async function publishInstagramContainer(
 }
 
 async function persistMetaPost(entry: {
-  propertyId: string
+  propertyId?: string
+  socialPostId?: string
   platform: "FACEBOOK" | "INSTAGRAM"
   postId: string
   postUrl?: string
@@ -288,7 +297,8 @@ async function persistMetaPost(entry: {
   try {
     await prisma.metaPost.create({
       data: {
-        propertyId: entry.propertyId,
+        propertyId: entry.propertyId ?? null,
+        socialPostId: entry.socialPostId ?? null,
         platform: entry.platform,
         postId: entry.postId,
         postUrl: entry.postUrl ?? null,
@@ -402,7 +412,7 @@ async function commentOnInstagram(mediaId: string, message: string): Promise<voi
   }
 }
 
-async function postToFacebook(property: MetaListing): Promise<MetaPostResult> {
+async function postToFacebook(property: MetaListing, captionOverride?: string | null): Promise<MetaPostResult> {
   const { pageAccessToken, pageId, apiVersion } = config.meta
   if (!pageAccessToken || !pageId) {
     return {
@@ -413,7 +423,7 @@ async function postToFacebook(property: MetaListing): Promise<MetaPostResult> {
     }
   }
 
-  const message = facebookCaption(property)
+  const message = facebookCaption(property, captionOverride)
 
   // Collect all image URLs: coverImage first, then additional images
   const allImages: string[] = []
@@ -430,7 +440,7 @@ async function postToFacebook(property: MetaListing): Promise<MetaPostResult> {
   if (allImages.length === 0) {
     const result = await postJson(`/${apiVersion}/${pageId}/feed`, pageAccessToken, {
       message,
-      link: listingUrl(property),
+      link: listingUrl(property, "facebook"),
     })
     if (!result.ok || !result.data) {
       const detail = (result.data?.error as { message?: string } | undefined)?.message
@@ -554,7 +564,7 @@ async function publishSingleInstagramPhoto(
   return { platform: "INSTAGRAM", ok: true, code: "OK", message: "Posted to Instagram", postId, postUrl }
 }
 
-async function postToInstagram(property: MetaListing): Promise<MetaPostResult> {
+async function postToInstagram(property: MetaListing, captionOverride?: string | null): Promise<MetaPostResult> {
   const {
     pageAccessToken,
     instagramBusinessAccountId,
@@ -605,8 +615,8 @@ async function postToInstagram(property: MetaListing): Promise<MetaPostResult> {
 
   // Instagram carousels allow at most 10 items. Extra photos are dropped.
   const igImages = checked.valid.slice(0, 10)
-  const caption = instagramCaption(property)
-  const listingLink = listingUrl(property)
+  const caption = instagramCaption(property, captionOverride)
+  const listingLink = listingUrl(property, "instagram")
 
   // Single photo: one container, wait until ready, then publish.
   if (igImages.length === 1) {
@@ -713,18 +723,207 @@ async function postToInstagram(property: MetaListing): Promise<MetaPostResult> {
 export async function shareListingToMeta(
   property: MetaListing,
   platforms: ("FACEBOOK" | "INSTAGRAM")[],
+  captionOverride?: string | null,
 ): Promise<MetaPostResult[]> {
   if (platforms.length === 0) return []
 
   const results: MetaPostResult[] = []
 
   if (platforms.includes("FACEBOOK")) {
-    results.push(await postToFacebook(property))
+    results.push(await postToFacebook(property, captionOverride))
   }
   if (platforms.includes("INSTAGRAM")) {
-    results.push(await postToInstagram(property))
+    results.push(await postToInstagram(property, captionOverride))
   }
 
+  return results
+}
+
+// ---------------------------------------------------------------------------
+// Free social posts (written in the admin panel, not tied to a listing)
+// ---------------------------------------------------------------------------
+
+export interface SocialContentInput {
+  id: string
+  body: string
+  images: string[]
+  link?: string | null
+}
+
+function contentImageUrls(images: string[]): string[] {
+  const out: string[] = []
+  for (const img of images) {
+    const url = absoluteMediaUrl(img)
+    if (url && !out.includes(url)) out.push(url)
+  }
+  return out
+}
+
+async function postContentToFacebook(content: SocialContentInput): Promise<MetaPostResult> {
+  const { pageAccessToken, pageId, apiVersion } = config.meta
+  if (!pageAccessToken || !pageId) {
+    return {
+      platform: "FACEBOOK",
+      ok: false,
+      code: "NO_TOKEN",
+      message: "META_PAGE_ACCESS_TOKEN / META_PAGE_ID not configured — Facebook posting skipped",
+    }
+  }
+  const message = content.body.trim()
+  if (!message) {
+    return { platform: "FACEBOOK", ok: false, code: "EMPTY", message: "Post text is empty" }
+  }
+  const images = contentImageUrls(content.images)
+
+  // No photos: a link post (or text only).
+  if (images.length === 0) {
+    const body: Record<string, unknown> = { message }
+    if (content.link) body.link = content.link
+    const result = await postJson(`/${apiVersion}/${pageId}/feed`, pageAccessToken, body)
+    if (!result.ok || !result.data) {
+      const detail = (result.data?.error as { message?: string } | undefined)?.message
+      console.error("[META]", "Facebook post failed:", result.status, detail ?? "no error detail")
+      return { platform: "FACEBOOK", ok: false, code: `HTTP_${result.status}`, message: detail ? `Facebook post failed: ${detail}` : "Facebook post failed" }
+    }
+    const postId = String(result.data.post_id ?? result.data.id)
+    const postUrl = `https://www.facebook.com/${pageId}/posts/${postId.split("_").pop() ?? postId}`
+    await persistMetaPost({ socialPostId: content.id, platform: "FACEBOOK", postId, postUrl })
+    return { platform: "FACEBOOK", ok: true, code: "OK", message: "Posted to Facebook", postId, postUrl }
+  }
+
+  const photoIds: string[] = []
+  for (const imageUrl of images) {
+    const uploadResult = await postJson(`/${apiVersion}/${pageId}/photos`, pageAccessToken, { url: imageUrl, published: false })
+    if (!uploadResult.ok || !uploadResult.data) {
+      const detail = (uploadResult.data?.error as { message?: string } | undefined)?.message
+      console.error("[META]", "Facebook photo upload failed:", uploadResult.status, detail ?? "no error detail")
+      continue
+    }
+    photoIds.push(String(uploadResult.data.id))
+  }
+  if (photoIds.length === 0) {
+    return { platform: "FACEBOOK", ok: false, code: "NO_PHOTOS_UPLOADED", message: "Failed to upload any photos to Facebook" }
+  }
+  const result = await postJson(`/${apiVersion}/${pageId}/feed`, pageAccessToken, {
+    message,
+    attached_media: photoIds.map((id) => ({ media_fbid: id })),
+  })
+  if (!result.ok || !result.data) {
+    const detail = (result.data?.error as { message?: string } | undefined)?.message
+    console.error("[META]", "Facebook multi-photo post failed:", result.status, detail ?? "no error detail")
+    return { platform: "FACEBOOK", ok: false, code: `HTTP_${result.status}`, message: detail ? `Facebook post failed: ${detail}` : "Facebook post failed" }
+  }
+  const postId = String(result.data.post_id ?? result.data.id)
+  const postUrl = `https://www.facebook.com/${pageId}/posts/${postId.split("_").pop() ?? postId}`
+  await persistMetaPost({ socialPostId: content.id, platform: "FACEBOOK", postId, postUrl })
+  return { platform: "FACEBOOK", ok: true, code: "OK", message: "Posted to Facebook", postId, postUrl }
+}
+
+async function postContentToInstagram(content: SocialContentInput): Promise<MetaPostResult> {
+  const { pageAccessToken, instagramBusinessAccountId, apiVersion } = config.meta
+  if (!pageAccessToken || !instagramBusinessAccountId) {
+    return {
+      platform: "INSTAGRAM",
+      ok: false,
+      code: "NO_TOKEN",
+      message: "META_PAGE_ACCESS_TOKEN / INSTAGRAM_BUSINESS_ACCOUNT_ID not configured — Instagram posting skipped",
+    }
+  }
+  const caption = content.body.trim()
+  if (!caption) return { platform: "INSTAGRAM", ok: false, code: "EMPTY", message: "Post text is empty" }
+  const images = contentImageUrls(content.images)
+  if (images.length === 0) {
+    return { platform: "INSTAGRAM", ok: false, code: "NO_IMAGE", message: "No images — Instagram posts require at least one photo" }
+  }
+  const checked = await validateInstagramImages(images)
+  for (const skip of checked.skipped) {
+    console.warn("[META]", "Instagram image skipped:", skip.url, "-", skip.reason)
+  }
+  if (checked.valid.length === 0) {
+    return {
+      platform: "INSTAGRAM",
+      ok: false,
+      code: "NO_VALID_IMAGE",
+      message: `No Instagram-ready photo (needs JPEG, 4:5 to 1.91:1, under 8 MB). ${checked.skipped[0]?.reason ?? ""}`.trim(),
+    }
+  }
+  const igImages = checked.valid.slice(0, 10)
+  const linkComment = content.link ? `View more: ${content.link}` : null
+
+  // Single photo.
+  if (igImages.length === 1) {
+    const container = await postJson(`/${apiVersion}/${instagramBusinessAccountId}/media`, pageAccessToken, {
+      image_url: igImages[0],
+      caption,
+    })
+    if (!container.ok || !container.data?.id) {
+      return { platform: "INSTAGRAM", ok: false, code: `HTTP_${container.status}`, message: `Instagram photo preparation failed: ${describeGraphError(container)}` }
+    }
+    const creationId = String(container.data.id)
+    const ready = await waitForInstagramContainer(creationId, pageAccessToken, "Instagram photo")
+    if (!ready.ok) return { platform: "INSTAGRAM", ok: false, code: "MEDIA_NOT_READY", message: `Instagram photo was not ready to publish: ${ready.detail ?? "not ready"}` }
+    const published = await publishInstagramContainer(instagramBusinessAccountId, creationId, pageAccessToken, "Instagram photo")
+    if (!published.ok || !published.postId) {
+      return { platform: "INSTAGRAM", ok: false, code: "PUBLISH_FAILED", message: `Instagram publish failed: ${published.detail ?? "unknown error"}` }
+    }
+    const postId = published.postId
+    const postUrl = `https://www.instagram.com/p/${postId}`
+    if (linkComment) await commentOnInstagram(postId, linkComment)
+    await persistMetaPost({ socialPostId: content.id, platform: "INSTAGRAM", postId, postUrl })
+    return { platform: "INSTAGRAM", ok: true, code: "OK", message: "Posted to Instagram", postId, postUrl }
+  }
+
+  // Carousel.
+  const accepted: string[] = []
+  const childErrors: string[] = []
+  for (const imageUrl of igImages) {
+    const child = await postJson(`/${apiVersion}/${instagramBusinessAccountId}/media`, pageAccessToken, {
+      image_url: imageUrl,
+      is_carousel_item: true,
+    })
+    if (!child.ok || !child.data?.id) {
+      childErrors.push(describeGraphError(child))
+      continue
+    }
+    accepted.push(String(child.data.id))
+  }
+  if (accepted.length === 0) {
+    return { platform: "INSTAGRAM", ok: false, code: "NO_CAROUSEL_ITEMS", message: `Instagram could not accept any photo: ${childErrors[0] ?? "no detail"}` }
+  }
+  for (const id of accepted) {
+    const ready = await waitForInstagramContainer(id, pageAccessToken, "Instagram carousel item")
+    if (!ready.ok) return { platform: "INSTAGRAM", ok: false, code: "CAROUSEL_ITEM_NOT_READY", message: `Instagram could not process a carousel photo: ${ready.detail ?? "not ready"}` }
+  }
+  const parent = await postJson(`/${apiVersion}/${instagramBusinessAccountId}/media`, pageAccessToken, {
+    media_type: "CAROUSEL",
+    children: accepted,
+    caption,
+  })
+  if (!parent.ok || !parent.data?.id) {
+    return { platform: "INSTAGRAM", ok: false, code: `HTTP_${parent.status}`, message: `Instagram carousel preparation failed: ${describeGraphError(parent)}` }
+  }
+  const creationId = String(parent.data.id)
+  const parentReady = await waitForInstagramContainer(creationId, pageAccessToken, "Instagram carousel")
+  if (!parentReady.ok) return { platform: "INSTAGRAM", ok: false, code: "CAROUSEL_NOT_READY", message: `Instagram carousel was not ready to publish: ${parentReady.detail ?? "not ready"}` }
+  const published = await publishInstagramContainer(instagramBusinessAccountId, creationId, pageAccessToken, "Instagram carousel")
+  if (!published.ok || !published.postId) {
+    return { platform: "INSTAGRAM", ok: false, code: "PUBLISH_FAILED", message: `Instagram publish failed: ${published.detail ?? "unknown error"}` }
+  }
+  const postId = published.postId
+  const postUrl = `https://www.instagram.com/p/${postId}`
+  if (linkComment) await commentOnInstagram(postId, linkComment)
+  await persistMetaPost({ socialPostId: content.id, platform: "INSTAGRAM", postId, postUrl })
+  return { platform: "INSTAGRAM", ok: true, code: "OK", message: "Posted to Instagram", postId, postUrl }
+}
+
+/** Post a free social post to Facebook Page and/or Instagram. Never throws. */
+export async function shareContentPostToMeta(
+  content: SocialContentInput,
+  platforms: ("FACEBOOK" | "INSTAGRAM")[],
+): Promise<MetaPostResult[]> {
+  const results: MetaPostResult[] = []
+  if (platforms.includes("FACEBOOK")) results.push(await postContentToFacebook(content))
+  if (platforms.includes("INSTAGRAM")) results.push(await postContentToInstagram(content))
   return results
 }
 

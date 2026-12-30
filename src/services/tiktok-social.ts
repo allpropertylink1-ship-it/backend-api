@@ -217,11 +217,12 @@ function collectImages(property: { coverImage?: string | null; images?: string |
   return out.slice(0, 35)
 }
 
-async function persistTikTokPost(entry: { propertyId: string; postId: string; postUrl?: string }): Promise<void> {
+async function persistTikTokPost(entry: { propertyId?: string; socialPostId?: string; postId: string; postUrl?: string }): Promise<void> {
   try {
     await prisma.metaPost.create({
       data: {
-        propertyId: entry.propertyId,
+        propertyId: entry.propertyId ?? null,
+        socialPostId: entry.socialPostId ?? null,
         platform: "TIKTOK",
         postId: entry.postId,
         postUrl: entry.postUrl ?? null,
@@ -279,7 +280,7 @@ export async function shareListingToTikTok(property: {
   slug: string
   coverImage?: string | null
   images?: string | string[] | null
-}): Promise<TikTokPostResult> {
+}, captionOverride?: string | null): Promise<TikTokPostResult> {
   try {
     if (!config.tiktok.clientKey || !config.tiktok.clientSecret) {
       return {
@@ -309,10 +310,14 @@ export async function shareListingToTikTok(property: {
       return { platform: "TIKTOK", ok: false, code: "CREATOR_INFO", message: `TikTok creator info failed: ${privacy.message}` }
     }
 
+    const custom = (captionOverride || "").trim()
     const title = `${property.title}`.slice(0, 90)
-    const description = `${property.title}\n\n${property.description.slice(0, 1200)}${
-      property.description.length > 1200 ? "…" : ""
-    }\n\nView listing: ${listingUrl(property)}`.slice(0, 4000)
+    const description = (custom
+      ? `${custom}\n\nView listing: ${listingUrl(property)}`
+      : `${property.title}\n\n${property.description.slice(0, 1200)}${
+          property.description.length > 1200 ? "…" : ""
+        }\n\nView listing: ${listingUrl(property)}`
+    ).slice(0, 4000)
 
     const init = await apiPost("/post/publish/content/init/", accessToken, {
       media_type: "PHOTO",
@@ -364,6 +369,73 @@ export async function shareListingToTikTok(property: {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     console.error("[TIKTOK]", "Share error:", message)
+    return { platform: "TIKTOK", ok: false, code: "ERROR", message: `TikTok post failed: ${message}` }
+  }
+}
+
+/** Post a free social post to TikTok as a photo carousel. Never throws. */
+export async function shareContentPostToTikTok(content: {
+  id: string
+  body: string
+  images: string[]
+  link?: string | null
+}): Promise<TikTokPostResult> {
+  try {
+    if (!config.tiktok.clientKey || !config.tiktok.clientSecret) {
+      return { platform: "TIKTOK", ok: false, code: "NO_KEYS", message: "TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET not configured — TikTok posting skipped" }
+    }
+    const accessToken = await getAccessToken()
+    if (!accessToken) {
+      return { platform: "TIKTOK", ok: false, code: "NOT_CONNECTED", message: "TikTok account is not connected — use Connect TikTok in the admin panel" }
+    }
+    const photos = collectImages({ images: content.images })
+    if (photos.length === 0) {
+      return { platform: "TIKTOK", ok: false, code: "NO_IMAGE", message: "No images — TikTok photo posts need at least one photo" }
+    }
+    const privacy = await pickPrivacyLevel(accessToken)
+    if (!privacy.ok) {
+      return { platform: "TIKTOK", ok: false, code: "CREATOR_INFO", message: `TikTok creator info failed: ${privacy.message}` }
+    }
+    const body = content.body.trim()
+    const title = (body.split("\n")[0] || "All Property Link").slice(0, 90)
+    const description = `${body}${content.link ? `\n\nView more: ${content.link}` : ""}`.slice(0, 4000)
+    const init = await apiPost("/post/publish/content/init/", accessToken, {
+      media_type: "PHOTO",
+      post_mode: "DIRECT_POST",
+      post_info: {
+        title,
+        description,
+        privacy_level: privacy.level,
+        disable_comment: false,
+        brand_content_toggle: false,
+        brand_organic_toggle: true,
+        auto_add_music: true,
+      },
+      source_info: {
+        source: "PULL_FROM_URL",
+        photo_cover_index: 0,
+        photo_images: photos,
+      },
+    })
+    const publishId = String(((init.data.data as { publish_id?: string } | undefined)?.publish_id) ?? "")
+    if (!init.ok || !publishId) {
+      const error = init.data.error as { code?: string; message?: string } | undefined
+      return {
+        platform: "TIKTOK",
+        ok: false,
+        code: error?.code ?? `HTTP_${init.status}`,
+        message: error?.message ? `TikTok post failed: ${error.message}` : "TikTok post failed",
+      }
+    }
+    const done = await waitForPublish(accessToken, publishId)
+    if (!done.ok) {
+      return { platform: "TIKTOK", ok: false, code: "PUBLISH_FAILED", message: done.message ?? "TikTok publish failed" }
+    }
+    await persistTikTokPost({ socialPostId: content.id, postId: done.postId ?? publishId })
+    return { platform: "TIKTOK", ok: true, code: "OK", message: "Posted to TikTok", postId: done.postId ?? publishId }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    console.error("[TIKTOK]", "Content share error:", message)
     return { platform: "TIKTOK", ok: false, code: "ERROR", message: `TikTok post failed: ${message}` }
   }
 }
