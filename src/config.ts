@@ -116,6 +116,13 @@ export const config = {
     privacyLevel: process.env.TIKTOK_PRIVACY_LEVEL || "SELF_ONLY",
     apiBase: "https://open.tiktokapis.com/v2",
   },
+  // AI caption draft (BytePlus ModelArk, OpenAI-compatible endpoint).
+  // Optional: AI draft stays off until a key and model are set.
+  aiDraft: {
+    apiKey: process.env.AI_DRAFT_API_KEY || process.env.ARK_API_KEY || "",
+    model: process.env.AI_DRAFT_MODEL || process.env.ARK_MODEL_ID || "",
+    baseUrl: (process.env.AI_DRAFT_API_URL || "https://ark.ap-southeast.bytepluses.com/api/v3").replace(/\/+$/, ""),
+  },
   termsVersion: process.env.TERMS_VERSION || "2026-09-17",
   lifecycleSigningSecret: process.env.LIFECYCLE_SIGNING_SECRET || "",
   isProduction: process.env.NODE_ENV === "production",

@@ -4,7 +4,7 @@ import { requireAdmin } from "../../middleware/admin"
 import { requirePermission } from "../../middleware/permission"
 import { normalizeNotificationPolicy } from "../../lib/notification-policy"
 
-export const DEFAULT_SETTINGS = { autoShareMetaOnApproval: false, platformName: "All Property Link", platformUrl: "https://allpropertylink.com", contactEmail: "info@allpropertylink.com", fromName: "All Property Link", fromEmail: "noreply@allpropertylink.com", replyTo: "info@allpropertylink.com", businessNumber: "+254 700 000 000", responseTime: "1hour", maintenanceMode: false, maintenanceTitle: "We'll be back shortly", maintenanceMessage: "Our site is currently undergoing scheduled maintenance. Thank you for your patience and understanding." }
+export const DEFAULT_SETTINGS = { autoShareMetaOnApproval: false, aiDraftModel: "", platformName: "All Property Link", platformUrl: "https://allpropertylink.com", contactEmail: "info@allpropertylink.com", fromName: "All Property Link", fromEmail: "noreply@allpropertylink.com", replyTo: "info@allpropertylink.com", businessNumber: "+254 700 000 000", responseTime: "1hour", maintenanceMode: false, maintenanceTitle: "We'll be back shortly", maintenanceMessage: "Our site is currently undergoing scheduled maintenance. Thank you for your patience and understanding." }
 
 const router = Router()
 
