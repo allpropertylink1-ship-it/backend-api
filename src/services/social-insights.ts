@@ -1,6 +1,7 @@
 import { config } from "../config"
 import { prisma } from "../lib/prisma"
 import { getTikTokPostStats, isTikTokConfigured } from "./tiktok-social"
+import { sendSocialAlert } from "./social-alerts"
 
 /**
  * Organic social insights — daily snapshots of likes, comments, shares, saves
@@ -246,7 +247,11 @@ export async function collectSocialInsights(options?: {
 
   try {
     const posts = (await prisma.metaPost.findMany({
-      where: options?.postIds?.length ? { id: { in: options.postIds } } : undefined,
+      where: {
+        deletedAt: null,
+        archivedAt: null,
+        ...(options?.postIds?.length ? { id: { in: options.postIds } } : {}),
+      },
       select: { id: true, platform: true, postId: true },
       orderBy: { createdAt: "desc" },
     })) as MetaPostRow[]
@@ -324,6 +329,17 @@ export async function collectSocialInsights(options?: {
     lastRun = info
     running = false
     console.log("[SOCIAL INSIGHTS]", `Snapshot run (${info.trigger}): ${info.ok}/${info.total} posts saved, ${info.failed} failed`)
+    if (info.failed > 0) {
+      void sendSocialAlert({
+        key: `insights:${date}`,
+        subject: "Social insights run had failures",
+        lines: [
+          `${info.failed} of ${info.total} post(s) could not be collected on ${date}.`,
+          "Open Social Insights in the admin panel to see the error on each post.",
+        ],
+        cooldownMs: 6 * 60 * 60 * 1000,
+      })
+    }
   }
   return info
 }

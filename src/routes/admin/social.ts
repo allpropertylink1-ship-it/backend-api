@@ -156,7 +156,7 @@ function normalizeLink(raw: unknown): { ok: true; value: string | null | undefin
 router.get("/posts", requireAdmin, requirePermission("socialInsights", "read"), async (_req: Request, res: Response) => {
   try {
     const posts = await prisma.socialPost.findMany({
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ archivedAt: "asc" }, { createdAt: "desc" }],
       take: 100,
       select: {
         id: true,
@@ -165,6 +165,7 @@ router.get("/posts", requireAdmin, requirePermission("socialInsights", "read"), 
         images: true,
         link: true,
         createdAt: true,
+        archivedAt: true,
         metaPosts: {
           select: { id: true, platform: true, postUrl: true, deletedAt: true },
           orderBy: { createdAt: "desc" },
@@ -275,6 +276,30 @@ router.patch("/posts/:id", requireAdmin, requirePermission("socialInsights", "wr
     res.json({ post: updated })
   } catch (error) {
     console.error("[ADMIN/SOCIAL]", "Update post error:", error instanceof Error ? error.message : error)
+    res.status(500).json({ error: "Internal server error" })
+  }
+})
+
+/** PATCH /api/admin/social/posts/:id/archive — hide or show a free post in the list. */
+router.patch("/posts/:id/archive", requireAdmin, requirePermission("socialInsights", "write"), async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id)
+    const body = (req.body ?? {}) as { archived?: boolean }
+    const archived = body.archived !== false
+    const existing = await prisma.socialPost.findUnique({ where: { id }, select: { id: true } })
+    if (!existing) { res.status(404).json({ error: "Post not found" }); return }
+    await prisma.socialPost.update({ where: { id }, data: { archivedAt: archived ? new Date() : null } })
+    await prisma.auditLog.create({
+      data: {
+        action: archived ? "ARCHIVE_FREE_SOCIAL_POST" : "UNARCHIVE_FREE_SOCIAL_POST",
+        entityType: "SOCIAL_POST",
+        entityId: id,
+        newData: { adminId: req.adminId, adminEmail: req.adminEmail },
+      },
+    })
+    res.json({ success: true, archived })
+  } catch (error) {
+    console.error("[ADMIN/SOCIAL]", "Archive post error:", error instanceof Error ? error.message : error)
     res.status(500).json({ error: "Internal server error" })
   }
 })

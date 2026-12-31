@@ -1070,6 +1070,9 @@ model MetaPost {
   // delete, or an Instagram re-share after an edit). The row and its insight
   // snapshots stay so history is not lost. Null = live post.
   deletedAt    DateTime?
+  // Admin archive: hides the post card from the default Social Insights list.
+  // The post and its snapshots stay. Null = not archived.
+  archivedAt   DateTime?
   insights     SocialInsightSnapshot[]
 
   @@index([propertyId])
@@ -1088,6 +1091,8 @@ model SocialPost {
   createdBy String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  // Admin archive: hides the post from the default Social Posts list.
+  archivedAt DateTime?
   metaPosts MetaPost[]
   shareJobs MetaShareJob[]
 
