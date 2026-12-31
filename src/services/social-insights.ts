@@ -45,8 +45,16 @@ interface MetaPostRow {
   postId: string
 }
 
+export interface SocialInsightProgress {
+  done: number
+  total: number
+  ok: number
+  failed: number
+}
+
 let running = false
 let lastRun: SocialInsightRunInfo | null = null
+let progress: SocialInsightProgress | null = null
 let schedulerStarted = false
 
 export function socialInsightsPlatformStatus(): SocialInsightsPlatformStatus {
@@ -57,8 +65,12 @@ export function socialInsightsPlatformStatus(): SocialInsightsPlatformStatus {
   }
 }
 
-export function getSocialInsightsRunState(): { running: boolean; lastRun: SocialInsightRunInfo | null } {
-  return { running, lastRun }
+export function getSocialInsightsRunState(): {
+  running: boolean
+  lastRun: SocialInsightRunInfo | null
+  progress: SocialInsightProgress | null
+} {
+  return { running, lastRun, progress: progress ? { ...progress } : null }
 }
 
 /** YYYY-MM-DD in Kenya time (UTC+3, no daylight saving). */
@@ -256,6 +268,7 @@ export async function collectSocialInsights(options?: {
       orderBy: { createdAt: "desc" },
     })) as MetaPostRow[]
     info.total = posts.length
+    progress = { done: 0, total: posts.length, ok: 0, failed: 0 }
 
     const tiktokPosts = posts.filter((p) => p.platform === "TIKTOK")
     let tiktokStats: Record<string, { likes: number | null; comments: number | null; shares: number | null; reach: number | null; saves: number | null }> = {}
@@ -271,62 +284,65 @@ export async function collectSocialInsights(options?: {
     }
 
     for (const post of posts) {
+      let saved = false
       try {
         if (post.platform === "FACEBOOK") {
           if (!status.facebook) {
             await saveSnapshot(post, date, null, "Facebook is not configured")
-            info.failed += 1
-            continue
+          } else {
+            const res = await fetchFacebookMetrics(post, pageAccessToken, apiVersion)
+            const hasCounts = res.metrics.likes != null || res.metrics.comments != null || res.metrics.shares != null
+            if (!hasCounts) {
+              await saveSnapshot(post, date, null, res.error || "No Facebook stats returned")
+            } else {
+              await saveSnapshot(post, date, res.metrics, res.error ?? null)
+              saved = true
+            }
           }
-          const res = await fetchFacebookMetrics(post, pageAccessToken, apiVersion)
-          const hasCounts = res.metrics.likes != null || res.metrics.comments != null || res.metrics.shares != null
-          if (!hasCounts) {
-            await saveSnapshot(post, date, null, res.error || "No Facebook stats returned")
-            info.failed += 1
-            continue
-          }
-          await saveSnapshot(post, date, res.metrics, res.error ?? null)
-          info.ok += 1
         } else if (post.platform === "INSTAGRAM") {
           if (!status.instagram) {
             await saveSnapshot(post, date, null, "Instagram is not configured")
-            info.failed += 1
-            continue
+          } else {
+            const res = await fetchInstagramMetrics(post, pageAccessToken, apiVersion)
+            const hasCounts = res.metrics.likes != null || res.metrics.comments != null || res.metrics.reach != null
+            if (!hasCounts) {
+              await saveSnapshot(post, date, null, res.error || "No Instagram stats returned")
+            } else {
+              await saveSnapshot(post, date, res.metrics, res.error ?? null)
+              saved = true
+            }
           }
-          const res = await fetchInstagramMetrics(post, pageAccessToken, apiVersion)
-          const hasCounts = res.metrics.likes != null || res.metrics.comments != null || res.metrics.reach != null
-          if (!hasCounts) {
-            await saveSnapshot(post, date, null, res.error || "No Instagram stats returned")
-            info.failed += 1
-            continue
-          }
-          await saveSnapshot(post, date, res.metrics, res.error ?? null)
-          info.ok += 1
         } else if (post.platform === "TIKTOK") {
           const stats = tiktokStats[post.postId]
           if (!stats) {
             await saveSnapshot(post, date, null, tiktokError || "TikTok post not found")
-            info.failed += 1
-            continue
+          } else {
+            await saveSnapshot(post, date, stats, null)
+            saved = true
           }
-          await saveSnapshot(post, date, stats, null)
-          info.ok += 1
         } else {
           await saveSnapshot(post, date, null, `Unsupported platform: ${post.platform}`)
-          info.failed += 1
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         console.error("[SOCIAL INSIGHTS]", "Snapshot failed for post", post.id, message)
         await saveSnapshot(post, date, null, message).catch(() => undefined)
-        info.failed += 1
       }
+      if (saved) {
+        info.ok += 1
+        if (progress) progress.ok += 1
+      } else {
+        info.failed += 1
+        if (progress) progress.failed += 1
+      }
+      if (progress) progress.done += 1
     }
   } catch (error) {
     console.error("[SOCIAL INSIGHTS]", "Collect run failed:", error instanceof Error ? error.message : error)
   } finally {
     info.finishedAt = new Date().toISOString()
     lastRun = info
+    progress = null
     running = false
     console.log("[SOCIAL INSIGHTS]", `Snapshot run (${info.trigger}): ${info.ok}/${info.total} posts saved, ${info.failed} failed`)
     if (info.failed > 0) {

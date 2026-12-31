@@ -159,6 +159,7 @@ router.get("/", requireAdmin, requirePermission("socialInsights", "read"), async
     res.json({
       configured: socialInsightsPlatformStatus(),
       refreshing: runState.running,
+      progress: runState.progress,
       lastRun: runState.lastRun,
       range,
       daily,

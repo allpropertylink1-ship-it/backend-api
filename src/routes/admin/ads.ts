@@ -357,14 +357,25 @@ router.post("/boost", requireAdmin, requirePermission("ads", "write"), async (re
     const body = req.body as {
       propertyId?: string
       metaPostId?: string
+      metaPostIds?: unknown
       dailyBudget?: number
       durationDays?: number
       specialAdCategory?: string
     }
     const propertyId = String(body.propertyId || "")
-    const metaPostId = String(body.metaPostId || "")
-    if (!propertyId && !metaPostId) {
+    const rawIds = Array.isArray(body.metaPostIds) ? body.metaPostIds : []
+    const metaPostIds = Array.from(
+      new Set(
+        [String(body.metaPostId || ""), ...rawIds]
+          .filter((v): v is string => typeof v === "string" && v.length > 0)
+      )
+    )
+    if (!propertyId && metaPostIds.length === 0) {
       res.status(400).json({ error: "Pick a listing or a post to boost" })
+      return
+    }
+    if (metaPostIds.length > 20) {
+      res.status(400).json({ error: "Up to 20 posts can be boosted at once" })
       return
     }
     const dailyBudget = Math.round(Number(body.dailyBudget))
@@ -392,52 +403,64 @@ router.post("/boost", requireAdmin, requirePermission("ads", "write"), async (re
       })
       return
     }
+    // A batch creates one job per post, so the total daily spend counts every post.
+    const postCount = metaPostIds.length > 0 ? metaPostIds.length : 1
+    const totalDaily = dailyBudget * postCount
     const committed = await activeDailyCommitmentCents()
-    if (committed + dailyBudget > limits.maxActiveDailyCents) {
+    if (committed + totalDaily > limits.maxActiveDailyCents) {
       const remaining = Math.max(0, limits.maxActiveDailyCents - committed)
+      const room = postCount > 1 ? ` Total needed: ${(totalDaily / 100).toFixed(2)} per day for ${postCount} posts.` : ""
       res.status(400).json({
-        error: `This boost would pass the active daily spend cap of ${(limits.maxActiveDailyCents / 100).toFixed(2)} per day. Remaining room: ${(remaining / 100).toFixed(2)} per day. Pause or wait for a boost to end first.`,
+        error: `This boost would pass the active daily spend cap of ${(limits.maxActiveDailyCents / 100).toFixed(2)} per day. Remaining room: ${(remaining / 100).toFixed(2)} per day.${room} Pause or wait for a boost to end first.`,
       })
       return
     }
 
-    let jobData: {
+    type BoostJobData = {
       propertyId: string | null
       metaPostId?: string
       postPlatform?: string
       sourcePostId?: string
       propertyTitle: string
     }
-    if (metaPostId) {
-      const post = await prisma.metaPost.findUnique({
-        where: { id: metaPostId },
+    let jobsData: BoostJobData[] = []
+    if (metaPostIds.length > 0) {
+      const posts = await prisma.metaPost.findMany({
+        where: { id: { in: metaPostIds } },
         select: {
           id: true,
           platform: true,
           postId: true,
           deletedAt: true,
+          archivedAt: true,
           property: { select: { title: true } },
           socialPost: { select: { label: true, body: true } },
         },
       })
-      if (!post || post.deletedAt) {
-        res.status(404).json({ error: "Post not found or already removed" })
+      if (posts.length !== metaPostIds.length) {
+        res.status(404).json({ error: "Some posts are no longer available. Reload and try again." })
         return
       }
-      if (post.platform !== "FACEBOOK" && post.platform !== "INSTAGRAM") {
+      if (posts.some((p) => p.deletedAt || p.archivedAt)) {
+        res.status(400).json({ error: "Removed or archived posts cannot be boosted" })
+        return
+      }
+      if (posts.some((p) => p.platform !== "FACEBOOK" && p.platform !== "INSTAGRAM")) {
         res.status(400).json({ error: "Only Facebook and Instagram posts can be boosted with Meta ads" })
         return
       }
-      const label = (post.property?.title || post.socialPost?.label || post.socialPost?.body || "Social post")
-        .split("\n")[0]
-        .trim()
-      jobData = {
-        propertyId: null,
-        metaPostId: post.id,
-        postPlatform: post.platform,
-        sourcePostId: post.postId,
-        propertyTitle: label,
-      }
+      jobsData = posts.map((post) => {
+        const label = (post.property?.title || post.socialPost?.label || post.socialPost?.body || "Social post")
+          .split("\n")[0]
+          .trim()
+        return {
+          propertyId: null,
+          metaPostId: post.id,
+          postPlatform: post.platform,
+          sourcePostId: post.postId,
+          propertyTitle: label,
+        }
+      })
     } else {
       const property = await prisma.property.findUnique({
         where: { id: propertyId },
@@ -458,25 +481,37 @@ router.post("/boost", requireAdmin, requirePermission("ads", "write"), async (re
         res.status(404).json({ error: "Property not found" })
         return
       }
-      jobData = { propertyId: property.id, propertyTitle: property.title }
+      jobsData = [{ propertyId: property.id, propertyTitle: property.title }]
     }
 
-    const job = await prisma.adBoostJob.create({
-      data: {
-        ...jobData,
-        dailyBudget,
-        durationDays: rawDays,
-        specialAdCategory,
-        status: "QUEUED",
-        adminId: req.adminId ?? null,
-      },
-      select: { id: true, createdAt: true },
-    })
+    const jobIds: string[] = []
+    for (const data of jobsData) {
+      const job = await prisma.adBoostJob.create({
+        data: {
+          ...data,
+          dailyBudget,
+          durationDays: rawDays,
+          specialAdCategory,
+          status: "QUEUED",
+          adminId: req.adminId ?? null,
+        },
+        select: { id: true },
+      })
+      jobIds.push(job.id)
+    }
 
+    const count = jobIds.length
+    const perDay = `${(dailyBudget / 100).toFixed(2)}/day`
+    const days = `${rawDays} day${rawDays === 1 ? "" : "s"}`
+    const message = count === 1
+      ? `Boost for "${jobsData[0].propertyTitle}" queued. It starts in a few seconds at ${perDay} for ${days}.`
+      : `${count} boost requests queued. Each starts in a few seconds at ${perDay} for ${days}.`
     res.status(202).json({
       queued: true,
-      jobId: job.id,
-      message: `Boost for "${jobData.propertyTitle}" queued. It starts in a few seconds at ${(dailyBudget / 100).toFixed(2)}/day for ${rawDays} day${rawDays === 1 ? "" : "s"}.`,
+      jobId: jobIds[0],
+      jobIds,
+      count,
+      message,
     })
 
     void drainAdQueue()
